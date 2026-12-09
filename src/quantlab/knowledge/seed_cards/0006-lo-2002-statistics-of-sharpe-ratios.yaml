@@ -1,0 +1,49 @@
+# Hand-written seed card. Status: unreviewed. A summary in our own words; no quotations.
+# Reported results are empty unless verified against the source (see extraction.note).
+id: SC-0006
+kind: methodology
+title: The statistics of Sharpe ratios
+sources:
+- ref: Lo, A. W. (2002). The Statistics of Sharpe Ratios. Financial Analysts Journal. doi:10.2469/faj.v58.n4.2453
+  tier: A
+  year: 2002
+  authors:
+  - Andrew W. Lo
+  url_or_doi: 10.2469/faj.v58.n4.2453
+  access: metadata_only
+  version: published
+claim: The estimated Sharpe ratio has sampling error that depends on the statistical properties of
+  returns; serial correlation changes both its standard error and the way it should be annualised.
+mechanism: Annualising by the square root of the number of periods assumes returns are independent
+  over time. With autocorrelated returns that scaling is wrong, and positive autocorrelation makes
+  a Sharpe ratio look more reliable than it is.
+asset_classes: []
+markets_and_period: ''
+construction:
+  universe: ''
+  signal: ''
+  portfolio: ''
+  rebalancing: ''
+  holding_period: ''
+reported_results: []
+costs_addressed: not_applicable
+data_required:
+- strategy or fund returns
+known_criticisms:
+- text: In this project's calibration the independent-returns standard error is badly sized under
+    skewness.
+  ref: quantlab docs/memory.md, statistics library limitations
+related_cards:
+- SC-0004
+replication_evidence: []
+status: unreviewed
+our_tests: []
+extraction:
+  model: none (hand-written)
+  prompt_version: none
+  date: '2026-12-09'
+  page_refs: {}
+  note: 'hand-written seed, not extracted from the full text. Bibliographic reference (authors, title,
+    journal, DOI) checked against OpenAlex on 2026-12-09; volume and pages not recorded. The summary
+    is written from general knowledge of the paper, not checked against its pages: review against
+    the source before relying on it.'

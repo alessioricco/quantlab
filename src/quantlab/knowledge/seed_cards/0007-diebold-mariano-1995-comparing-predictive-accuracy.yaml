@@ -1,0 +1,49 @@
+# Hand-written seed card. Status: unreviewed. A summary in our own words; no quotations.
+# Reported results are empty unless verified against the source (see extraction.note).
+id: SC-0007
+kind: methodology
+title: Comparing predictive accuracy
+sources:
+- ref: Diebold, F. X. and Mariano, R. S. (1995). Comparing Predictive Accuracy. Journal of Business
+    and Economic Statistics. doi:10.1080/07350015.1995.10524599
+  tier: A
+  year: 1995
+  authors:
+  - Francis X. Diebold
+  - Roberto S. Mariano
+  url_or_doi: 10.1080/07350015.1995.10524599
+  access: metadata_only
+  version: published
+claim: A test of whether two forecasts have equal expected loss, based on the mean of their loss differential
+  with a variance that allows for serial correlation, valid for general loss functions.
+mechanism: Working with the loss differential series directly means forecast errors may be non-normal,
+  biased, and correlated across forecasts and over time; only the differential needs to be well behaved.
+asset_classes: []
+markets_and_period: ''
+construction:
+  universe: ''
+  signal: ''
+  portfolio: ''
+  rebalancing: ''
+  holding_period: ''
+reported_results: []
+costs_addressed: not_applicable
+data_required:
+- two forecast error or loss series for the same target
+known_criticisms:
+- text: In this project's calibration the small-sample corrected version over-rejects at long horizons
+    in short samples.
+  ref: quantlab docs/memory.md, statistics library limitations
+related_cards: []
+replication_evidence: []
+status: unreviewed
+our_tests: []
+extraction:
+  model: none (hand-written)
+  prompt_version: none
+  date: '2026-12-09'
+  page_refs: {}
+  note: 'hand-written seed, not extracted from the full text. Bibliographic reference (authors, title,
+    journal, DOI) checked against OpenAlex on 2026-12-09; volume and pages not recorded. The summary
+    is written from general knowledge of the paper, not checked against its pages: review against
+    the source before relying on it.'

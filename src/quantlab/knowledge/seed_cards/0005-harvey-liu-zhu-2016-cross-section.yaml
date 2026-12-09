@@ -1,0 +1,53 @@
+# Hand-written seed card. Status: unreviewed. A summary in our own words; no quotations.
+# Reported results are empty unless verified against the source (see extraction.note).
+id: SC-0005
+kind: methodology
+title: Multiple testing in the cross-section of expected returns
+sources:
+- ref: Harvey, C. R., Liu, Y. and Zhu, H. (2016). ... and the Cross-Section of Expected Returns. The
+    Review of Financial Studies. doi:10.1093/rfs/hhv059
+  tier: A
+  year: 2016
+  authors:
+  - Campbell R. Harvey
+  - Yan Liu
+  - Caroline Zhu
+  url_or_doi: 10.1093/rfs/hhv059
+  access: metadata_only
+  version: published
+claim: Because a very large number of return predictors have been tried in the literature, the usual
+  significance threshold for a newly proposed factor is too lenient; the paper argues for a higher
+  hurdle derived from multiple-testing adjustments.
+mechanism: With many tests on related data, some clear a conventional threshold by chance. Corrections
+  for the number of tests, including factors tried but never published, raise the bar a new factor
+  should meet.
+asset_classes:
+- equities
+markets_and_period: ''
+construction:
+  universe: ''
+  signal: ''
+  portfolio: ''
+  rebalancing: ''
+  holding_period: ''
+reported_results: []
+costs_addressed: not_applicable
+data_required:
+- test statistics of published factors
+known_criticisms: []
+related_cards:
+- SC-0004
+- SC-0008
+replication_evidence: []
+status: unreviewed
+our_tests: []
+extraction:
+  model: none (hand-written)
+  prompt_version: none
+  date: '2026-12-09'
+  page_refs: {}
+  note: 'hand-written seed, not extracted from the full text. Bibliographic reference (authors, title,
+    journal, DOI) checked against OpenAlex on 2026-12-09; volume and pages not recorded. The summary
+    is written from general knowledge of the paper, not checked against its pages: review against
+    the source before relying on it. The journal issue is dated 2016; the OpenAlex record gives 2015
+    (online publication).'

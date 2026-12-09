@@ -1,0 +1,120 @@
+# quantlab source policy (docs/07-knowledge.md).
+#
+# STATUS: default, to be reviewed by the user. Edit freely; nothing else needs to change.
+#
+# What was and was not checked when this default was written (2026-12-09):
+#   * arXiv: API user manual and API terms of use were read (see docs/adr/0006).
+#   * No other venue's terms of use or robots file was reviewed. Listing a domain here says
+#     "this venue type is credible enough to ingest from", not "automated access is permitted".
+#     Every fetch still honours the site's robots.txt, a per-domain rate limit and a size cap,
+#     and never sends cookies or credentials. Verify a venue's current terms before relying
+#     on automated fetching from it, and set `auto_fetch: false` where they forbid it.
+#
+# Matching: a URL matches a rule when its host equals the rule's domain or is a subdomain of
+# it. Only https, default port, plain ASCII host names. Excluded and blocked rules win.
+#
+# Per-domain keys:
+#   domain      host name (lower case)
+#   auto_fetch  false = never fetched automatically; a card can still cite the venue from
+#               metadata, and the user can supply their own copy (which is then tier D)
+#   access      what an automatic fetch is expected to give: full_text | abstract_only
+#   api         "arxiv" = reached only through the official API adapter
+#   note        free text shown to the user
+version: 1
+status: "default, to be reviewed by the user"
+
+fetch:
+  user_agent: "quantlab-research"
+  max_bytes: 20000000
+  timeout_seconds: 30
+  max_redirects: 5
+  min_interval_seconds: 5.0          # between two requests to the same host
+  per_domain_min_interval_seconds:
+    export.arxiv.org: 3.0            # arXiv API terms: at most one request every three seconds
+
+tiers:
+  A:
+    description: "Peer-reviewed research in established finance, economics, econometrics and statistics journals"
+    treated_as: "Strongest prior, still subject to replication here."
+    # Publisher platforms. Mostly paywalled: metadata only, no automatic fetching.
+    domains:
+      - { domain: onlinelibrary.wiley.com, auto_fetch: false, note: "Journal of Finance and others; supply your own copy" }
+      - { domain: academic.oup.com, auto_fetch: false, note: "Review of Financial Studies and others" }
+      - { domain: sciencedirect.com, auto_fetch: false, note: "Journal of Financial Economics, Journal of Econometrics and others" }
+      - { domain: tandfonline.com, auto_fetch: false, note: "JASA, JBES, Financial Analysts Journal and others" }
+      - { domain: cambridge.org, auto_fetch: false, note: "JFQA, Econometric Theory and others" }
+      - { domain: springer.com, auto_fetch: false }
+      - { domain: jstor.org, auto_fetch: false }
+      - { domain: econometricsociety.org, auto_fetch: false, note: "Econometrica" }
+      - { domain: aeaweb.org, auto_fetch: false, note: "American Economic Association journals" }
+      - { domain: pm-research.com, auto_fetch: false, note: "Journal of Portfolio Management and related" }
+      - { domain: informs.org, auto_fetch: false, note: "Management Science" }
+      - { domain: doi.org, auto_fetch: false, note: "resolver only; the landing page decides access" }
+  B:
+    description: "Working papers and institutional research (preprint servers, central banks, international financial institutions, regulators)"
+    treated_as: "Credible, not yet refereed; note the date and version."
+    domains:
+      - { domain: arxiv.org, api: arxiv, access: abstract_only, note: "through the official API; metadata is CC0, e-prints stay with their authors" }
+      - { domain: ssrn.com, auto_fetch: false, note: "terms not reviewed; supply your own copy" }
+      - { domain: nber.org, access: abstract_only, note: "terms not reviewed; many papers need a subscription" }
+      - { domain: federalreserve.gov, access: full_text }
+      - { domain: newyorkfed.org, access: full_text }
+      - { domain: bis.org, access: full_text }
+      - { domain: imf.org, access: full_text }
+      - { domain: ecb.europa.eu, access: full_text }
+      - { domain: bankofengland.co.uk, access: full_text }
+      - { domain: sec.gov, access: full_text }
+      - { domain: esma.europa.eu, access: full_text }
+  C:
+    description: "Practitioner research from established asset managers, standard textbooks, documentation of well-known replication datasets"
+    treated_as: "Useful and often practical; commercial interest is flagged; prefer pieces with full methodology."
+    commercial_interest: true
+    domains:
+      - { domain: aqr.com, access: full_text, note: "asset manager research; commercial interest" }
+      - { domain: mba.tuck.dartmouth.edu, access: full_text, note: "Kenneth French data library documentation" }
+      - { domain: openassetpricing.com, access: full_text, note: "Open Source Asset Pricing documentation" }
+  D:
+    description: "User-supplied: anything the user uploads or explicitly points to"
+    treated_as: "Accepted on the user's authority; tier recorded as user-supplied."
+    domains: []
+
+excluded:
+  treated_as: "Never ingested by search or by URL. If the user supplies a copy by hand it is tier D with a low-reliability flag."
+  venue_types:
+    - retail trading blogs and forums
+    - social media
+    - video channels
+    - signal sellers and course marketing
+    - broker promotional content
+    - content farms and anonymous posts
+    - AI-generated summaries of unknown origin
+  domains:
+    - twitter.com
+    - x.com
+    - facebook.com
+    - instagram.com
+    - threads.net
+    - tiktok.com
+    - linkedin.com
+    - reddit.com
+    - youtube.com
+    - youtu.be
+    - vimeo.com
+    - twitch.tv
+    - discord.com
+    - discord.gg
+    - t.me
+    - telegram.org
+    - medium.com
+    - substack.com
+    - quora.com
+    - seekingalpha.com
+    - stocktwits.com
+    - tradingview.com
+    - forexfactory.com
+    - elitetrader.com
+    - bitcointalk.org
+    - investopedia.com
+
+# Venues the user has blocked by hand (also settable with `quantlab knowledge policy --block`).
+blocked: []

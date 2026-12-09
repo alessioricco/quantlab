@@ -18,8 +18,8 @@ from quantlab import metadb
 from quantlab.config import get_settings
 from quantlab.domain.errors import QuantlabError
 from quantlab.knowledge.pipeline import (
-    IngestOutcome,
     Ingestor,
+    IngestOutcome,
     open_ingestor,
     user_policy_path,
 )

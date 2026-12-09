@@ -1,0 +1,52 @@
+# Hand-written seed card. Status: unreviewed. A summary in our own words; no quotations.
+# Reported results are empty unless verified against the source (see extraction.note).
+id: SC-0001
+kind: methodology
+title: The stationary bootstrap
+sources:
+- ref: Politis, D. N. and Romano, J. P. (1994). The Stationary Bootstrap. Journal of the American
+    Statistical Association. doi:10.1080/01621459.1994.10476870
+  tier: A
+  year: 1994
+  authors:
+  - Dimitris N. Politis
+  - Joseph P. Romano
+  url_or_doi: 10.1080/01621459.1994.10476870
+  access: metadata_only
+  version: published
+claim: A resampling scheme for weakly dependent stationary series that joins blocks of random, geometrically
+  distributed length, so that the resampled series is itself stationary.
+mechanism: Resampling whole blocks keeps the short-range dependence inside each block; drawing the
+  block length at random removes the artificial seams that fixed-length blocks leave in the resampled
+  series.
+asset_classes: []
+markets_and_period: ''
+construction:
+  universe: ''
+  signal: ''
+  portfolio: ''
+  rebalancing: ''
+  holding_period: ''
+reported_results: []
+costs_addressed: not_applicable
+data_required:
+- a stationary time series, for example strategy returns
+known_criticisms:
+- text: Results depend on the mean block length, which has to be chosen; in this project's calibration
+    the automatic choice is erratic for short samples.
+  ref: quantlab docs/memory.md, statistics library limitations
+related_cards:
+- SC-0002
+- SC-0003
+replication_evidence: []
+status: unreviewed
+our_tests: []
+extraction:
+  model: none (hand-written)
+  prompt_version: none
+  date: '2026-12-09'
+  page_refs: {}
+  note: 'hand-written seed, not extracted from the full text. Bibliographic reference (authors, title,
+    journal, DOI) checked against OpenAlex on 2026-12-09; volume and pages not recorded. The summary
+    is written from general knowledge of the paper, not checked against its pages: review against
+    the source before relying on it.'

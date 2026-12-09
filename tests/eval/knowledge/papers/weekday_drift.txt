@@ -1,0 +1,46 @@
+Weekday Drift in Zembla Barley Futures
+
+Ada Quillfeather and Bram Oakenshade
+Fictional Institute for Synthetic Markets, Working Paper 17 (2021)
+THIS DOCUMENT IS SYNTHETIC TEST MATERIAL. AUTHORS, MARKETS AND FIGURES ARE INVENTED.
+
+Abstract
+
+We study barley futures listed on the Zembla Commodity Exchange from 1998 to 2017. Contracts
+that fell on Monday tend to rise on Tuesday. A rule that buys the front contract at the Monday
+close after a Monday decline and sells at the Tuesday close earns 4.1% a year before costs and
+1.3% a year after a round-trip cost of 6 basis points.
+
+1. Introduction
+
+Calendar patterns in agricultural futures are old news in Zembla. We document one that has not
+been described: a Tuesday rebound after a weak Monday. We argue it comes from the weekly margin
+cycle of Zembla grain cooperatives, which must sell on Mondays to meet margin calls and stop
+selling once the calls are met.
+
+2. Data
+
+Daily settlement prices of the front barley contract on the Zembla Commodity Exchange, January
+1998 to December 2017, rolled five days before expiry. Volume and open interest come from the
+same exchange files.
+
+3. Methodology
+
+The universe is the single front-month barley contract. The signal is the sign of the Monday
+close-to-close return: a negative Monday return is a buy signal. The position is one contract
+long, opened at the Monday close and closed at the Tuesday close. The rule is evaluated weekly
+and holds for one trading day.
+
+4. Results
+
+The rule earns 4.1% a year gross over the full sample. After a round-trip cost of 6 basis points
+it earns 1.3% a year. The effect is concentrated in the harvest months.
+
+5. Discussion
+
+The pattern weakens after 2012, when the cooperatives moved to daily margining. We did not test
+other grains. The result may not survive realistic slippage in thin contracts.
+
+References
+
+Oakenshade, B. (2015). Margin cycles in Zembla. Journal of Invented Results.

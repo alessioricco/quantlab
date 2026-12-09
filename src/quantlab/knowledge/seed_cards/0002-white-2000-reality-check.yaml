@@ -1,0 +1,50 @@
+# Hand-written seed card. Status: unreviewed. A summary in our own words; no quotations.
+# Reported results are empty unless verified against the source (see extraction.note).
+id: SC-0002
+kind: methodology
+title: Reality check for data snooping
+sources:
+- ref: White, H. (2000). A Reality Check for Data Snooping. Econometrica. doi:10.1111/1468-0262.00152
+  tier: A
+  year: 2000
+  authors:
+  - Halbert White
+  url_or_doi: 10.1111/1468-0262.00152
+  access: metadata_only
+  version: published
+claim: A bootstrap test of whether the best of many candidate models or trading rules beats a benchmark
+  once the search over all the candidates is taken into account.
+mechanism: The best performer among many tried on the same data looks good partly by luck. The test
+  compares the best observed performance with the distribution of the maximum under the null that
+  no candidate beats the benchmark, obtained by resampling all candidates jointly.
+asset_classes: []
+markets_and_period: ''
+construction:
+  universe: ''
+  signal: ''
+  portfolio: ''
+  rebalancing: ''
+  holding_period: ''
+reported_results: []
+costs_addressed: not_applicable
+data_required:
+- performance series of every candidate tried, relative to the benchmark
+known_criticisms:
+- text: Including many poor candidates lowers the power of the test, which motivated the superior
+    predictive ability test.
+  ref: Hansen (2005), A Test for Superior Predictive Ability, doi:10.1198/073500105000000063
+related_cards:
+- SC-0001
+- SC-0003
+replication_evidence: []
+status: unreviewed
+our_tests: []
+extraction:
+  model: none (hand-written)
+  prompt_version: none
+  date: '2026-12-09'
+  page_refs: {}
+  note: 'hand-written seed, not extracted from the full text. Bibliographic reference (authors, title,
+    journal, DOI) checked against OpenAlex on 2026-12-09; volume and pages not recorded. The summary
+    is written from general knowledge of the paper, not checked against its pages: review against
+    the source before relying on it.'

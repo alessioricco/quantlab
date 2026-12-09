@@ -1,0 +1,29 @@
+card:
+  kind: strategy
+  title: Weekday Drift in Zembla Barley Futures
+  authors: [Ada Quillfeather, Bram Oakenshade]
+  year: 2021
+  claim: After a Monday decline, front-month Zembla barley futures tend to rise on Tuesday; buying at the Monday close and selling at the Tuesday close is reported as profitable before and, less so, after costs.
+  mechanism: Grain cooperatives sell on Mondays to meet weekly margin calls and stop once the calls are met.
+  asset_classes: [commodities]
+  markets_and_period: Zembla Commodity Exchange barley futures, 1998-2017
+  construction:
+    universe: front-month barley futures contract
+    signal: negative Monday close-to-close return
+    portfolio: long one contract
+    rebalancing: weekly
+    holding_period: one trading day, Monday close to Tuesday close
+  reported_results:
+    - { metric: annual return, value: "4.1%", conditions: gross, sample: full sample }
+    - { metric: annual return, value: "1.3%", conditions: net of a 6 basis point round-trip cost, sample: full sample }
+  costs_addressed: "yes"
+  suspicious_content: false
+key_terms:
+  claim: [monday, tuesday, barley]
+  mechanism: [margin, cooperatives]
+  markets_and_period: [zembla, "1998", "2017"]
+  construction.universe: [front, barley]
+  construction.signal: [monday, negative]
+  construction.portfolio: [long]
+  construction.rebalancing: [weekly]
+  construction.holding_period: [one, day]

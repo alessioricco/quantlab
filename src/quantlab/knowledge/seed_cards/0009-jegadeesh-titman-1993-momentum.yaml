@@ -1,0 +1,54 @@
+# Hand-written seed card. Status: unreviewed. A summary in our own words; no quotations.
+# Reported results are empty unless verified against the source (see extraction.note).
+id: SC-0009
+kind: strategy
+title: 'Cross-sectional momentum: buying winners and selling losers'
+sources:
+- ref: 'Jegadeesh, N. and Titman, S. (1993). Returns to Buying Winners and Selling Losers: Implications
+    for Stock Market Efficiency. The Journal of Finance. doi:10.1111/j.1540-6261.1993.tb04702.x'
+  tier: A
+  year: 1993
+  authors:
+  - Narasimhan Jegadeesh
+  - Sheridan Titman
+  url_or_doi: 10.1111/j.1540-6261.1993.tb04702.x
+  access: metadata_only
+  version: published
+claim: Stocks that performed well over the past several months continue to outperform stocks that
+  performed poorly over holding periods of several months, and the authors argue this is not explained
+  by systematic risk or delayed reaction to common factors.
+mechanism: The authors attribute the pattern to how prices react to firm-specific information rather
+  than to compensation for risk; part of the gain later reverses.
+asset_classes:
+- equities
+markets_and_period: Stocks (sample period not recorded on this card)
+construction:
+  universe: listed common stocks (exchange coverage not verified on this card)
+  signal: past return over a formation window of several months; rank stocks into winners and losers
+  portfolio: long past winners, short past losers
+  rebalancing: ''
+  holding_period: 3 to 12 months, as stated in the abstract
+reported_results: []
+costs_addressed: unknown
+data_required:
+- stock returns including delisted firms
+known_criticisms:
+- text: Returns to published predictors tend to be lower after the sample and after publication.
+  ref: McLean and Pontiff (2016), doi:10.1111/jofi.12365
+related_cards:
+- SC-0008
+- SC-0010
+replication_evidence: []
+status: unreviewed
+our_tests: []
+extraction:
+  model: none (hand-written)
+  prompt_version: none
+  date: '2026-12-09'
+  page_refs: {}
+  note: 'hand-written seed, not extracted from the full text. Bibliographic reference (authors, title,
+    journal, DOI) checked against OpenAlex on 2026-12-09; volume and pages not recorded. The summary
+    is written from general knowledge of the paper, not checked against its pages: review against
+    the source before relying on it. The holding-period range was checked against the abstract in
+    the OpenAlex record on 2026-12-09. Formation windows, weighting, universe and sample period were
+    not checked and are left general or empty.'

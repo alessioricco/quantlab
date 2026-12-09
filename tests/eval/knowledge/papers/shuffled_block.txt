@@ -1,0 +1,27 @@
+A Shuffled-Block Test for Comparing Two Forecasts
+
+Corvin Hallowmere
+Department of Imaginary Statistics, University of Nowhere (2019)
+THIS DOCUMENT IS SYNTHETIC TEST MATERIAL. THE AUTHOR AND THE METHOD ARE INVENTED.
+
+Abstract
+
+We propose a test of equal forecast accuracy that permutes blocks of the loss differential
+between two forecasts. The test keeps serial dependence inside each block and needs no estimate
+of the long-run variance.
+
+1. Introduction
+
+Tests of equal predictive accuracy usually need a variance estimate that is fragile in short
+samples. We avoid it by shuffling blocks of the loss differential and flipping their signs.
+
+2. Methodology
+
+Compute the loss differential between the two forecasts. Cut it into consecutive blocks of equal
+length. Under the null of equal accuracy the sign of each block is exchangeable, so the reference
+distribution of the mean differential is obtained by flipping block signs at random.
+
+3. Discussion
+
+The test assumes the loss differential is symmetric around zero under the null. The block length
+must grow with the sample. No empirical application is reported in this note.

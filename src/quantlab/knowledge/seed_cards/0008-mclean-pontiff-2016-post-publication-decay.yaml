@@ -1,0 +1,60 @@
+# Hand-written seed card. Status: unreviewed. A summary in our own words; no quotations.
+# Reported results are empty unless verified against the source (see extraction.note).
+id: SC-0008
+kind: stylised_fact
+title: Return predictability declines out of sample and after publication
+sources:
+- ref: McLean, R. D. and Pontiff, J. (2016). Does Academic Research Destroy Stock Return Predictability?
+    The Journal of Finance. doi:10.1111/jofi.12365
+  tier: A
+  year: 2016
+  authors:
+  - R. David McLean
+  - Jeffrey Pontiff
+  url_or_doi: 10.1111/jofi.12365
+  access: metadata_only
+  version: published
+claim: Returns to published cross-sectional stock return predictors are lower out of sample than in
+  the original sample and lower again after publication; the authors read the first drop as an upper
+  bound on data-mining effects and the further drop as investors learning from the publication.
+mechanism: Part of an in-sample result is statistical bias, which disappears on new data. After publication,
+  informed trading in the predictor reduces the remaining mispricing; the decline is stronger where
+  the original returns were higher and in stocks that are costly to arbitrage.
+asset_classes:
+- equities
+markets_and_period: Cross-sectional stock return predictors (see the source for sample periods)
+construction:
+  universe: ''
+  signal: ''
+  portfolio: ''
+  rebalancing: ''
+  holding_period: ''
+reported_results:
+- metric: decline in predictor portfolio return, out of sample
+  value: 26%
+  conditions: relative to in-sample returns, as stated in the abstract
+  sample: 97 predictors
+- metric: decline in predictor portfolio return, post-publication
+  value: 58%
+  conditions: relative to in-sample returns, as stated in the abstract
+  sample: 97 predictors
+costs_addressed: unknown
+data_required:
+- returns of published predictor portfolios with sample-end and publication dates
+known_criticisms: []
+related_cards:
+- SC-0005
+replication_evidence: []
+status: unreviewed
+our_tests: []
+extraction:
+  model: none (hand-written)
+  prompt_version: none
+  date: '2026-12-09'
+  page_refs: {}
+  note: 'hand-written seed, not extracted from the full text. Bibliographic reference (authors, title,
+    journal, DOI) checked against OpenAlex on 2026-12-09; volume and pages not recorded. The summary
+    is written from general knowledge of the paper, not checked against its pages: review against
+    the source before relying on it. The two reported figures and the number of predictors were checked
+    against the abstract in the OpenAlex record on 2026-12-09; nothing else was checked against the
+    source. This card sets the prior for every published claim.'

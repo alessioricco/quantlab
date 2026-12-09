@@ -1,0 +1,15 @@
+card:
+  kind: methodology
+  title: A Shuffled-Block Test for Comparing Two Forecasts
+  authors: [Corvin Hallowmere]
+  year: 2019
+  claim: A test of equal forecast accuracy that flips the signs of blocks of the loss differential, keeping dependence within blocks and avoiding a long-run variance estimate.
+  mechanism: Under equal accuracy the sign of each block of the loss differential is exchangeable.
+  asset_classes: []
+  markets_and_period: ""
+  reported_results: []
+  costs_addressed: not_applicable
+  suspicious_content: false
+key_terms:
+  claim: [block, loss differential, accuracy]
+  mechanism: [sign, exchangeable]

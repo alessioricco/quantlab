@@ -1,0 +1,62 @@
+# Hand-written seed card. Status: unreviewed. A summary in our own words; no quotations.
+# Reported results are empty unless verified against the source (see extraction.note).
+id: SC-0010
+kind: strategy
+title: Time series momentum
+sources:
+- ref: Moskowitz, T. J., Ooi, Y. H. and Pedersen, L. H. (2012). Time series momentum. Journal of Financial
+    Economics. doi:10.1016/j.jfineco.2011.11.003
+  tier: A
+  year: 2012
+  authors:
+  - Tobias J. Moskowitz
+  - Yao Hua Ooi
+  - Lasse Heje Pedersen
+  url_or_doi: 10.1016/j.jfineco.2011.11.003
+  access: metadata_only
+  version: published
+claim: An instrument's own past excess return predicts its future return over horizons of up to about
+  a year across equity index, currency, commodity and bond futures, with partial reversal at longer
+  horizons.
+mechanism: The authors relate the pattern to initial under-reaction and delayed over-reaction, and
+  report that speculators gain from it at the expense of hedgers.
+asset_classes:
+- equity index futures
+- currencies
+- commodities
+- bond futures
+markets_and_period: 58 liquid futures and forward instruments, as stated in the abstract (sample period
+  not recorded on this card)
+construction:
+  universe: liquid futures and forwards across the four asset classes
+  signal: sign of the instrument's own past excess return (time series momentum, not a cross-sectional
+    rank)
+  portfolio: long instruments with positive past return, short those with negative past return, diversified
+    across asset classes
+  rebalancing: ''
+  holding_period: 1 to 12 months of persistence, as stated in the abstract
+reported_results: []
+costs_addressed: unknown
+data_required:
+- futures excess returns by instrument
+known_criticisms:
+- text: Returns to published predictors tend to be lower after the sample and after publication.
+  ref: McLean and Pontiff (2016), doi:10.1111/jofi.12365
+related_cards:
+- SC-0008
+- SC-0009
+replication_evidence: []
+status: unreviewed
+our_tests: []
+extraction:
+  model: none (hand-written)
+  prompt_version: none
+  date: '2026-12-09'
+  page_refs: {}
+  note: 'hand-written seed, not extracted from the full text. Bibliographic reference (authors, title,
+    journal, DOI) checked against OpenAlex on 2026-12-09; volume and pages not recorded. The summary
+    is written from general knowledge of the paper, not checked against its pages: review against
+    the source before relying on it. The instrument count, asset classes and horizons were checked
+    against the abstract in the OpenAlex record on 2026-12-09. Lookback, volatility scaling and sample
+    period were not checked and are left empty. The journal issue is dated 2012; the OpenAlex record
+    gives 2011 (online publication).'

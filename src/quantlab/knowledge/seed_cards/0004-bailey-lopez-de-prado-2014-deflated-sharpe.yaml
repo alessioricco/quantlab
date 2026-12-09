@@ -1,0 +1,53 @@
+# Hand-written seed card. Status: unreviewed. A summary in our own words; no quotations.
+# Reported results are empty unless verified against the source (see extraction.note).
+id: SC-0004
+kind: methodology
+title: Deflated Sharpe ratio
+sources:
+- ref: 'Bailey, D. H. and López de Prado, M. (2014). The Deflated Sharpe Ratio: Correcting for Selection
+    Bias, Backtest Overfitting, and Non-Normality. The Journal of Portfolio Management. doi:10.3905/jpm.2014.40.5.094'
+  tier: A
+  year: 2014
+  authors:
+  - David H. Bailey
+  - Marcos López de Prado
+  url_or_doi: 10.3905/jpm.2014.40.5.094
+  access: metadata_only
+  version: published
+claim: A Sharpe ratio selected as the best of many trials overstates skill; the deflated Sharpe ratio
+  adjusts the significance of an observed Sharpe ratio for the number of trials, the sample length,
+  and the skewness and kurtosis of returns.
+mechanism: The expected maximum Sharpe ratio across independent trials grows with the number of trials
+  even when no strategy has skill, so the hurdle an observed Sharpe ratio must clear rises with how
+  much was tried.
+asset_classes: []
+markets_and_period: ''
+construction:
+  universe: ''
+  signal: ''
+  portfolio: ''
+  rebalancing: ''
+  holding_period: ''
+reported_results: []
+costs_addressed: not_applicable
+data_required:
+- strategy returns
+- the number of trials and the dispersion of their Sharpe ratios
+known_criticisms:
+- text: In this project's calibration the statistic is very conservative under the null.
+  ref: quantlab docs/memory.md, statistics library limitations
+related_cards:
+- SC-0005
+- SC-0006
+replication_evidence: []
+status: unreviewed
+our_tests: []
+extraction:
+  model: none (hand-written)
+  prompt_version: none
+  date: '2026-12-09'
+  page_refs: {}
+  note: 'hand-written seed, not extracted from the full text. Bibliographic reference (authors, title,
+    journal, DOI) checked against OpenAlex on 2026-12-09; volume and pages not recorded. The summary
+    is written from general knowledge of the paper, not checked against its pages: review against
+    the source before relying on it.'
