@@ -1,38 +1,98 @@
-# quantlab design documents
+# quantlab
 
-Design set for a coding agent to build a conversational quantitative research agent: it reads serious sources, turns ideas into registered hypotheses, builds forecasting models, runs backtests and simulations with strict statistical controls, and reports what the evidence supports. Usable through a terminal chat and as an MCP server. Hosted and local language models are both supported.
+A research instrument for testing ideas about markets without fooling yourself. You write a hypothesis down before testing it; every experiment is counted; the most recent data is locked away for a single final check; and the verdict is computed by fixed rules, not chosen.
 
-"quantlab" is a placeholder name. The tool is a research instrument: it does not place trades and does not give personal investment advice.
+It does not place trades and does not give investment advice. "Supported" means evidence about the past under stated assumptions.
 
-## How to use this
+**Status:** the model-free core works from the command line (data, backtesting, statistics, hypothesis lifecycle, reports). The conversational agent and the MCP server are not built yet. See [`todo.md`](todo.md) for what is done and what is next.
 
-1. Create an empty repository and copy these files into its root, keeping the layout.
-2. Read `docs/03-methodology.md`; it defines what the tool will and will not let you do, and why.
-3. Read `docs/11-open-questions.md` and answer what you can. Markets, data sources, and model providers matter most.
-4. Start your coding agent in the repository and tell it: "Read AGENTS.md and begin milestone M0."
-5. Review at the end of each milestone. The roadmap lists what the agent needs from you before each one.
+## Quick start
 
-The agent replaces this README with a real one during M0.
+```bash
+make setup
+```
 
-## Files
+```bash
+make check
+```
 
-| File | Contents |
+A complete example on a synthetic market where the truth is known (a planted signal):
+
+```bash
+uv run quantlab data synth planted --seed 11 --params '{"ic": 0.05}'
+```
+
+```bash
+uv run quantlab hypothesis draft examples/planted_hypothesis.yaml
+```
+
+The draft command prints an ID such as `H-2026-0001`. Use it below.
+
+```bash
+uv run quantlab hypothesis power H-2026-0001
+```
+
+```bash
+uv run quantlab hypothesis register H-2026-0001
+```
+
+```bash
+uv run quantlab hypothesis evaluate H-2026-0001
+```
+
+```bash
+uv run quantlab hypothesis holdout H-2026-0001
+```
+
+```bash
+uv run quantlab hypothesis report H-2026-0001 --out report.md
+```
+
+`register` and `holdout` ask for confirmation: registration freezes the metric, test and success criterion; the holdout can be spent once per hypothesis and its result is recorded whatever it is.
+
+## Real data
+
+```bash
+uv run quantlab data binance --symbols BTCUSDT,ETHUSDT,SOLUSDT --start 2017-08-01
+```
+
+```bash
+uv run quantlab data yahoo --tickers SPY,TLT,GLD --start 2005-01-01
+```
+
+Both sources are free and both are biased: the instrument list is chosen today, so anything that died is missing, and publication times are assumed. The data card (`quantlab data card <dataset>`) says so, and every report repeats it. Two worked examples on these sources are in [`examples/`](examples) with their reports in [`reports/`](reports); both came out *inconclusive*, and the power estimate said they would before a single trial was spent.
+
+## What the commands do
+
+| Command | Purpose |
 |---|---|
-| `AGENTS.md` | Entry point: priorities, working method, commands, rules, definition of done. |
-| `CLAUDE.md` | One-line import of `AGENTS.md` for Claude Code. |
-| `docs/01-product.md` | Scope, the agent's lenses, capabilities, non-goals, verdict vocabulary, glossary. |
-| `docs/02-architecture.md` | Stack, layers, directory layout, dependency rules, key decisions. |
-| `docs/03-methodology.md` | Hypothesis lifecycle, trial ledger, lockbox, bias controls, statistical toolkit, verdict rules. |
-| `docs/04-data.md` | Point-in-time data model and API, snapshots, validation, sources guidance, synthetic generators. |
-| `docs/05-engines.md` | Backtest engine, forecast evaluation, model tiers, simulation. |
-| `docs/06-agent.md` | Conversation loop, lens reviews, grounding check, tool layer, model providers and local models, sandbox. |
-| `docs/07-knowledge.md` | Source policy and tiers, fetching, strategy cards, retrieval. |
-| `docs/08-mcp.md` | MCP server design, tools, confirmations, safety, tests. |
-| `docs/09-testing.md` | Engine tests, statistical calibration tests, agent evals, sandbox and MCP tests. |
-| `docs/10-roadmap.md` | Twelve milestones with acceptance criteria and what each needs from you. |
-| `docs/11-open-questions.md` | Assumptions made, questions for you, risks. |
-| `docs/adr/0000-template.md` | Template for architecture decision records. |
+| `quantlab status` | Jobs, trial counts by family, holdout boundaries |
+| `quantlab data synth / binance / yahoo / list / card` | Create, ingest and describe datasets |
+| `quantlab hypothesis validate / draft / register` | Write an idea down and freeze it |
+| `quantlab hypothesis power` | Smallest effect the registered test could detect, before spending a trial |
+| `quantlab hypothesis variant <id> spec.yaml` | Try a variant; each distinct one is counted, and the 21st stops to ask |
+| `quantlab hypothesis evaluate` | Registered test on exploration data, adjusted for every trial in the family |
+| `quantlab hypothesis holdout` | The one-shot check on locked-away data |
+| `quantlab hypothesis report / list / abandon` | The research record |
+| `quantlab backtest spec.yaml --family f` | An ad hoc run, still recorded |
+| `quantlab trials` | The ledger, including failed and unfinished runs |
 
-## Checked facts
+## How it keeps you honest
 
-Model Context Protocol and local-runtime details were checked on 5 December 2026 and will drift; the agent is told to re-read current documentation before each integration.
+- **No look-ahead.** Signals see data only through a view bound to one decision time. Tests alter all later data and require bit-identical earlier output.
+- **Every trial counted.** Engines refuse real data without a ledger entry; the ledger is append-only at the database level.
+- **Protected holdout.** The most recent 20% of history (at most five years) cannot be read by exploration code. One token per hypothesis, issued only for a promising result and with your confirmation.
+- **Costs are mandatory.** A zero-cost or same-close-execution spec cannot be registered.
+- **Fixed verdicts.** Promising, supported, not supported, inconclusive, not replicated, each with a rule.
+
+## Layout
+
+`src/quantlab/domain` (specs), `data` (store, point-in-time API, synthetic worlds, adapters), `engines` (backtest, stats, forecast), `research` (ledger, lockbox, registry, verdicts, reports), `entrypoints` (CLI). Design documents are in [`docs/`](docs); decisions made while building are in [`docs/adr/`](docs/adr); working notes for whoever continues are in [`docs/memory.md`](docs/memory.md).
+
+## Tests
+
+| Suite | Command | Needs |
+|---|---|---|
+| Fast | `make check` | nothing (no network, no language model) |
+| Statistical calibration | `make test-stats` | a few minutes |
+| Vendor contracts | `make test-live` | network |

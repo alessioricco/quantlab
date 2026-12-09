@@ -1,0 +1,26 @@
+# 0004 First real data sources: Binance public klines and Yahoo Finance
+
+Date: 2026-12-09
+Status: accepted
+
+## Context
+
+Open questions 1 to 4 asked which markets and sources matter. The user's instruction for this session: use the web, Yahoo Finance libraries, or free Binance API access. Both endpoints were probed on 2026-12-09.
+
+## Decision
+
+- **Binance** spot klines from `https://data-api.binance.vision/api/v3/klines` (public market data, no key). Bars are keyed on their scheduled end (`openTime` + interval): during the 8 February 2018 outage Binance reported four daily bars that closed at 00:28, which would otherwise fall off the session grid. Truncated bars are kept and counted in the data card. The still-open current bar is dropped.
+- **Yahoo Finance** daily bars through `yfinance` (optional extra). Yahoo serves prices already split-adjusted over the whole history; the adapter undoes that and stores splits and dividends as corporate actions so adjustment happens as of the clock.
+- Both data cards state: **not survivorship-free** (the instrument list is chosen today), **knowledge times assumed** (close plus a margin), single source with no cross-check, and the vendor's terms (cached locally, not redistributed, not committed).
+- Holdout boundaries set by policy at ingest: Binance from 2025-01-28, Yahoo from 2022-07-21.
+
+## Alternatives considered
+
+- A macro database or academic factor library first (the design doc's suggestion): better licensed and survivorship-clean, but not what the user asked for; still worth adding for baselines and attribution.
+- Yahoo's adjusted close as-is: simpler, and exactly the look-ahead in price levels the data doc warns about.
+
+## Consequences
+
+- Cross-sectional results on either dataset carry a survivorship caveat that reports print. Verdicts on equity cross-sections from Yahoo data should be read as upper bounds.
+- Crypto pairs that were delisted are absent; a universe of "today's large pairs" flatters momentum-type strategies.
+- No paid vendor was chosen; that remains the user's decision.

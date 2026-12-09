@@ -71,4 +71,6 @@ When the user answers a question, move it to "Resolved" with the date and update
 
 | Date | Question | Answer |
 |---|---|---|
-| | | |
+| 2026-12-09 | 1, 3, 4: markets, existing data, budget | User instruction for the first build: free sources only, Yahoo Finance libraries and Binance's free API. Built: Binance spot daily bars (20 large USDT pairs) and Yahoo daily bars (20 ETFs). No paid vendor chosen. See ADR 0004. |
+| 2026-12-09 | 5: holdout boundary | Default policy kept (most recent 20% or five years, whichever is shorter). Binance holdout from 2025-01-28; Yahoo from 2022-07-21. |
+| 2026-12-09 | 6: thresholds | Defaults kept and configurable through settings: significance 0.05 after Bonferroni, soft cap 20. The stricter hurdle for new return predictors is available as a constant but not applied automatically. Not confirmed by the user. |
