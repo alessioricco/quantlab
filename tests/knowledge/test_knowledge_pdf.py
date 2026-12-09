@@ -384,3 +384,13 @@ def test_the_module_imports_without_pypdf() -> None:
         [sys.executable, "-c", code], capture_output=True, text=True, check=False, timeout=120
     )
     assert done.stdout.strip() == "ok", done.stderr
+
+
+def test_a_card_from_a_pdf_cut_short_says_so(
+    store: KnowledgeStore, policy: SourcePolicy, tmp_path: Path, make_doc: Doc
+) -> None:
+    ingestor = Ingestor(store, policy, tmp_path / "sources", pdf=PypdfTextExtractor(max_pages=1))
+    outcome = ingestor.ingest_document(as_doc(make_doc, make_pdf([PAGE_ONE, PAGE_TWO])))
+    assert outcome.status == "created"
+    (stored,) = store.list_cards()
+    assert "Only part of the PDF was read" in stored.card.model_dump_json()

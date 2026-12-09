@@ -7,8 +7,6 @@ with the full artefact left on disk.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
-from contextlib import ExitStack, contextmanager
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -18,7 +16,6 @@ from quantlab.domain.errors import LifecycleError
 from quantlab.domain.forecast import ForecastSpec
 from quantlab.domain.hypothesis import HypothesisSpec
 from quantlab.domain.specs import BacktestSpec
-from quantlab.engines.backtest import signals
 from quantlab.models.registry import list_models
 from quantlab.research.context import ResearchContext
 from quantlab.research.evaluate import (
@@ -34,10 +31,9 @@ from quantlab.research.hypotheses import HypothesisRegistry
 from quantlab.research.ledger import Ledger
 from quantlab.research.report import render_report
 from quantlab.research.runner import run_backtest_trial
-from quantlab.sandbox import store as sandbox_store
-from quantlab.sandbox.registry import custom_signal_def, open_custom_signal
 from quantlab.sandbox.runner import sandbox_status
 from quantlab.tools import knowledge_tools, sandbox_tools, simulation_tools
+from quantlab.tools.custom import custom_signals
 from quantlab.tools.registry import Tool, ToolRegistry
 
 NOT_ADVICE = "Evidence about a hypothesis on past data; not investment advice and not a prediction."
@@ -210,25 +206,6 @@ def _run_headline(run: Any) -> dict[str, Any]:
         "labels": run.result.labels,
         "headline": {k: s[k] for k in keys if k in s},
     }
-
-
-@contextmanager
-def custom_signals(ctx: ResearchContext, *specs: object) -> Iterator[None]:
-    """Open a sandbox session for every ``custom:<hash>`` signal the specs reference and
-    make it resolvable while the block runs. Custom code never runs in this process."""
-    with ExitStack() as stack:
-        extra: dict[str, Any] = {}
-        for spec in specs:
-            signal = getattr(spec, "signal", None)  # forecast specs have no signal
-            if signal is None or signal.name in extra:
-                continue
-            digest = sandbox_store.parse_reference(signal.name)
-            if digest is not None:
-                session = stack.enter_context(open_custom_signal(ctx.conn, digest))
-                extra[signal.name] = custom_signal_def(digest, session)
-        if extra:
-            stack.enter_context(signals.use_signals(extra))
-        yield
 
 
 def _backtest(ctx: ResearchContext, a: BacktestIn, who: str) -> dict[str, Any]:

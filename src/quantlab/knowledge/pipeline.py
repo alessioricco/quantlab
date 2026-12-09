@@ -350,6 +350,11 @@ class Ingestor:
         extracted, removed = strip_verbatim(extracted, text)
 
         notes = [extracted.note] if extracted.note else []
+        truncated = metadata.get("pdf_truncated")
+        if truncated:
+            notes.append(
+                f"Only part of the PDF was read ({truncated}); the card may miss later sections."
+            )
         if removed:
             notes.append("Removed for reproducing source text: " + ", ".join(removed) + ".")
         if released:

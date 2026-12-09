@@ -34,6 +34,7 @@ from quantlab.research.simulation_runner import (
     run_scenario_trial,
     run_sweep_trial,
 )
+from quantlab.tools.custom import custom_signals
 from quantlab.tools.registry import Tool, ToolRegistry
 
 NOT_ADVICE = (
@@ -256,14 +257,22 @@ def _family_overfitting(ctx: ResearchContext, a: FamilyOverfittingIn, who: str) 
 
 
 def _bootstrap(ctx: ResearchContext, a: BootstrapIn, who: str) -> dict[str, Any]:
-    run = run_bootstrap_trial(
-        ctx, a.spec, family=a.family, n_paths=a.n_paths, block=a.block, seed=a.seed, initiator=who
-    )
+    with custom_signals(ctx, a.spec):
+        run = run_bootstrap_trial(
+            ctx,
+            a.spec,
+            family=a.family,
+            n_paths=a.n_paths,
+            block=a.block,
+            seed=a.seed,
+            initiator=who,
+        )
     return _clean({**_envelope(ctx, run, a.family), **_distribution(run.result)})
 
 
 def _scenario(ctx: ResearchContext, a: ScenarioIn, who: str) -> dict[str, Any]:
-    run = run_scenario_trial(ctx, a.spec, a.scenario, family=a.family, initiator=who)
+    with custom_signals(ctx, a.spec):
+        run = run_scenario_trial(ctx, a.spec, a.scenario, family=a.family, initiator=who)
     r = run.result
 
     def pick(summary: dict[str, float] | None) -> dict[str, float] | None:
@@ -289,7 +298,8 @@ def _scenario(ctx: ResearchContext, a: ScenarioIn, who: str) -> dict[str, Any]:
 
 
 def _sweep(ctx: ResearchContext, a: SweepIn, who: str) -> dict[str, Any]:
-    run = run_sweep_trial(ctx, a.spec, a.sweep(), family=a.family, initiator=who)
+    with custom_signals(ctx, a.spec):
+        run = run_sweep_trial(ctx, a.spec, a.sweep(), family=a.family, initiator=who)
     r = run.result
     columns = ("capital", "cost_multiple", "net_sharpe", "net_ann_return", "cost_total_ann")
     return _clean(
@@ -307,16 +317,17 @@ def _sweep(ctx: ResearchContext, a: SweepIn, who: str) -> dict[str, Any]:
 
 
 def _monte_carlo(ctx: ResearchContext, a: MonteCarloIn, who: str) -> dict[str, Any]:
-    run = run_monte_carlo_fit(
-        ctx,
-        a.spec,
-        a.process,
-        family=a.family,
-        horizon=a.horizon,
-        n_paths=a.n_paths,
-        seed=a.seed,
-        initiator=who,
-    )
+    with custom_signals(ctx, a.spec):
+        run = run_monte_carlo_fit(
+            ctx,
+            a.spec,
+            a.process,
+            family=a.family,
+            horizon=a.horizon,
+            n_paths=a.n_paths,
+            seed=a.seed,
+            initiator=who,
+        )
     fit = run.result
     return _clean(
         {

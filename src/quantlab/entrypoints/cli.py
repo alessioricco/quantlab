@@ -35,7 +35,7 @@ from quantlab.research.hypotheses import HypothesisRegistry
 from quantlab.research.ledger import Ledger
 from quantlab.research.report import render_report
 from quantlab.research.runner import run_backtest_trial
-from quantlab.tools.core import custom_signals
+from quantlab.tools.custom import custom_signals
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="quantlab research harness")
 console = Console()
