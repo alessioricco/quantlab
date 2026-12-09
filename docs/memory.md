@@ -67,3 +67,7 @@ Each is documented in its module docstring; several are pinned by a test at the 
 - **PDFs** are read with pypdf (text layer only, 200 pages, no OCR); tested on generated files, not yet on a real paper. A PDF cut short by a limit does not yet add a note to its card.
 - **arXiv fetch** was exercised once against the live API and worked. Cards made without an extraction model default to kind `strategy`.
 - **Rich markup.** Square brackets in console output are parsed as markup; print model-derived text with `markup=False` or avoid brackets.
+
+## Paused state, 2026-12-09
+
+Work was paused on the user's request. `build/core` is tested; unfinished, untested changes from three stopped background tasks (hyperparameter tuning, French factor adapter and attribution, sandboxed forecast models) are on branch `wip/paused-agents`. See the top of `todo.md`. H-2026-0003 (GARCH variance forecast, BTC and ETH) is promising on exploration data; its holdout is unspent.

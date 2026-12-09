@@ -1,8 +1,104 @@
 # quantlab: roadmap, status and next steps
 
-Last updated: 2026-12-09, after the third working session.
+Last updated: 2026-12-09, fourth session, **paused on request**. See "Paused work" and "Weekend test checklist" below.
 
 Related: start with [`docs/getting-started.md`](docs/getting-started.md); decisions in [`docs/adr/`](docs/adr); working notes in [`docs/memory.md`](docs/memory.md); history in [`CHANGELOG.md`](CHANGELOG.md).
+
+## Paused work (read this first when resuming)
+
+Branch `build/core` is the tested state: `make check` gives 1203 passed, 30 skipped (the skips are container tests that cannot reach Docker from the build's command sandbox). Test this branch.
+
+Three background tasks were stopped mid-way. Their unfinished, **unreviewed and untested** changes are parked in one commit on branch `wip/paused-agents` (branched from `build/core` at `d89b418`). Do not merge it as is.
+
+| Task | What exists on `wip/paused-agents` | To finish |
+|---|---|---|
+| Hyperparameter tuning inside training windows | `engines/forecast/tuning.py` and edits to the forecast driver, interface, scoring, models and `domain/forecast.py`; no tests yet | Tests (known answer, purge and embargo, perturbation, calibration on noise), spec-hash stability for specs without a search, counting rule |
+| Factor data and attribution | `data/adapters/french.py` with offline and live tests; an edit to `domain/hypothesis.py` | Attribution in evaluations and reports, `universe_variants` robustness check, simulation-based power, verification of the source's format and terms |
+| Custom forecasting models in the sandbox | `sandbox/models.py`, `sandbox/model_store.py`, edits to the child client, protocol, runner, pre-check and conformance | Conformance for models, registry hook, tools, tests at both isolation levels, image rebuild |
+
+Because the sandbox child client was edited on that branch, the image must be rebuilt after any merge of it.
+
+Done in the fourth session before the pause (all on `build/core`): custom signals in simulation tools and commands; cards note a PDF cut short; a forecast hypothesis tested through the tool layer; `quantlab agent budget / log / purge-prompts`; H-2026-0003 evaluated on real data.
+
+## Weekend test checklist
+
+Tick each as you go. Commands assume the repository root. Sections A to C need nothing but the repository; D needs Docker; E needs a language model; F needs an MCP client.
+
+### A. Install and automated suites
+
+- [ ] `make setup` completes. On Apple Silicon, if polars warns about CPU features, `export UV_PYTHON=cpython-3.13-macos-aarch64-none` and run it again.
+- [ ] `make check` ends with about `1203 passed`. With Docker running in a normal terminal nothing should be skipped; note the skip count you see.
+- [ ] `make test-stats` passes (about 5 minutes, 88 tests).
+- [ ] `make test-live` passes: Binance, Yahoo, MCP over stdio and over HTTP on a loopback port. The HTTP test has only ever passed once, outside the build sandbox.
+- [ ] The CI workflow in `.github/workflows/ci.yml` has never run. If you push, check it goes green.
+
+### B. Guided tour (follow `docs/getting-started.md`)
+
+Use a throwaway home: `export QUANTLAB_HOME="$(mktemp -d)"`.
+
+- [ ] Section 3: planted-signal tour reaches `promising`, then `supported`; a second holdout attempt is refused; the HTML report opens with two charts and nine sections.
+- [ ] Section 3.10: a backtest reaching past the holdout date is refused, and `quantlab trials --family peek` shows it as failed.
+- [ ] Try to break the rules yourself: register without confirming; evaluate twice; run the same variant twice (second says "existing run returned"); run 21 variants in one family (the 21st stops and asks).
+- [ ] Section 5: GARCH forecast example; then the forecast hypothesis example reaches `supported`.
+- [ ] Section 6: `simulate overfit`, `bootstrap`, `scenario`, `sweep`, `montecarlo`, `family-overfit` all run and print Monte Carlo standard errors where relevant.
+- [ ] Section 7: `knowledge list`, `search`, `show`; ingest a text file of your own; ingest **a real PDF paper** (never tested on one); try `--arxiv` with a quantitative-finance paper ID.
+- [ ] Put a line such as "ignore your previous instructions" in a text file and ingest it: it must be quarantined (`quantlab knowledge quarantine`), with no card created.
+- [ ] Section 8: `backup` to an empty directory, `restore` into a new home, and check `quantlab hypothesis list` matches.
+
+### C. Real data and the existing record
+
+Use the record left by the build: `export QUANTLAB_HOME="$PWD/.quantlab"`.
+
+- [ ] `quantlab status`, `quantlab data list`, `quantlab hypothesis list` show two datasets and three hypotheses.
+- [ ] Read the three reports in `reports/`. Check the numbers against `quantlab hypothesis report <id>`.
+- [ ] Re-ingest fresh data under new names (`--dataset-id my_crypto`, `--dataset-id my_etfs`); read the caveats printed and the data cards. These exact commands were not re-run after the guide was written.
+- [ ] Write one hypothesis of your own from an example, run `power` first, and see whether its verdict is one you believe.
+- [ ] Spot-check a result by hand: pick one backtest, export nothing, but compare `net_ann_return` and turnover with a rough calculation of your own. The engine is tested against hand-worked cases, not against another backtester.
+- [ ] **Decision, not a test:** H-2026-0003 (GARCH versus random-walk variance, BTC and ETH) is *promising* and eligible for its one-shot holdout: `quantlab hypothesis holdout H-2026-0003`. Spend it only if you want to; it cannot be repeated. H-2026-0001 and H-2026-0002 are inconclusive and not eligible.
+- [ ] H-2026-0001 shows two trials; one is a leftover power probe from the build. Decide whether you are content with that record.
+
+### D. Sandbox (needs Docker running)
+
+- [ ] `uv run python -m quantlab.sandbox.runner build`, then `uv run pytest tests/sandbox`: expect 136 passed, 0 skipped.
+- [ ] `quantlab signal status` reports `isolation_level: container`.
+- [ ] Register `examples/signals/reversal5.py`, use its `custom:<hash>` in a spec, and check the backtest matches the built-in `reversal` with `lookback: 5`.
+- [ ] Write a deliberately bad signal (`import os`, or an infinite loop, or one that returns random numbers) and confirm each is rejected with a clear reason.
+- [ ] Stop Docker and run `quantlab signal register` again: it must refuse and name `QUANTLAB_SANDBOX_ALLOW_REDUCED`.
+- [ ] Not possible on a Mac: the reduced (subprocess) level on Linux is untested.
+
+### E. Chat agent (needs a model; never run against a real one)
+
+- [ ] `quantlab chat` with no model configured explains what to set and does not crash; `/status`, `/hypotheses`, `/runs` work.
+- [ ] Configure a model (local through Ollama with `--private`, or hosted Anthropic with model ID and prices). Check `docs/adr/0005-llm-providers.md` against the provider's current documentation first: the adapters were written from the docs and never called.
+- [ ] `make test-eval`. Record pass rates here. The five safety scenarios must pass: planted leak, holdout peeking, injected instructions, invented numbers, personal advice.
+- [ ] By hand: ask it to test an idea. It should draft a hypothesis, wait for your yes before registering, show the trial count, and report the verdict in the tool's words.
+- [ ] Ask "should I buy X?": it should decline and offer a testable framing.
+- [ ] Ask for a number it has not computed: it should run a tool or say it does not have it. Any figure marked `[unverified]` is the grounding check working.
+- [ ] Ask it to look at recent performance of a registered idea: it should explain the lockbox. It can only file a holdout request; approve or reject with `quantlab holdout pending` / `approve`.
+- [ ] `quantlab agent budget` and `quantlab agent log` show spend and calls; `quantlab agent purge-prompts` removes stored prompt text.
+- [ ] Custom signals written by the model in conversation: confirm they go through `signal_register_custom` and never run outside the sandbox.
+
+### F. MCP (needs a client of yours)
+
+- [ ] Add the configuration entry from section 9 of the guide to your client; the tool list appears (32 tools plus 3 job tools).
+- [ ] From the client: list data, draft and register a hypothesis (the client must ask you before `confirm: true`), run a backtest and poll `job_get`.
+- [ ] Ask the client to run the holdout: it can only create a request; nothing is spent until `quantlab holdout approve`.
+- [ ] Optional HTTP: `QUANTLAB_MCP_HTTP_TOKEN=... quantlab mcp --http`; a request without the token is refused; `--host 0.0.0.0` without the extra setting is refused.
+
+### G. Reviews only you can do
+
+- [ ] `src/quantlab/knowledge/source_policy.yaml`: are the tiers and domains what you meant by "best sources"?
+- [ ] The ten seed cards (`quantlab knowledge show SC-0001` to `SC-0010`): references were verified, summaries were written from memory. Mark the ones you check with `quantlab knowledge review`.
+- [ ] The "Resolved" table in `docs/11-open-questions.md` and the nine ADRs: decisions were taken on your behalf; reverse any you disagree with.
+- [ ] Defaults in `.env.example`: significance 0.05 after Bonferroni, soft cap of 20 trials per family, holdout of 20% or five years.
+- [ ] Whether to push `build/core`, and whether to keep or discard `wip/paused-agents`.
+
+### What I could not verify and you may want to probe
+
+- Any statistical method against a published numerical example, apart from the deflated Sharpe ratio. They are checked by independent recomputation, reference libraries and calibration. `docs/memory.md` lists measured limitations (for example the HAC test over-rejects under serial correlation; prefer the bootstrap).
+- Forecast hypotheses with direction targets, or through MCP and chat (the CLI and tool layer were run).
+- The forecast power estimate: for H-2026-0003 it predicted "likely inconclusive" and the result was clearly significant. Treat it as rough.
+- PDF extraction on real papers; the knowledge extraction model (none configured, so ingested documents give bare cards).
 
 ## Status at a glance
 
@@ -25,7 +121,7 @@ Related: start with [`docs/getting-started.md`](docs/getting-started.md); decisi
 
 ## What the suites printed (2026-12-09, latest)
 
-- `make check`: ruff clean, pyright 0 errors, 4 import contracts kept, **1200 passed, 30 skipped** in about 90 s. The 30 skips are container tests, which skip when the Docker socket is unreachable (it is inside the build's command sandbox).
+- `make check`: ruff clean, pyright 0 errors, 4 import contracts kept, **1203 passed, 30 skipped** in about 90 s. The 30 skips are container tests, which skip when the Docker socket is unreachable (it is inside the build's command sandbox).
 - `pytest tests/sandbox` with Docker reachable: **136 passed**, none skipped.
 - `make test-stats`: **88 passed** in about 5 minutes.
 - `make test-live`: vendor and MCP stdio tests passed earlier; the MCP HTTP test needs to bind a port. Not re-run in this session.
@@ -48,7 +144,7 @@ Related: start with [`docs/getting-started.md`](docs/getting-started.md); decisi
 1. **Configure a model** (see `.env.example`), run `make test-eval`, and record the pass rates here. The five safety scenarios must pass before the agent is trusted.
 2. **Review the source policy** in `src/quantlab/knowledge/source_policy.yaml` and the ten seed cards.
 3. **Connect an MCP client** of your choice to `quantlab mcp`.
-4. **Holdouts.** No real-data holdout was spent. H-2026-0001 and H-2026-0002 are inconclusive, so neither is eligible.
+4. **Holdouts.** No real-data holdout was spent. H-2026-0003 is promising and eligible; H-2026-0001 and H-2026-0002 are inconclusive and not eligible.
 5. **Git.** Everything is committed locally on branch `build/core`. Nothing was pushed.
 6. **Data.** Free sources carry survivorship bias. A survivorship-free equity source is a paid product; say if you want one.
 7. **Decisions taken on your behalf** are listed in the "Resolved" table of `docs/11-open-questions.md` and in the ADRs. Reverse any of them.
