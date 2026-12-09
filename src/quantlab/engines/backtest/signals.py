@@ -6,7 +6,9 @@ means "no opinion" (not enough history); such instruments get no position.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 
 import numpy as np
@@ -140,12 +142,29 @@ SIGNALS: dict[str, SignalDef] = {
 }
 
 
+_EXTRA: ContextVar[Mapping[str, SignalDef]] = ContextVar("extra_signals", default={})  # noqa: B039
+
+
+@contextmanager
+def use_signals(extra: Mapping[str, SignalDef]) -> Iterator[None]:
+    """Make additional signal definitions resolvable for the duration of the block.
+
+    This is how a sandboxed custom signal (``custom:<hash>``) is offered to the engine:
+    the definition is a proxy whose calls go to the sandbox process, so no model-written
+    code is ever imported here. The engines package itself knows nothing of the sandbox.
+    """
+    token = _EXTRA.set({**_EXTRA.get(), **extra})
+    try:
+        yield
+    finally:
+        _EXTRA.reset(token)
+
+
 def resolve(spec: SignalSpec) -> tuple[SignalDef, dict[str, ParamValue]]:
     """Look up a signal and merge its defaults with the spec's parameters."""
-    try:
-        definition = SIGNALS[spec.name]
-    except KeyError:
-        raise SpecError(f"unknown signal '{spec.name}'; available: {sorted(SIGNALS)}") from None
+    definition = SIGNALS.get(spec.name) or _EXTRA.get().get(spec.name)
+    if definition is None:
+        raise SpecError(f"unknown signal '{spec.name}'; available: {sorted(SIGNALS)}")
     params = {**definition.defaults, **spec.params}
     unknown = (
         set(spec.params)
