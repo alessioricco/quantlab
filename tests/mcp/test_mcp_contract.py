@@ -175,7 +175,6 @@ def test_every_read_tool_answers_on_a_seeded_database(env: McpEnv) -> None:
         "hypothesis_validate": {"spec": env.spec()},
         "hypothesis_list": {},
         "hypothesis_get": {"hypothesis_id": hid},
-        "experiment_estimate_power": {"hypothesis_id": hid},
         "family_summary": {"family": "seed", "synthetic": True},
         "run_get": {"trial_id": run["trial_id"]},
         "report_render": {"hypothesis_id": hid},

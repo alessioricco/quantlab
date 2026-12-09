@@ -1,1 +1,1 @@
-"""quantlab.llm: placeholder, built in a later milestone (see docs/10-roadmap.md)."""
+"""quantlab.llm: the ChatModel port, provider adapters, capability probes and routing."""

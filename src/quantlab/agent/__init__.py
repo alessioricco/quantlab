@@ -1,1 +1,1 @@
-"""quantlab.agent: placeholder, built in a later milestone (see docs/10-roadmap.md)."""
+"""quantlab.agent: the conversation loop, context builder, lens reviews and grounding check."""
