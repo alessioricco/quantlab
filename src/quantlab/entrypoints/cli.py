@@ -18,7 +18,7 @@ from quantlab.data.store import DataStore
 from quantlab.data.synthetic import worlds
 from quantlab.domain.errors import QuantlabError
 from quantlab.domain.hypothesis import HypothesisSpec
-from quantlab.domain.specs import BacktestSpec
+from quantlab.domain.specs import BacktestSpec, TrialTicket
 from quantlab.domain.timeutil import parse_utc
 from quantlab.jobs import queue
 from quantlab.logging_setup import configure_logging
@@ -516,8 +516,100 @@ def models_list() -> None:
     for m in list_models():
         kind = "baseline" if m.get("is_baseline") else "model"
         console.print(
-            f"{m.get('name')}  [{kind}]  targets: {', '.join(sorted(m.get('supported_targets', [])))}  {m.get('description', '')}"
+            f"{m.get('id')}  [{kind}]  targets: {', '.join(sorted(m.get('supported_targets', [])))}  {m.get('description', '')}"
         )
+
+
+sim_app = typer.Typer(
+    no_args_is_help=True, help="Simulation lab: what would this look like in other worlds?"
+)
+app.add_typer(sim_app, name="simulate")
+
+
+def _print_sim(result: Any) -> None:
+    table = Table()
+    for col in ("metric", "mean", "MC s.e.", "5%", "50%", "95%"):
+        table.add_column(col)
+    for name, m in result.metrics.items():
+        q = m.quantiles
+        table.add_row(
+            name,
+            f"{m.mean:.4f}",
+            f"{m.mean_se:.4f}",
+            *(f"{q[k]:.4f}" if k in q else "" for k in (0.05, 0.5, 0.95)),
+        )
+    console.print(table)
+    for key, value in result.extras.items():
+        console.print(f"  {key}: {value:.4f}" if isinstance(value, float) else f"  {key}: {value}")
+    for label in result.labels:
+        console.print(f"  note: {label}")
+
+
+@sim_app.command("overfit")
+def sim_overfit(
+    trials: int = typer.Option(..., help="number of variants tried"),
+    obs: int = typer.Option(..., help="observations per backtest"),
+    periods_per_year: float = typer.Option(252.0),
+    correlation: float = typer.Option(0.0, help="average correlation between variants"),
+    observed_sharpe: float | None = typer.Option(
+        None, help="annualised Sharpe to place in the noise distribution"
+    ),
+    paths: int = typer.Option(2000),
+    seed: int = typer.Option(0),
+) -> None:
+    """How good would the best of N backtests look if nothing were real?"""
+    from quantlab.domain.simulation import OverfittingSpec
+    from quantlab.engines.simulate.overfitting import simulate_max_sharpe_null
+
+    try:
+        spec = OverfittingSpec(
+            n_trials=trials,
+            n_obs=obs,
+            periods_per_year=periods_per_year,
+            avg_correlation=correlation,
+            n_paths=paths,
+            seed=seed,
+        )
+        _print_sim(simulate_max_sharpe_null(spec, observed_sharpe=observed_sharpe))
+    except (ValidationError, QuantlabError) as exc:
+        raise _fail(str(exc)) from None
+
+
+@sim_app.command("bootstrap")
+def sim_bootstrap(
+    path: Path,
+    family: str = typer.Option(..., help="family the underlying backtest is counted in"),
+    paths: int = typer.Option(500),
+    block: float | None = typer.Option(
+        None, help="expected block length in bars (default: automatic)"
+    ),
+    seed: int = typer.Option(0),
+) -> None:
+    """Distribution of a strategy's metrics across block-bootstrapped alternative histories.
+
+    The underlying backtest is run (or reused) as a recorded trial first, so looking at a
+    strategy this way is counted like any other look."""
+    from quantlab.data.pit import EXPLORATION
+    from quantlab.engines.backtest.engine import load_panel_for
+    from quantlab.engines.simulate.bootstrap_worlds import bootstrap_backtest
+
+    ctx = _ctx()
+    try:
+        spec = BacktestSpec.model_validate(_load_yaml(path))
+        run = run_backtest_trial(ctx, spec, family=family)
+        panel = load_panel_for(ctx.store, run.spec, EXPLORATION)
+        ticket = TrialTicket(trial_id=run.trial_id, spec_hash=run.spec.spec_hash())
+        result = bootstrap_backtest(
+            panel, run.spec, n_paths=paths, block=block, seed=seed, ticket=ticket
+        )
+    except (QuantlabError, ValidationError, KeyError) as exc:
+        raise _fail(str(exc)) from None
+    console.print(f"underlying run T{run.trial_id:06d}; {paths} bootstrap histories, seed {seed}")
+    _print_sim(result)
+    console.print(
+        "  note: a block bootstrap weakens any effect that depends on links longer than a block; "
+        "compare with the observed values above"
+    )
 
 
 @app.command("trials")
@@ -596,6 +688,11 @@ def holdout_approve(
         console.print(
             f"verdict: [bold]{out['holdout']['verdict']}[/bold] (estimate {out['holdout']['estimate']:.4f})"
         )
+
+
+from quantlab.entrypoints.mcp_cli import mcp_app  # noqa: E402
+
+app.add_typer(mcp_app, name="mcp")
 
 
 def main() -> None:

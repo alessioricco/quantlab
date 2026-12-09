@@ -349,7 +349,7 @@ def evaluate(ctx: ResearchContext, hypothesis_id: str, *, initiator: str = "user
 
 
 def estimate_power(
-    ctx: ResearchContext, spec: HypothesisSpec, *, extra_trials: int = 0
+    ctx: ResearchContext, spec: HypothesisSpec, *, extra_trials: int = 0, initiator: str = "user"
 ) -> dict[str, float]:
     """Before spending a trial: the smallest effect the registered test could detect.
 
@@ -368,7 +368,7 @@ def estimate_power(
         se = math.sqrt(ppy / n_obs)  # standard error of an annualised Sharpe ratio near zero
     else:
         run = run_backtest_trial(
-            ctx, spec.baseline, family=spec.family, kind="baseline", initiator="power-estimate"
+            ctx, spec.baseline, family=spec.family, kind="baseline", initiator=initiator
         )
         r = run.result.net
         n_obs, ppy = int(r.size), run.result.periods_per_year

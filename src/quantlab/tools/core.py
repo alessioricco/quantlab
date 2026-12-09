@@ -176,7 +176,7 @@ def _hyp_get(ctx: ResearchContext, a: HypothesisIn, who: str) -> dict[str, Any]:
 
 
 def _power(ctx: ResearchContext, a: HypothesisIn, who: str) -> dict[str, Any]:
-    return estimate_power(ctx, _registry(ctx).get(a.hypothesis_id).spec)
+    return estimate_power(ctx, _registry(ctx).get(a.hypothesis_id).spec, initiator=who)
 
 
 def _run_headline(run: Any) -> dict[str, Any]:
@@ -437,10 +437,10 @@ def build_registry() -> ToolRegistry:
     add(
         Tool(
             "experiment_estimate_power",
-            "Before spending a trial: the smallest effect the registered test could detect. Use it first; if the effect of interest is smaller, say the test will likely be inconclusive. Does not run the strategy.",
+            "Before spending a trial: the smallest effect the registered test could detect. Use it first; if the effect of interest is smaller, say the test will likely be inconclusive. Does not run the strategy; it may run and record the baseline (not a counted trial).",
             HypothesisIn,
             _power,
-            "read",
+            "write-record",
         )
     )
     add(
