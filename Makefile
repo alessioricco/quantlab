@@ -27,7 +27,7 @@ test-eval:
 	$(UV) run pytest -m eval tests/eval
 
 test-live:
-	$(UV) run pytest -m live tests/live --enable-socket
+	$(UV) run pytest -m live tests/live --force-enable-socket
 
 chat:
 	$(UV) run quantlab chat

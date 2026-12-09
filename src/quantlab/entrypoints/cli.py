@@ -2,18 +2,43 @@
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+from typing import Any
+
 import typer
+import yaml
+from pydantic import ValidationError
 from rich.console import Console
 from rich.table import Table
 
 from quantlab import __version__, metadb
 from quantlab.config import get_settings
 from quantlab.data.store import DataStore
+from quantlab.data.synthetic import worlds
+from quantlab.domain.errors import QuantlabError
+from quantlab.domain.hypothesis import HypothesisSpec
+from quantlab.domain.specs import BacktestSpec
+from quantlab.domain.timeutil import parse_utc
 from quantlab.jobs import queue
 from quantlab.logging_setup import configure_logging
+from quantlab.research.context import ResearchContext
+from quantlab.research.evaluate import (
+    SoftCapReached,
+    estimate_power,
+    evaluate,
+    evaluate_holdout,
+    family_count,
+    run_variant,
+)
+from quantlab.research.hypotheses import HypothesisRegistry
+from quantlab.research.ledger import Ledger
+from quantlab.research.report import render_report
+from quantlab.research.runner import run_backtest_trial
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="quantlab research harness")
 console = Console()
+err = Console(stderr=True)
 
 
 @app.callback()
@@ -60,6 +85,375 @@ def status() -> None:
         console.print("lockbox: no datasets ingested yet")
     for name in datasets:
         console.print(f"lockbox: {name} holdout starts {store.holdout_start(name).isoformat()}")
+
+
+# ------------------------------------------------------------------------------ helpers
+
+
+def _ctx() -> ResearchContext:
+    return ResearchContext.open(get_settings())
+
+
+def _load_yaml(path: Path) -> dict[str, Any]:
+    doc = yaml.safe_load(path.read_text())
+    if not isinstance(doc, dict):
+        raise typer.BadParameter(f"{path} does not contain a mapping")
+    return doc
+
+
+def _fail(message: str) -> typer.Exit:
+    err.print(f"[red]error:[/red] {message}")
+    return typer.Exit(1)
+
+
+# ------------------------------------------------------------------------------ data
+
+data_app = typer.Typer(no_args_is_help=True, help="Datasets: ingest, list, describe")
+app.add_typer(data_app, name="data")
+
+WORLDS = {
+    "iid": worlds.iid_world,
+    "garch": worlds.garch_world,
+    "factor": worlds.factor_world,
+    "planted": worlds.planted_signal_world,
+    "regime": worlds.regime_world,
+    "survivorship": worlds.survivorship_world,
+    "leaky": worlds.leaky_world,
+    "macro": worlds.revised_macro_world,
+    "microstructure": worlds.microstructure_world,
+}
+
+
+@data_app.command("synth")
+def data_synth(
+    world: str = typer.Argument(..., help=f"one of: {', '.join(WORLDS)}"),
+    seed: int = typer.Option(..., help="generator seed (recorded)"),
+    dataset_id: str | None = typer.Option(None),
+    params: str = typer.Option("{}", help="generator parameters as JSON, e.g. '{\"ic\": 0.03}'"),
+) -> None:
+    """Generate a synthetic world with known truth and store it as a dataset."""
+    if world not in WORLDS:
+        raise _fail(f"unknown world '{world}'; choose from {', '.join(WORLDS)}")
+    kwargs = json.loads(params)
+    if dataset_id:
+        kwargs["dataset_id"] = dataset_id
+    ctx = _ctx()
+    built = WORLDS[world](seed=seed, **kwargs)
+    m = built.write(ctx.store)
+    console.print(
+        f"dataset {m.dataset_id} snapshot {m.snapshot_id}; holdout starts {ctx.store.holdout_start(m.dataset_id).date()}"
+    )
+    console.print(f"ground truth: {built.truth}")
+
+
+@data_app.command("binance")
+def data_binance(
+    symbols: str = typer.Option(..., help="comma-separated, e.g. BTCUSDT,ETHUSDT"),
+    start: str = typer.Option("2017-08-01"),
+    interval: str = typer.Option("1d"),
+    dataset_id: str = typer.Option("binance_spot_1d"),
+) -> None:
+    """Download Binance spot bars (public market-data API, no key) and register a snapshot."""
+    from quantlab.data.adapters import binance
+
+    ctx = _ctx()
+    m = binance.ingest(
+        ctx.store,
+        symbols=[s.strip().upper() for s in symbols.split(",") if s.strip()],
+        start=parse_utc(start),
+        interval=interval,
+        dataset_id=dataset_id,
+        cache_dir=ctx.settings.home / "raw" / "binance",
+    )
+    console.print(
+        f"dataset {m.dataset_id} snapshot {m.snapshot_id}: {m.tables['bars'].rows} bars; "
+        f"holdout starts {ctx.store.holdout_start(m.dataset_id).date()}"
+    )
+    for line in ctx.store.card(m.dataset_id).limitations():
+        console.print(f"  caveat: {line}")
+
+
+@data_app.command("yahoo")
+def data_yahoo(
+    tickers: str = typer.Option(..., help="comma-separated, e.g. SPY,TLT,GLD"),
+    start: str = typer.Option("2005-01-01"),
+    dataset_id: str = typer.Option("yahoo_daily"),
+) -> None:
+    """Download Yahoo Finance daily bars via yfinance and register a snapshot."""
+    from quantlab.data.adapters import yahoo
+
+    ctx = _ctx()
+    m = yahoo.ingest(
+        ctx.store,
+        tickers=[t.strip().upper() for t in tickers.split(",") if t.strip()],
+        start=parse_utc(start),
+        dataset_id=dataset_id,
+    )
+    console.print(
+        f"dataset {m.dataset_id} snapshot {m.snapshot_id}: {m.tables['bars'].rows} bars; "
+        f"holdout starts {ctx.store.holdout_start(m.dataset_id).date()}"
+    )
+    for line in ctx.store.card(m.dataset_id).limitations():
+        console.print(f"  caveat: {line}")
+
+
+@data_app.command("list")
+def data_list() -> None:
+    ctx = _ctx()
+    for name in ctx.store.list_datasets():
+        card = ctx.store.card(name)
+        console.print(
+            f"{name}  [{'synthetic' if card.synthetic else 'real'}]  {card.coverage}  "
+            f"holdout from {ctx.store.holdout_start(name).date()}"
+        )
+
+
+@data_app.command("card")
+def data_card(dataset_id: str) -> None:
+    console.print(_ctx().store.card(dataset_id).to_markdown(), markup=False)
+
+
+# ------------------------------------------------------------------------------ hypotheses
+
+hyp_app = typer.Typer(no_args_is_help=True, help="Hypothesis lifecycle: draft, register, evaluate")
+app.add_typer(hyp_app, name="hypothesis")
+
+
+@hyp_app.command("validate")
+def hyp_validate(path: Path) -> None:
+    """Check a hypothesis file without recording anything."""
+    ctx = _ctx()
+    try:
+        spec = HypothesisSpec.model_validate(_load_yaml(path))
+    except ValidationError as exc:
+        raise _fail(str(exc)) from None
+    problems = HypothesisRegistry(ctx.conn, ctx.store).problems(spec)
+    for p in problems:
+        console.print(f"problem: {p}")
+    if problems:
+        raise typer.Exit(1)
+    console.print("valid; ready to draft and register")
+
+
+@hyp_app.command("draft")
+def hyp_draft(path: Path) -> None:
+    """Record a hypothesis as a draft (still editable; nothing runs)."""
+    ctx = _ctx()
+    try:
+        spec = HypothesisSpec.model_validate(_load_yaml(path))
+    except ValidationError as exc:
+        raise _fail(str(exc)) from None
+    registry = HypothesisRegistry(ctx.conn, ctx.store)
+    hid = registry.draft(spec)
+    console.print(f"drafted {hid} in family '{spec.family}'")
+    for p in registry.problems(spec):
+        console.print(f"  must fix before registering: {p}")
+
+
+@hyp_app.command("register")
+def hyp_register(
+    hypothesis_id: str, yes: bool = typer.Option(False, "--yes", help="confirm without prompting")
+) -> None:
+    """Freeze a draft. Its metric, test and success criterion can never be edited afterwards."""
+    ctx = _ctx()
+    if not yes and not typer.confirm(
+        f"Register {hypothesis_id}? Its metric, test and criterion will be frozen."
+    ):
+        raise typer.Exit(1)
+    try:
+        h = HypothesisRegistry(ctx.conn, ctx.store).register(hypothesis_id, user_confirmed=True)
+    except QuantlabError as exc:
+        raise _fail(str(exc)) from None
+    console.print(f"registered {h.hypothesis_id} at {h.registered_at}")
+
+
+@hyp_app.command("list")
+def hyp_list() -> None:
+    ctx = _ctx()
+    table = Table()
+    for col in ("id", "family", "status", "verdict", "title"):
+        table.add_column(col)
+    for h in HypothesisRegistry(ctx.conn, ctx.store).list():
+        table.add_row(h.hypothesis_id, h.family, h.status, h.verdict or "", h.spec.title)
+    console.print(table)
+
+
+@hyp_app.command("abandon")
+def hyp_abandon(hypothesis_id: str, reason: str = typer.Option(...)) -> None:
+    ctx = _ctx()
+    try:
+        HypothesisRegistry(ctx.conn, ctx.store).abandon(hypothesis_id, reason)
+    except QuantlabError as exc:
+        raise _fail(str(exc)) from None
+    console.print(f"abandoned {hypothesis_id} (recorded, not deleted)")
+
+
+@hyp_app.command("power")
+def hyp_power(hypothesis_id: str) -> None:
+    """Before spending trials: could the registered test detect the minimum effect?"""
+    ctx = _ctx()
+    h = HypothesisRegistry(ctx.conn, ctx.store).get(hypothesis_id)
+    out = estimate_power(ctx, h.spec)
+    console.print(
+        f"minimum detectable effect: {out['minimum_detectable_effect']:.4f} (annualised), "
+        f"minimum effect of interest: {out['minimum_effect']:.4f}, observations: {out['n_obs']:.0f}"
+    )
+    if out["likely_inconclusive"]:
+        console.print(
+            "the test is likely to be INCONCLUSIVE: the effect of interest is smaller than it can detect"
+        )
+
+
+@hyp_app.command("variant")
+def hyp_variant(
+    hypothesis_id: str,
+    path: Path,
+    over_cap: bool = typer.Option(False, "--over-cap", help="continue past the family soft cap"),
+) -> None:
+    """Run an exploratory variant (a backtest spec file). Every distinct variant is a counted trial."""
+    ctx = _ctx()
+    try:
+        spec = BacktestSpec.model_validate(_load_yaml(path))
+        run = run_variant(ctx, hypothesis_id, spec, confirm_over_cap=over_cap)
+    except SoftCapReached as exc:
+        raise _fail(f"{exc} Re-run with --over-cap if this is still research.") from None
+    except (QuantlabError, ValidationError) as exc:
+        raise _fail(str(exc)) from None
+    h = HypothesisRegistry(ctx.conn, ctx.store).get(hypothesis_id)
+    _print_run(run.trial_id, run.result.summary(), run.result.labels, run.reused)
+    console.print(f"family '{h.family}' now has {family_count(ctx, h)} distinct trials")
+
+
+@hyp_app.command("evaluate")
+def hyp_evaluate(hypothesis_id: str) -> None:
+    """Run the registered primary test on exploration data and compute the verdict (one-shot)."""
+    ctx = _ctx()
+    try:
+        ev = evaluate(ctx, hypothesis_id)
+    except QuantlabError as exc:
+        raise _fail(str(exc)) from None
+    console.print(
+        f"{ev.metric}: {ev.estimate:.4f} (95% CI {ev.ci_low:.4f} to {ev.ci_high:.4f}); raw p {ev.p_value:.4f}, "
+        f"adjusted p {ev.p_adjusted:.4f} over {ev.n_trials_used} trials; run T{ev.trial_id:06d}"
+    )
+    for r in ev.robustness:
+        console.print(
+            f"  robustness {r['name']}: {'passed' if r['passed'] else 'FAILED'}: {r['summary']}"
+        )
+    console.print(f"verdict: [bold]{ev.verdict}[/bold]")
+    for reason in ev.reasons:
+        console.print(f"  {reason}")
+
+
+@hyp_app.command("holdout")
+def hyp_holdout(
+    hypothesis_id: str, yes: bool = typer.Option(False, "--yes", help="confirm without prompting")
+) -> None:
+    """Spend the one-shot holdout evaluation. Irreversible; needs explicit confirmation."""
+    ctx = _ctx()
+    if not yes and not typer.confirm(
+        f"Spend the holdout for {hypothesis_id}? This can be done once and the result is recorded whatever it is."
+    ):
+        raise typer.Exit(1)
+    try:
+        ho = evaluate_holdout(ctx, hypothesis_id, user_confirmed=True)
+    except QuantlabError as exc:
+        raise _fail(str(exc)) from None
+    console.print(
+        f"holdout {ho.period_start[:10]} to {ho.period_end[:10]}: estimate {ho.estimate:.4f} "
+        f"(95% CI {ho.ci_low:.4f} to {ho.ci_high:.4f}), p {ho.p_value:.4f}; run T{ho.trial_id:06d}"
+    )
+    console.print(f"verdict: [bold]{ho.verdict}[/bold]")
+    for reason in ho.reasons:
+        console.print(f"  {reason}")
+
+
+@hyp_app.command("report")
+def hyp_report(
+    hypothesis_id: str, out: Path | None = typer.Option(None, help="write Markdown to this file")
+) -> None:
+    ctx = _ctx()
+    try:
+        text = render_report(ctx, hypothesis_id)
+    except KeyError as exc:
+        raise _fail(str(exc)) from None
+    if out:
+        out.write_text(text)
+        console.print(f"wrote {out}")
+    else:
+        console.print(text, markup=False)
+
+
+# ------------------------------------------------------------------------------ ad hoc runs
+
+
+def _print_run(trial_id: int, summary: dict[str, float], labels: list[str], reused: bool) -> None:
+    console.print(
+        f"run T{trial_id:06d}{' (existing run returned; not re-counted)' if reused else ''}"
+    )
+    for key in (
+        "net_ann_return",
+        "net_ann_volatility",
+        "net_sharpe",
+        "net_max_drawdown",
+        "gross_sharpe",
+        "turnover_ann",
+        "cost_total_ann",
+        "capacity_estimate",
+    ):
+        if key in summary:
+            console.print(f"  {key}: {summary[key]:.4f}")
+    for label in labels:
+        console.print(f"  label: {label}")
+
+
+@app.command("backtest")
+def backtest(
+    path: Path, family: str = typer.Option(..., help="family the trial is counted in")
+) -> None:
+    """Run a backtest spec file as a recorded exploration trial (no hypothesis attached)."""
+    ctx = _ctx()
+    try:
+        spec = BacktestSpec.model_validate(_load_yaml(path))
+        run = run_backtest_trial(ctx, spec, family=family)
+    except (QuantlabError, ValidationError, KeyError) as exc:
+        raise _fail(str(exc)) from None
+    _print_run(run.trial_id, run.result.summary(), run.result.labels, run.reused)
+    n = Ledger(ctx.conn).family_trial_count(family, synthetic=run.result.synthetic)
+    console.print(f"family '{family}' now has {n} distinct trials")
+    for line in ctx.store.card(spec.dataset).limitations():
+        console.print(f"  caveat: {line}")
+
+
+@app.command("trials")
+def trials(family: str | None = typer.Option(None), limit: int = typer.Option(30)) -> None:
+    """List recent ledger entries, including failed and unfinished runs."""
+    ctx = _ctx()
+    table = Table()
+    for col in (
+        "trial",
+        "family",
+        "kind",
+        "scope",
+        "status",
+        "hypothesis",
+        "net Sharpe",
+        "started",
+    ):
+        table.add_column(col)
+    for t in Ledger(ctx.conn).list(family=family, limit=limit):
+        sharpe = (t["headline"] or {}).get("net_sharpe")
+        table.add_row(
+            f"T{t['trial_id']:06d}",
+            t["family"],
+            t["kind"],
+            t["scope"],
+            t["status"],
+            t["hypothesis_id"] or "",
+            "" if sharpe is None else f"{sharpe:.3f}",
+            t["started_at"][:19],
+        )
+    console.print(table)
 
 
 def main() -> None:

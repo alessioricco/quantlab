@@ -113,8 +113,15 @@ def test_family_count_is_distinct_specs_and_excludes_baselines_robustness_and_ot
     run_backtest_trial(ctx, experiment(ctx, ds, seed=6), family="f", kind="robustness")
     run_backtest_trial(ctx, experiment(ctx, ds, seed=7), family="other")
     assert ledger.family_trial_count("f", synthetic=True) == 2
+    # A spec already run elsewhere (as an uncounted check, or in another family) is not
+    # returned from cache: trying it here is recorded here.
+    promoted = run_backtest_trial(ctx, experiment(ctx, ds, seed=6), family="f")
+    assert not promoted.reused
+    borrowed = run_backtest_trial(ctx, experiment(ctx, ds, seed=7), family="f")
+    assert not borrowed.reused
+    assert ledger.family_trial_count("f", synthetic=True) == 4
+    assert ledger.family_trial_count("other", synthetic=True) == 1
     assert ledger.family_trial_count("f", synthetic=False) == 0
-    assert len(ledger.family_trials("f", synthetic=True)) == 2
     # Real data is counted separately from synthetic.
     closes: dict[str, list[float | None]] = {
         "A": [float(10 + i % 7) for i in range(60)],
@@ -132,7 +139,7 @@ def test_family_count_is_distinct_specs_and_excludes_baselines_robustness_and_ot
     r = run_backtest_trial(ctx, real_spec, family="f")
     assert not r.result.synthetic
     assert ledger.family_trial_count("f", synthetic=False) == 1
-    assert ledger.family_trial_count("f", synthetic=True) == 2
+    assert ledger.family_trial_count("f", synthetic=True) == 4
 
 
 def test_ledger_rows_cannot_be_deleted_or_rewritten(tmp_path: Path) -> None:
@@ -482,4 +489,35 @@ def test_holdout_never_rescues_a_hypothesis_that_was_not_promising() -> None:
     assert (
         final_verdict(Verdict.NOT_SUPPORTED, None, published_claim=True).verdict
         is Verdict.NOT_REPLICATED
+    )
+
+
+def test_power_estimate_never_runs_the_strategy_or_spends_a_trial(tmp_path: Path) -> None:
+    from quantlab.research.evaluate import estimate_power
+
+    ctx = make_ctx(tmp_path)
+    ds = planted(ctx, n_days=600, n_assets=10)
+    ledger = Ledger(ctx.conn)
+    sharpe_spec = hypothesis(
+        ctx,
+        ds,
+        primary_metric="net_sharpe",
+        baseline=None,
+        baseline_description="zero (cash)",
+        minimum_effect=0.5,
+    )
+    out = estimate_power(ctx, sharpe_spec)
+    assert ledger.list() == []  # nothing was executed
+    n = out["n_obs"]
+    assert out["minimum_detectable_effect"] == pytest.approx(
+        (1.6449 + 0.8416) * np.sqrt(252.0 / n), rel=1e-3
+    )
+    assert out["likely_inconclusive"] == 1.0
+    excess = estimate_power(ctx, hypothesis(ctx, ds))
+    assert [t["kind"] for t in ledger.list()] == ["baseline"]
+    assert ledger.family_trial_count("planted-signal", synthetic=True) == 0
+    # More trials in the family raise the bar, so the detectable effect grows.
+    assert (
+        estimate_power(ctx, hypothesis(ctx, ds), extra_trials=20)["minimum_detectable_effect"]
+        > excess["minimum_detectable_effect"]
     )

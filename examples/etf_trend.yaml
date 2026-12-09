@@ -1,0 +1,30 @@
+# Real-data example (Yahoo Finance, 20 ETFs across asset classes).
+family: etf-trend
+title: 12-1 month time-series trend across asset-class ETFs
+claim: >
+  Across 20 US-listed asset-class and sector ETFs, holding each long or short by the sign
+  of its 12-month return (skipping the last month), rebalanced monthly, earns at least 2%
+  a year more than an equal-weight buy-and-hold of the same ETFs, net of costs.
+rationale: >
+  Time-series momentum (trend following) is reported across futures markets; if it holds
+  it should show in liquid ETFs. Against it: the ETF list was chosen today, and equities
+  rose for most of the sample, so beating buy-and-hold is a high bar.
+baseline_description: equal-weight buy and hold of the same 20 ETFs, rebalanced monthly
+primary_metric: net_mean_excess_return
+test: stationary_bootstrap
+alternative: greater
+significance: 0.05
+minimum_effect: 0.02
+robustness_plan: [subperiods, cost_stress, parameter_neighbourhood]
+kill_criteria: Excess return confidence interval includes zero, or the effect is confined to one subperiod.
+experiment: &exp
+  dataset: yahoo_daily
+  period: {start: "2008-01-01", end: "2022-07-20"}
+  signal: {name: momentum, params: {lookback: 252, skip: 21}}
+  portfolio: {rule: sign}
+  rebalance_every: 21
+  costs: {commission_bps: 1.0, half_spread_bps: 2.0, borrow_bps_annual: 50}
+baseline:
+  <<: *exp
+  signal: {name: constant}
+  portfolio: {rule: signal_proportional}

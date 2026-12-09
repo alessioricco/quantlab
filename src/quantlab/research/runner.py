@@ -110,7 +110,7 @@ def run_backtest_trial(
     spec_hash = spec.spec_hash()
     ledger = Ledger(ctx.conn)
     if reuse:
-        existing = ledger.find_finished(spec_hash, snapshot, scope.name)
+        existing = ledger.find_finished(spec_hash, snapshot, scope.name, family=family, kind=kind)
         if existing is not None and (_dir(ctx, existing) / "series.npz").exists():
             return TrialRun(existing, spec, load_result(ctx, existing), reused=True)
     card = ctx.store.card(spec.dataset, snapshot)

@@ -14,11 +14,13 @@ from typing import Any
 import numpy as np
 from pydantic import BaseModel
 
+from quantlab.data.pit import EXPLORATION
 from quantlab.domain.errors import LifecycleError, QuantlabError
 from quantlab.domain.hypothesis import HypothesisSpec
 from quantlab.domain.specs import BacktestSpec, Period
 from quantlab.domain.timeutil import parse_utc
 from quantlab.domain.verdicts import HypothesisStatus, Verdict
+from quantlab.engines.backtest.engine import load_panel_for
 from quantlab.engines.stats import multiple, sharpe
 from quantlab.engines.stats.types import StatsInputError
 from quantlab.research import lockbox, robustness
@@ -149,7 +151,12 @@ def run_variant(
     snapshot = spec.snapshot or ctx.store.latest_snapshot(spec.dataset)
     resolved = spec.model_copy(update={"snapshot": snapshot})
     ledger = Ledger(ctx.conn)
-    is_new = ledger.find_finished(resolved.spec_hash(), snapshot, "exploration") is None
+    is_new = (
+        ledger.find_finished(
+            resolved.spec_hash(), snapshot, "exploration", family=h.family, kind="backtest"
+        )
+        is None
+    )
     count = family_count(ctx, h)
     if is_new and count >= ctx.settings.family_soft_cap and not confirm_over_cap:
         raise SoftCapReached(
@@ -340,31 +347,33 @@ def estimate_power(
 ) -> dict[str, float]:
     """Before spending a trial: the smallest effect the registered test could detect.
 
-    Uses the baseline's volatility on exploration data as a stand-in for the noise in
-    the test statistic (the strategy itself has not been run), so it reads the baseline,
-    which is recorded as a baseline trial. Returns the minimum detectable effect at the
-    adjusted significance and whether the minimum effect of interest is detectable.
+    The strategy itself is never run here. For a Sharpe-ratio metric the standard error
+    near zero depends only on the sample length, so only the number of bars is read. For
+    metrics relative to a baseline, the baseline's volatility on exploration data stands
+    in for the noise of the test statistic (the baseline is run and recorded as a
+    baseline trial, which is not a counted trial). Returns the minimum detectable effect
+    at the adjusted significance and whether the minimum effect of interest is below it.
     """
-    probe = spec.baseline if spec.baseline is not None else spec.experiment
-    kind = "baseline" if spec.baseline is not None else "backtest"
-    run = run_backtest_trial(ctx, probe, family=spec.family, kind=kind, initiator="power-estimate")  # type: ignore[arg-type]
-    r = run.result.net
-    ppy = run.result.periods_per_year
-    n = max(
-        1,
-        Ledger(ctx.conn).family_trial_count(spec.family, synthetic=run.result.synthetic)
-        + extra_trials,
-    )
-    alpha_adj = _adjusted_alpha(spec.significance, n, spec.multiple_testing)
-    if spec.primary_metric == "net_sharpe":
-        se = math.sqrt(ppy / r.size)  # se of an annualised Sharpe near zero
+    synthetic = _synthetic(ctx, spec.experiment)
+    if spec.baseline is None:
+        panel = load_panel_for(ctx.store, spec.experiment, EXPLORATION)
+        n_obs = panel.n_times - panel.first_index
+        ppy = panel.periods_per_year
+        se = math.sqrt(ppy / n_obs)  # standard error of an annualised Sharpe ratio near zero
     else:
-        se = float(r.std(ddof=1)) / math.sqrt(r.size) * ppy  # a long-short of similar risk
+        run = run_backtest_trial(
+            ctx, spec.baseline, family=spec.family, kind="baseline", initiator="power-estimate"
+        )
+        r = run.result.net
+        n_obs, ppy = int(r.size), run.result.periods_per_year
+        se = float(r.std(ddof=1)) / math.sqrt(n_obs) * ppy  # a difference of similar risk
+    n = max(1, Ledger(ctx.conn).family_trial_count(spec.family, synthetic=synthetic) + extra_trials)
+    alpha_adj = _adjusted_alpha(spec.significance, n, spec.multiple_testing)
     mde = minimum_detectable_effect(se, alpha=alpha_adj, power=ctx.settings.target_power)
     return {
         "minimum_detectable_effect": mde,
         "minimum_effect": spec.minimum_effect,
-        "n_obs": float(r.size),
+        "n_obs": float(n_obs),
         "family_trials_assumed": float(n),
         "adjusted_significance": alpha_adj,
         "likely_inconclusive": float(spec.minimum_effect < mde),

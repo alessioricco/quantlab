@@ -1,0 +1,26 @@
+# Real-data example (Binance spot, 20 large pairs). Ingest first:
+#   quantlab data binance --symbols BTCUSDT,ETHUSDT,...   (see README)
+family: crypto-xs-momentum
+title: Cross-sectional 30-day momentum among large crypto pairs
+claim: >
+  Among 20 large Binance USDT pairs, a weekly-rebalanced long-short portfolio that buys
+  the top quarter and shorts the bottom quarter by 30-day return (skipping the last day)
+  has an annualised net Sharpe ratio of at least 0.5 after fees, spread and borrow costs.
+rationale: >
+  Momentum is documented across asset classes; in crypto it may reflect slow diffusion of
+  attention. Against it: a universe chosen today (survivors), and high shorting costs.
+baseline_description: zero (cash); the strategy is market-neutral
+primary_metric: net_sharpe
+test: stationary_bootstrap
+alternative: greater
+significance: 0.05
+minimum_effect: 0.5
+robustness_plan: [subperiods, cost_stress, parameter_neighbourhood]
+kill_criteria: Sharpe confidence interval includes zero, or the effect is confined to one subperiod.
+experiment:
+  dataset: binance_spot_1d
+  period: {start: "2018-06-01", end: "2025-01-27"}
+  signal: {name: momentum, params: {lookback: 30, skip: 1}}
+  portfolio: {rule: long_short_quantile, quantile: 0.25}
+  rebalance_every: 7
+  costs: {commission_bps: 7.5, half_spread_bps: 5.0, borrow_bps_annual: 1000}

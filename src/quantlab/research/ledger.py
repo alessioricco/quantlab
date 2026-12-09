@@ -134,11 +134,17 @@ class Ledger:
         out["headline"] = json.loads(out["headline"]) if out["headline"] else None
         return out
 
-    def find_finished(self, spec_hash: str, snapshot: str, scope: str) -> int | None:
+    def find_finished(
+        self, spec_hash: str, snapshot: str, scope: str, *, family: str, kind: str
+    ) -> int | None:
+        """An earlier finished run of the same spec *in the same family and of the same
+        kind*. Reuse is deliberately this narrow: a spec already run elsewhere (another
+        family, or as an uncounted baseline) must still be recorded where it is tried
+        now, or it would escape that family's trial count."""
         row = self._conn.execute(
-            "SELECT trial_id FROM trial WHERE spec_hash=? AND snapshot=? AND scope=? AND status='finished'"
-            " ORDER BY trial_id LIMIT 1",
-            (spec_hash, snapshot, scope),
+            "SELECT trial_id FROM trial WHERE spec_hash=? AND snapshot=? AND scope=? AND family=? AND kind=?"
+            " AND status='finished' ORDER BY trial_id LIMIT 1",
+            (spec_hash, snapshot, scope, family, kind),
         ).fetchone()
         return int(row["trial_id"]) if row else None
 

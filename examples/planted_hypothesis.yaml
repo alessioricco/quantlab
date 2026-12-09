@@ -1,0 +1,28 @@
+# Known-truth example. First create the world:
+#   quantlab data synth planted --seed 11 --params '{"ic": 0.05}'
+# then: quantlab hypothesis draft examples/planted_hypothesis.yaml
+family: planted-signal
+title: Feature predicts next-day returns
+claim: >
+  A long-short quintile portfolio sorted on the feature earns at least 5% a year more
+  than an equal-weight portfolio of the same universe, net of costs.
+rationale: The generator plants a cross-sectional signal with a known information coefficient.
+baseline_description: equal-weight buy and hold, rebalanced monthly
+primary_metric: net_mean_excess_return
+test: stationary_bootstrap
+alternative: greater
+significance: 0.05
+minimum_effect: 0.05
+robustness_plan: [subperiods, cost_stress]
+kill_criteria: Confidence interval includes zero, or the effect is confined to one subperiod.
+experiment: &exp
+  dataset: syn_planted
+  period: {start: "2000-01-01", end: "2004-08-01"}
+  signal: {name: feature, params: {name: signal}}
+  portfolio: {rule: long_short_quantile, quantile: 0.2}
+  costs: {commission_bps: 0.5, half_spread_bps: 1.0}
+baseline:
+  <<: *exp
+  signal: {name: constant}
+  portfolio: {rule: signal_proportional}
+  rebalance_every: 21
