@@ -21,7 +21,7 @@ from quantlab.domain.specs import BacktestSpec, Period
 from quantlab.domain.timeutil import parse_utc
 from quantlab.domain.verdicts import HypothesisStatus, Verdict
 from quantlab.engines.backtest.engine import load_panel_for
-from quantlab.engines.stats import multiple, sharpe
+from quantlab.engines.stats import hac, multiple, sharpe
 from quantlab.engines.stats.types import StatsInputError
 from quantlab.research import lockbox, robustness
 from quantlab.research.context import ResearchContext
@@ -270,6 +270,12 @@ def evaluate(ctx: ResearchContext, hypothesis_id: str, *, initiator: str = "user
                 outcomes.append(robustness.exclude_flagged(ctx, spec, hypothesis_id, initiator))
         try:
             supplementary["probabilistic_sharpe"] = sharpe.probabilistic_sharpe_ratio(strat)
+            if base is not None:
+                # Attribution against the baseline: alpha and beta with HAC errors.
+                ols = hac.hac_ols(strat, base)
+                supplementary["alpha_vs_baseline_ann"] = float(ols.params[0]) * ppy
+                supplementary["alpha_t_stat_hac"] = float(ols.tvalues[0])
+                supplementary["beta_vs_baseline"] = float(ols.params[1])
             if fam is not None:
                 per_period = fam.mean(axis=0) / fam.std(axis=0, ddof=1)
                 supplementary["deflated_sharpe"] = sharpe.deflated_sharpe_from_trials(

@@ -46,6 +46,11 @@ def test_planted_effect_is_supported_through_the_whole_lifecycle(tmp_path: Path)
     assert ev.ci_low > 0
     assert all(r["passed"] for r in ev.robustness)
     assert len(ev.robustness) == 3
+    # Attribution: a dollar-neutral portfolio has little beta to the equal-weight baseline,
+    # so its alpha is close to its own net return.
+    assert abs(ev.supplementary["beta_vs_baseline"]) < 0.3
+    assert ev.supplementary["alpha_vs_baseline_ann"] == pytest.approx(ev.estimate, rel=0.2)
+    assert ev.supplementary["alpha_t_stat_hac"] > 3
 
     # The holdout stays shut without the user's say-so, then opens exactly once.
     with pytest.raises(LifecycleError, match="confirmation"):
