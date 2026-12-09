@@ -1,0 +1,32 @@
+# Real-data forecast hypothesis (Binance BTC and ETH daily bars).
+# An exploratory comparison was already run in this family (examples/btc_volatility_forecast.yaml,
+# three candidate models), so the evaluation is adjusted for those looks as well.
+family: crypto-vol-forecast
+kind: forecast
+title: GARCH(1,1) beats the random-walk forecast of 5-day variance for BTC and ETH
+claim: >
+  For BTCUSDT and ETHUSDT daily bars, a GARCH(1,1) forecast of 5-day realised variance has
+  a mean QLIKE loss at least 20% lower than the random-walk forecast (the last 5 days'
+  realised variance).
+rationale: >
+  Volatility clusters and five squared returns are a noisy estimate of it; a model that
+  pools a longer history should do better. Against it: crypto volatility has jumps and
+  regime changes that a stationary GARCH smooths over.
+baseline_description: random walk, i.e. the previous 5-day realised variance
+model: garch11
+score: qlike
+primary_metric: forecast_skill
+test: diebold_mariano
+significance: 0.05
+minimum_effect: 0.20
+robustness_plan: [subperiods, refit_frequency, window]
+kill_criteria: The skill interval includes zero, or the skill is confined to one subperiod.
+experiment:
+  dataset: binance_spot_1d
+  period: {start: "2019-01-01", end: "2025-01-27"}
+  instruments: [BTCUSDT, ETHUSDT]
+  target: realised_variance
+  horizon: 5
+  benchmark: random_walk
+  models: [{name: random_walk}, {name: garch11}]
+  scheme: {window: expanding, min_train: 500, refit_every: 21}
