@@ -680,8 +680,9 @@ def signal_register(
     )
     if not record.passed:
         console.print("[red]conformance FAILED[/red]; this signal cannot be used:")
-    for check, outcome in record.conformance.items():
-        console.print(f"  {check}: {outcome}", markup=False)
+    for check in record.conformance.get("checks", []):
+        mark = "passed" if check.get("passed") else "FAILED"
+        console.print(f"  {check.get('name')}: {mark}: {check.get('detail', '')}", markup=False)
     if not record.passed:
         raise typer.Exit(1)
 
