@@ -4,7 +4,7 @@ A research instrument for testing ideas about markets without fooling yourself. 
 
 It does not place trades and does not give investment advice. "Supported" means evidence about the past under stated assumptions.
 
-**Status:** the model-free core works from the command line (data, backtesting, statistics, hypothesis lifecycle, reports). The conversational agent and the MCP server are not built yet. See [`todo.md`](todo.md) for what is done and what is next.
+**Status:** the model-free core (data, backtesting, forecasting, statistics, simulation, hypothesis lifecycle, reports) is tested and usable from the command line. The chat agent, knowledge library, MCP server and code sandbox are built and tested without a live language model or a container runtime; [`todo.md`](todo.md) says exactly what each still needs before it should be trusted.
 
 ## Quick start
 
@@ -76,6 +76,13 @@ Both sources are free and both are biased: the instrument list is chosen today, 
 | `quantlab hypothesis report / list / abandon` | The research record |
 | `quantlab backtest spec.yaml --family f` | An ad hoc run, still recorded |
 | `quantlab trials` | The ledger, including failed and unfinished runs |
+| `quantlab forecast spec.yaml --family f` / `quantlab models` | Walk-forward comparison of forecasting models against a baseline |
+| `quantlab simulate overfit / bootstrap` | How good would the best of N look if nothing were real; a strategy across alternative histories |
+| `quantlab knowledge list / search / show / ingest-file / ingest-url` | Strategy cards from an allow-list of sources |
+| `quantlab mcp` | Serve the same tools to MCP clients (stdio; `--http` on loopback with a token) |
+| `quantlab holdout pending / approve` | Holdout requests filed by an agent or MCP client; only you approve |
+| `quantlab chat` | Conversational agent (needs a model configured in `.env`) |
+| `quantlab backup DEST` / `quantlab restore SRC` | Copy and verify the whole research record |
 
 ## How it keeps you honest
 
@@ -87,7 +94,7 @@ Both sources are free and both are biased: the instrument list is chosen today, 
 
 ## Layout
 
-`src/quantlab/domain` (specs), `data` (store, point-in-time API, synthetic worlds, adapters), `engines` (backtest, stats, forecast), `research` (ledger, lockbox, registry, verdicts, reports), `entrypoints` (CLI). Design documents are in [`docs/`](docs); decisions made while building are in [`docs/adr/`](docs/adr); working notes for whoever continues are in [`docs/memory.md`](docs/memory.md).
+`src/quantlab/domain` (specs), `data` (store, point-in-time API, synthetic worlds, adapters), `engines` (backtest, stats, forecast, simulate), `models` (forecasters), `research` (ledger, lockbox, registry, verdicts, reports), `tools` (typed tool layer), `knowledge`, `agent` and `llm`, `mcp_server`, `sandbox`, `entrypoints` (CLI). Design documents are in [`docs/`](docs); decisions made while building are in [`docs/adr/`](docs/adr); working notes for whoever continues are in [`docs/memory.md`](docs/memory.md).
 
 ## Tests
 

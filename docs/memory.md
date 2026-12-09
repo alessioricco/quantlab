@@ -7,7 +7,9 @@ Things learned while building that are not obvious from the code. Update when th
 - On the first build machine `uv` was an x86 binary under Rosetta and picked an x86 Python, which makes polars warn about missing CPU features. Force a native interpreter: `UV_PYTHON=cpython-3.13-macos-aarch64-none`.
 - In a sandbox where `~/.cache/uv` is not writable, set `UV_CACHE_DIR` and `UV_PYTHON_INSTALL_DIR` to project-local directories (`.uv-cache`, `.uv-python`, both git-ignored) and `UV_NO_SYNC=1` after syncing so `uv run` does not try to rebuild the package offline. Editing `pyproject.toml` forces a re-sync that needs network.
 - `QUANTLAB_HOME` defaults to `~/.quantlab`. The build session used `./.quantlab` (git-ignored); it holds the Binance and Yahoo snapshots and hypotheses H-2026-0001 and H-2026-0002.
-- The `mcp` extra does not install here (`cryptography` build failure). Deferred to M8.
+- The `mcp` extra installs fine on the native arm64 interpreter (2.3.0). The earlier `cryptography` build failure was the x86 interpreter under Rosetta.
+- The command sandbox cannot bind a loopback port, so the MCP HTTP live test fails inside it and passes outside it.
+- The Docker daemon was not running during the build: all container-level sandbox tests skipped.
 
 ## Conventions
 
@@ -44,3 +46,14 @@ Each is documented in its module docstring; several are pinned by a test at the 
 - Diebold-Mariano with the HLN correction over-rejects at long horizons in small samples (about 7.7% for n=60, h=5).
 - Automatic block length is erratic below about 100 observations.
 - Not reproduced from a published numerical example: Ledoit-Wolf, reality check, SPA, PBO, DM, Clark-West, Giacomini-White. They are validated by independent recomputation, `arch`/`statsmodels` cross-checks and calibration. The Bailey and Lopez de Prado deflated-Sharpe example is reproduced. Journal page citations in docstrings were not machine-verified (the reference checker was unavailable).
+
+## Later milestones: things worth knowing
+
+- **Forecasting.** A cell is scored only where every model produced a forecast (common sample). Tests run on per-period cross-sectional mean losses. Diebold-Mariano on squared error of a variance forecast is unreliable when returns have heavy tails (in the GARCH test world the loss differential has no finite variance); use QLIKE. Gradient boosting is pinned to one thread for reproducibility. GARCH and HAR are not flagged as baselines, so they cannot be the benchmark.
+- **Real-data check.** On BTC and ETH, 2019 to January 2025, GARCH, EWMA and HAR all beat the random-walk variance forecast for 5-day variance on QLIKE (run T000018 in the local record, family `crypto-vol-forecast`); on squared error the differences were not significant.
+- **Bootstrap histories** resample whole rows in blocks. A link at horizon h survives a block join with probability about (1 - 1/block)^h, so distributions of a real effect are shrunk toward zero. The automatic block rule also looks at absolute returns and feature persistence.
+- **MCP.** SDK 2.3.0 uses constructor handlers, not the 1.x decorators. Changing any tool schema fails the snapshot test until it is regenerated with `QUANTLAB_UPDATE_MCP_SNAPSHOT=1 uv run pytest tests/mcp/test_mcp_contract.py -k snapshot`. `tests/mcp/conftest.py` allows unix sockets only (the asyncio loop needs a socket pair).
+- **Agent.** The current Anthropic API version rejects `temperature` and has no seed, and neither provider path uses forced tool choice. A hosted model is built only if its prices are configured, because spend caps need them. Gated tool calls are never executed by the loop: they become pending confirmations that only `Agent.confirm()` (the user saying yes in the chat UI) runs.
+- **Knowledge.** The injection screen runs before any model sees a document; it has false positives by design. Summary fields sharing 12 or more consecutive words with the source are blanked. `knowledge_ingest` is the one tool that accepts a URL, and only on the allow-list.
+- **Sandbox.** Custom signals are referenced as `custom:<hash>` and resolved through `signals.use_signals(...)` around a run, with the session opened by the tool layer. A failed conformance result is final for that hash.
+- **Status table** counts trials by the ledger rule (backtest, forecast and ad hoc kinds only).

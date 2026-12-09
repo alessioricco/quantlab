@@ -13,7 +13,7 @@ Record the targeted protocol revision and SDK version in `docs/adr/` when M8 sta
 ## Design consequences of a stateless protocol
 
 - **No server-side conversational state keyed to a connection.** Anything that spans calls is identified explicitly in arguments and results: `conversation_id`, `hypothesis_id`, `run_id`, `job_id`.
-- **Long work uses the job pattern.** A tool that starts an experiment returns a job ID immediately; `get_job` returns status, progress, and, when finished, the run ID. If the current specification offers a standard mechanism for long-running tool calls that the SDK supports, adopt it in addition, keeping `get_job` for clients that do not.
+- **Long work uses the job pattern.** A tool that starts an experiment returns a job ID immediately; `job_get` returns status, progress, and, when finished, the run ID (the tools are `job_get`, `job_list`, `job_cancel`). If the current specification offers a standard mechanism for long-running tool calls that the SDK supports, adopt it in addition, keeping `get_job` for clients that do not.
 - **List endpoints are static** for a given server version and configuration: the tool list does not vary per client.
 
 ## Transports

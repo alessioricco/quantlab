@@ -2,7 +2,7 @@
 
 Milestones in order. The sequence builds the trustworthy core first (data, engines, statistics, research record), then the agent, then knowledge, MCP, and the more open-ended capabilities. Each milestone ends with its suites green, a CHANGELOG entry, and a note to the user describing what they can now do. Several need a decision or resource from the user first.
 
-Current milestone: **M5** (M0 to M4 complete; see `todo.md` for detail). Update this line as you go.
+Current milestone: **closing M6, M8 and M9** (all milestones have code; `todo.md` lists what each still needs to be accepted). Update this line as you go.
 
 ---
 

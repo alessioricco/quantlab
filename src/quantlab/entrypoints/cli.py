@@ -69,7 +69,8 @@ def status() -> None:
     rows = conn.execute(
         """
         SELECT family,
-               COUNT(DISTINCT CASE WHEN scope='exploration' THEN spec_hash END) AS n,
+               COUNT(DISTINCT CASE WHEN scope='exploration'
+                    AND kind IN ('backtest','forecast','adhoc') THEN spec_hash END) AS n,
                COUNT(DISTINCT CASE WHEN scope='holdout' THEN trial_id END) AS h
         FROM trial WHERE synthetic = 0 GROUP BY family ORDER BY family
         """

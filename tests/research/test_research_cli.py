@@ -59,6 +59,9 @@ def test_lifecycle_from_the_cli(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     assert "holdout" in run("trials")
     status = run("status")
     assert "holdout starts" in status
+    # The status table follows the ledger's counting rule: synthetic data is not listed,
+    # and baseline or robustness runs would not be counted.
+    assert "planted-signal" not in status
 
     # Ad hoc backtests are recorded too, and a peek at the holdout is refused.
     assert "family 'adhoc-test' now has 1 distinct trials" in run(

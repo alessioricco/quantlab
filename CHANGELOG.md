@@ -2,11 +2,18 @@
 
 ## 0.1.0 (2026-12-09)
 
-First build, milestones M0 to M4 plus parts of M5.
+First build. Core milestones M0 to M5 and M10 engines verified by their suites; M6 to M9 built and tested without a live model or a container runtime (see `todo.md` for what remains to accept each).
 
 - **M0 Skeleton.** uv project, Makefile, ruff, pyright, import-linter contracts, socket-blocked pytest, typed settings, SQLite metadata store with migrations, job queue, CLI, CI workflow.
 - **M1 Data.** Dataset schemas with event and knowledge times; content-addressed Parquet snapshots; ingest validation with flags; data cards; point-in-time panel API with access scopes; as-of price adjustment; nine synthetic world generators; Binance and Yahoo adapters.
 - **M2 Backtest engine.** Declarative specs; six built-in signals; five portfolio rules; execution lag, participation cap, commission, spread, square-root impact, borrow and financing; exact accounting; metrics; capacity estimate.
 - **M3 Statistics.** HAC inference, stationary bootstrap with automatic block length, Sharpe-ratio inference, probabilistic and deflated Sharpe, reality check and SPA, FDR procedures, probability of backtest overfitting, walk-forward and purged splitters, power estimation.
 - **M4 Research record.** Hypothesis registry with frozen registration; append-only trial ledger; lockbox with single-use holdout tokens; robustness runner; verdict rules; report renderer; full lifecycle from the CLI.
-- **M5 (statistics half).** Proper scoring rules, calibration diagnostics, Diebold-Mariano, Clark-West, Giacomini-White, model confidence set.
+- **M5 Forecast evaluation.** Proper scoring rules, calibration diagnostics, Diebold-Mariano, Clark-West, Giacomini-White, model confidence set; walk-forward driver; baselines, GARCH(1,1), HAR, gradient boosting; recorded forecast trials; `quantlab forecast`.
+- **M6 Agent.** Model port with Anthropic and OpenAI-compatible adapters, capability probes, routing with private mode, turn loop with confirmations and caps, context builder, lens reviews, grounding check, conversation store, `quantlab chat`. Tested with a scripted fake only.
+- **M7 Knowledge.** Source policy and allow-list enforcement, fetchers (URL, arXiv API, local folder), strategy cards with versions, quarantine of documents addressing an AI, full-text retrieval, draft hypothesis from a card, ten seed cards.
+- **M8 MCP.** Server exposing the tool layer over stdio and guarded HTTP, job pattern, resources, prompts, schema snapshot; holdout requests can only be approved in the CLI.
+- **M9 Sandbox (part).** Pipe protocol with a point-in-time client, static pre-check, conformance suite, custom signals by content hash, recorded ad hoc analysis. Verified at the reduced isolation level only.
+- **M10 Simulation.** Bootstrap histories, parametric Monte Carlo, scenarios, cost and capacity sweeps, overfitting demonstration; `quantlab simulate`.
+- **M11 (part).** Backup and restore with snapshot verification, HTML reports with inline charts, dependency and licence audit.
+- **Tool layer.** 26 typed tools shared by the agent and the MCP server.
