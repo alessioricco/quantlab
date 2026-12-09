@@ -31,8 +31,8 @@ Related: decisions in [`docs/adr/`](docs/adr), working notes in [`docs/memory.md
 1. Review and integrate the in-flight work; run all suites; commit.
 2. M5: wire forecast hypotheses into the registry (`kind: forecast`), verdicts and reports; CLI `quantlab forecast`.
 3. M10: CLI commands for the simulation tools; record simulation runs in the ledger.
-4. Attribution: alpha and betas against the baseline and factor returns with HAC errors in every report (stats exist; not yet in reports).
-5. Tool layer (`quantlab.tools`): typed registry over data, hypotheses, experiments, results. This is the prerequisite for both the agent (M6) and MCP (M8) and needs no decision from you.
+4. Attribution: alpha and beta against the baseline with HAC errors are now in evaluations and reports; attribution against published factor returns still needs a factor dataset.
+5. Tool layer: done for the core (16 tools in `quantlab.tools`; holdout requests wait for `quantlab holdout approve`). Still to add: forecast, simulation, knowledge, job and sandbox tools; job-based execution for long runs.
 6. M6 to M9 after your answers below.
 
 ## Decisions needed from you
