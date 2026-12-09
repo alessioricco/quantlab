@@ -86,6 +86,29 @@ Related: decisions in [`docs/adr/`](docs/adr), working notes in [`docs/memory.md
 - Reduced-isolation sandbox on macOS: the memory limit is best effort, and native code would not be stopped by the Python-level guards.
 - Coverage targets were measured only for the core (94% overall before the later milestones); not re-measured for the full tree.
 
+## Smaller items found during the build (added 2026-12-09)
+
+Not verified:
+- The arXiv fetcher has never run against the live service; it also ignores proxy settings.
+- The real-data ingest commands in `docs/getting-started.md` were not re-run with the dataset names the guide uses.
+- The agent's job polling was tested with fake tools only, not against the real `job_get`.
+- Hosted models are never probed for capabilities automatically (probing costs money), so routing trusts configuration.
+
+Missing pieces:
+- MCP: no `quantlab://card/{id}` resource; the "Compare forecasting models" prompt still walks through `experiment_run_variant` instead of `experiment_run_forecast_eval`.
+- Job queue: no filter by job kind when claiming, no listing function.
+- Knowledge: no periodic job proposing replication links, no second-model check of a card against its pages, no embeddings, no fallback for scanned PDFs.
+- Agent: no streaming replies, no status line, no rubric grader for the prose side of the evals.
+- Sandbox conformance: a signal that uses `view.members()` fails it (the test panel has no universe), and a signal that depends only on the calendar date would pass the determinism check.
+- Forecasting: GARCH and HAR cannot be chosen as the benchmark although the design lists them among the baselines.
+
+Housekeeping:
+- `threadpoolctl` is imported by `models/ml.py` but not declared in `pyproject.toml` (it arrives with scikit-learn).
+- The forecast driver calls Clark-West through an algebraic identity; `forecast_tests.py` should accept the adjusted differential series directly.
+- No decision record for the forecast-evaluation choices (common sample, per-period mean losses, one spec is one trial).
+- Design docs not updated where the build deviated: `05-engines.md` (forecaster interface), `06-agent.md` (sandbox uses pipes not a socket; dates are not checked as claims; the one tool that accepts a URL), `11-open-questions.md` (provider, knowledge, MCP and sandbox decisions are not in its "Resolved" table).
+- `.env.example` lists the main settings but not every agent and sandbox option.
+
 ## How to verify
 
 ```bash
