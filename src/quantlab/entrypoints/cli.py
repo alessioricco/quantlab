@@ -793,6 +793,10 @@ from quantlab.entrypoints.chat import chat_app  # noqa: E402
 
 app.add_typer(chat_app, name="chat")
 
+from quantlab.entrypoints.agent_cli import agent_app  # noqa: E402
+
+app.add_typer(agent_app, name="agent")
+
 
 def main() -> None:
     app()
