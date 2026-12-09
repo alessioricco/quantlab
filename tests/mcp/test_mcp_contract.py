@@ -201,10 +201,10 @@ def test_every_read_tool_answers_on_a_seeded_database(env: McpEnv) -> None:
 
     before = len(env.trials(baselines=True))
     results = env.run(scenario)
-    # Only the queued backtest is a new trial. The power probe also records the baseline
-    # run it needs (kind "baseline", not a counted trial): tool-layer behaviour, shown here.
+    # Only the queued backtest is a new trial: read tools record nothing. (The power
+    # estimate can record a baseline run, so it is published as write-record, not read.)
     new_rows = env.trials(baselines=True)[before:]
-    assert sorted(r["kind"] for r in new_rows) == ["backtest", "baseline"]
+    assert sorted(r["kind"] for r in new_rows) == ["backtest"]
     validator = jsonschema.Draft202012Validator(OUTPUT_SCHEMA)
     for name, body in results.items():
         assert body["ok"] is True, (name, body)
