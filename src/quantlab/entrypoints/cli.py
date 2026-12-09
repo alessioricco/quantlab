@@ -694,6 +694,14 @@ from quantlab.entrypoints.mcp_cli import mcp_app  # noqa: E402
 
 app.add_typer(mcp_app, name="mcp")
 
+from quantlab.entrypoints.knowledge_cli import knowledge_app  # noqa: E402
+
+app.add_typer(knowledge_app, name="knowledge")
+
+from quantlab.entrypoints.chat import chat_app  # noqa: E402
+
+app.add_typer(chat_app, name="chat")
+
 
 def main() -> None:
     app()

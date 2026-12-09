@@ -17,12 +17,14 @@ REG = build_registry()
 def test_every_tool_has_a_closed_schema_and_a_useful_description() -> None:
     schemas = REG.schemas(mcp_only=True)
     assert [s["name"] for s in schemas] == REG.names()
-    assert len(schemas) == 18
+    assert len(schemas) == 26
     for s in schemas:
         assert len(s["description"]) > 30
         assert s["input_schema"].get("additionalProperties") is False
         text = json.dumps(s["input_schema"]).lower()
         for banned in ("path", "sql", "url", "command"):  # tools never take these from a model
+            if (s["name"], banned) == ("knowledge_ingest", "url"):
+                continue  # the one exception: checked against the source allow-list first
             assert f'"{banned}"' not in text
     by_effect = {s["name"]: s["side_effect"] for s in schemas}
     assert by_effect["holdout_request"] == "spend-holdout"

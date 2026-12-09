@@ -98,6 +98,12 @@ def test_no_tool_accepts_paths_shell_sql_or_urls(env: McpEnv) -> None:
         names = {n.lower() for n in _property_names(tool["inputSchema"])}
         for banned in BANNED_INPUTS:
             offenders = {n for n in names if banned in n.split("_")}
+            if tool["name"] == "knowledge_ingest":
+                # The one documented exception: a URL checked against the source allow-list
+                # before any request (tests/knowledge cover the refusals).
+                offenders -= {"url"}
+            if tool["name"] == "knowledge_search":
+                offenders -= {"query"}  # a full-text search phrase, escaped before use; not SQL
             assert not offenders, f"{tool['name']} accepts {offenders}"
         text = json.dumps(tool["inputSchema"]).lower()
         assert '"format": "uri"' not in text
@@ -181,6 +187,9 @@ def test_every_read_tool_answers_on_a_seeded_database(env: McpEnv) -> None:
         "system_status": {},
         "job_get": {"job_id": 1},
         "job_list": {},
+        "knowledge_search": {"query": "momentum"},
+        "knowledge_get_card": {"card_id": "SC-0010"},
+        "hypothesis_draft_from_card": {"card_id": "SC-0010", "dataset": env.dataset},
     }
 
     async def scenario(c: Client) -> dict[str, dict[str, Any]]:

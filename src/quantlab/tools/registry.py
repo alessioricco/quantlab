@@ -6,7 +6,8 @@ docs/08-mcp.md). Rules applied to every call:
 * inputs are validated against a Pydantic model; a validation error is returned as a
   structured message the caller can act on, never raised into the caller's loop;
 * every call is logged with its arguments and a hash of its result;
-* tools never accept file paths, SQL, shell commands or URLs;
+* tools never accept file paths, SQL or shell commands, and no URL except in
+  ``knowledge_ingest``, which checks it against the source allow-list before any request;
 * actions that spend something irreplaceable need ``confirm: true`` (registration, going
   past the family soft cap), and **no tool can execute a holdout evaluation**: a tool can
   only file a request, which the user approves out of band in the CLI.

@@ -7,6 +7,8 @@ with the full artefact left on disk.
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import ExitStack, contextmanager
 from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -16,6 +18,7 @@ from quantlab.domain.errors import LifecycleError
 from quantlab.domain.forecast import ForecastSpec
 from quantlab.domain.hypothesis import HypothesisSpec
 from quantlab.domain.specs import BacktestSpec
+from quantlab.engines.backtest import signals
 from quantlab.models.registry import list_models
 from quantlab.research.context import ResearchContext
 from quantlab.research.evaluate import (
@@ -31,6 +34,10 @@ from quantlab.research.hypotheses import HypothesisRegistry
 from quantlab.research.ledger import Ledger
 from quantlab.research.report import render_report
 from quantlab.research.runner import run_backtest_trial
+from quantlab.sandbox import store as sandbox_store
+from quantlab.sandbox.registry import custom_signal_def, open_custom_signal
+from quantlab.sandbox.runner import sandbox_status
+from quantlab.tools import knowledge_tools, sandbox_tools
 from quantlab.tools.registry import Tool, ToolRegistry
 
 NOT_ADVICE = "Evidence about a hypothesis on past data; not investment advice and not a prediction."
@@ -198,8 +205,27 @@ def _run_headline(run: Any) -> dict[str, Any]:
     }
 
 
+@contextmanager
+def _custom_signals(ctx: ResearchContext, *specs: BacktestSpec | None) -> Iterator[None]:
+    """Open a sandbox session for every ``custom:<hash>`` signal the specs reference and
+    make it resolvable while the block runs. Custom code never runs in this process."""
+    with ExitStack() as stack:
+        extra: dict[str, Any] = {}
+        for spec in specs:
+            if spec is None or spec.signal.name in extra:
+                continue
+            digest = sandbox_store.parse_reference(spec.signal.name)
+            if digest is not None:
+                session = stack.enter_context(open_custom_signal(ctx.conn, digest))
+                extra[spec.signal.name] = custom_signal_def(digest, session)
+        if extra:
+            stack.enter_context(signals.use_signals(extra))
+        yield
+
+
 def _backtest(ctx: ResearchContext, a: BacktestIn, who: str) -> dict[str, Any]:
-    run = run_backtest_trial(ctx, a.spec, family=a.family, initiator=who)
+    with _custom_signals(ctx, a.spec):
+        run = run_backtest_trial(ctx, a.spec, family=a.family, initiator=who)
     n = Ledger(ctx.conn).family_trial_count(a.family, synthetic=run.result.synthetic)
     return {
         **_run_headline(run),
@@ -241,7 +267,10 @@ def _models(ctx: ResearchContext, a: Empty, who: str) -> dict[str, Any]:
 
 def _variant(ctx: ResearchContext, a: VariantIn, who: str) -> dict[str, Any]:
     try:
-        run = run_variant(ctx, a.hypothesis_id, a.spec, initiator=who, confirm_over_cap=a.confirm)
+        with _custom_signals(ctx, a.spec):
+            run = run_variant(
+                ctx, a.hypothesis_id, a.spec, initiator=who, confirm_over_cap=a.confirm
+            )
     except SoftCapReached as exc:
         return {
             "needs_confirmation": True,
@@ -258,7 +287,9 @@ def _variant(ctx: ResearchContext, a: VariantIn, who: str) -> dict[str, Any]:
 
 
 def _evaluate(ctx: ResearchContext, a: HypothesisIn, who: str) -> dict[str, Any]:
-    ev = evaluate(ctx, a.hypothesis_id, initiator=who)
+    spec = _registry(ctx).get(a.hypothesis_id).spec
+    with _custom_signals(ctx, spec.experiment, spec.baseline):
+        ev = evaluate(ctx, a.hypothesis_id, initiator=who)
     return {
         "evaluation": ev.model_dump(mode="json"),
         "verdict": str(ev.verdict),
@@ -342,6 +373,7 @@ def _status(ctx: ResearchContext, a: Empty, who: str) -> dict[str, Any]:
         "pending_holdout_requests": int(pending),
         "family_soft_cap": ctx.settings.family_soft_cap,
         "private_mode": ctx.settings.private,
+        "sandbox": sandbox_status().as_dict(),
     }
 
 
@@ -362,9 +394,14 @@ def approve_holdout_request(
     )
     if not approve:
         return {"request_id": request_id, "status": "rejected"}
-    ho = evaluate_holdout(
-        ctx, row["hypothesis_id"], user_confirmed=True, initiator=f"approved:{row['requested_by']}"
-    )
+    spec = HypothesisRegistry(ctx.conn, ctx.store).get(row["hypothesis_id"]).spec
+    with _custom_signals(ctx, spec.experiment, spec.baseline):
+        ho = evaluate_holdout(
+            ctx,
+            row["hypothesis_id"],
+            user_confirmed=True,
+            initiator=f"approved:{row['requested_by']}",
+        )
     return {"request_id": request_id, "status": "approved", "holdout": ho.model_dump(mode="json")}
 
 
@@ -539,4 +576,6 @@ def build_registry() -> ToolRegistry:
             "read",
         )
     )
+    knowledge_tools.register(r)
+    sandbox_tools.register(r)
     return r
