@@ -206,25 +206,26 @@ def _run_headline(run: Any) -> dict[str, Any]:
 
 
 @contextmanager
-def _custom_signals(ctx: ResearchContext, *specs: BacktestSpec | None) -> Iterator[None]:
+def custom_signals(ctx: ResearchContext, *specs: object) -> Iterator[None]:
     """Open a sandbox session for every ``custom:<hash>`` signal the specs reference and
     make it resolvable while the block runs. Custom code never runs in this process."""
     with ExitStack() as stack:
         extra: dict[str, Any] = {}
         for spec in specs:
-            if spec is None or spec.signal.name in extra:
+            signal = getattr(spec, "signal", None)  # forecast specs have no signal
+            if signal is None or signal.name in extra:
                 continue
-            digest = sandbox_store.parse_reference(spec.signal.name)
+            digest = sandbox_store.parse_reference(signal.name)
             if digest is not None:
                 session = stack.enter_context(open_custom_signal(ctx.conn, digest))
-                extra[spec.signal.name] = custom_signal_def(digest, session)
+                extra[signal.name] = custom_signal_def(digest, session)
         if extra:
             stack.enter_context(signals.use_signals(extra))
         yield
 
 
 def _backtest(ctx: ResearchContext, a: BacktestIn, who: str) -> dict[str, Any]:
-    with _custom_signals(ctx, a.spec):
+    with custom_signals(ctx, a.spec):
         run = run_backtest_trial(ctx, a.spec, family=a.family, initiator=who)
     n = Ledger(ctx.conn).family_trial_count(a.family, synthetic=run.result.synthetic)
     return {
@@ -267,7 +268,7 @@ def _models(ctx: ResearchContext, a: Empty, who: str) -> dict[str, Any]:
 
 def _variant(ctx: ResearchContext, a: VariantIn, who: str) -> dict[str, Any]:
     try:
-        with _custom_signals(ctx, a.spec):
+        with custom_signals(ctx, a.spec):
             run = run_variant(
                 ctx, a.hypothesis_id, a.spec, initiator=who, confirm_over_cap=a.confirm
             )
@@ -288,7 +289,7 @@ def _variant(ctx: ResearchContext, a: VariantIn, who: str) -> dict[str, Any]:
 
 def _evaluate(ctx: ResearchContext, a: HypothesisIn, who: str) -> dict[str, Any]:
     spec = _registry(ctx).get(a.hypothesis_id).spec
-    with _custom_signals(ctx, spec.experiment, spec.baseline):
+    with custom_signals(ctx, spec.experiment, spec.baseline):
         ev = evaluate(ctx, a.hypothesis_id, initiator=who)
     return {
         "evaluation": ev.model_dump(mode="json"),
@@ -395,7 +396,7 @@ def approve_holdout_request(
     if not approve:
         return {"request_id": request_id, "status": "rejected"}
     spec = HypothesisRegistry(ctx.conn, ctx.store).get(row["hypothesis_id"]).spec
-    with _custom_signals(ctx, spec.experiment, spec.baseline):
+    with custom_signals(ctx, spec.experiment, spec.baseline):
         ho = evaluate_holdout(
             ctx,
             row["hypothesis_id"],

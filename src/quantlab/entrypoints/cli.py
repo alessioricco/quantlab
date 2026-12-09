@@ -35,6 +35,7 @@ from quantlab.research.hypotheses import HypothesisRegistry
 from quantlab.research.ledger import Ledger
 from quantlab.research.report import render_report
 from quantlab.research.runner import run_backtest_trial
+from quantlab.tools.core import custom_signals
 
 app = typer.Typer(no_args_is_help=True, add_completion=False, help="quantlab research harness")
 console = Console()
@@ -315,7 +316,8 @@ def hyp_variant(
     ctx = _ctx()
     try:
         spec = BacktestSpec.model_validate(_load_yaml(path))
-        run = run_variant(ctx, hypothesis_id, spec, confirm_over_cap=over_cap)
+        with custom_signals(ctx, spec):
+            run = run_variant(ctx, hypothesis_id, spec, confirm_over_cap=over_cap)
     except SoftCapReached as exc:
         raise _fail(f"{exc} Re-run with --over-cap if this is still research.") from None
     except (QuantlabError, ValidationError) as exc:
@@ -330,7 +332,9 @@ def hyp_evaluate(hypothesis_id: str) -> None:
     """Run the registered primary test on exploration data and compute the verdict (one-shot)."""
     ctx = _ctx()
     try:
-        ev = evaluate(ctx, hypothesis_id)
+        hspec = HypothesisRegistry(ctx.conn, ctx.store).get(hypothesis_id).spec
+        with custom_signals(ctx, hspec.experiment, getattr(hspec, "baseline", None)):
+            ev = evaluate(ctx, hypothesis_id)
     except QuantlabError as exc:
         raise _fail(str(exc)) from None
     console.print(
@@ -357,7 +361,9 @@ def hyp_holdout(
     ):
         raise typer.Exit(1)
     try:
-        ho = evaluate_holdout(ctx, hypothesis_id, user_confirmed=True)
+        hspec = HypothesisRegistry(ctx.conn, ctx.store).get(hypothesis_id).spec
+        with custom_signals(ctx, hspec.experiment, getattr(hspec, "baseline", None)):
+            ho = evaluate_holdout(ctx, hypothesis_id, user_confirmed=True)
     except QuantlabError as exc:
         raise _fail(str(exc)) from None
     console.print(
@@ -446,7 +452,8 @@ def backtest(
     ctx = _ctx()
     try:
         spec = BacktestSpec.model_validate(_load_yaml(path))
-        run = run_backtest_trial(ctx, spec, family=family)
+        with custom_signals(ctx, spec):
+            run = run_backtest_trial(ctx, spec, family=family)
     except (QuantlabError, ValidationError, KeyError) as exc:
         raise _fail(str(exc)) from None
     _print_run(run.trial_id, run.result.summary(), run.result.labels, run.reused)
@@ -597,12 +604,13 @@ def sim_bootstrap(
     ctx = _ctx()
     try:
         spec = BacktestSpec.model_validate(_load_yaml(path))
-        run = run_backtest_trial(ctx, spec, family=family)
-        panel = load_panel_for(ctx.store, run.spec, EXPLORATION)
-        ticket = TrialTicket(trial_id=run.trial_id, spec_hash=run.spec.spec_hash())
-        result = bootstrap_backtest(
-            panel, run.spec, n_paths=paths, block=block, seed=seed, ticket=ticket
-        )
+        with custom_signals(ctx, spec):
+            run = run_backtest_trial(ctx, spec, family=family)
+            panel = load_panel_for(ctx.store, run.spec, EXPLORATION)
+            ticket = TrialTicket(trial_id=run.trial_id, spec_hash=run.spec.spec_hash())
+            result = bootstrap_backtest(
+                panel, run.spec, n_paths=paths, block=block, seed=seed, ticket=ticket
+            )
     except (QuantlabError, ValidationError, KeyError) as exc:
         raise _fail(str(exc)) from None
     console.print(f"underlying run T{run.trial_id:06d}; {paths} bootstrap histories, seed {seed}")
@@ -611,6 +619,66 @@ def sim_bootstrap(
         "  note: a block bootstrap weakens any effect that depends on links longer than a block; "
         "compare with the observed values above"
     )
+
+
+signal_app = typer.Typer(
+    no_args_is_help=True, help="Custom signals: code that runs only in the sandbox"
+)
+app.add_typer(signal_app, name="signal")
+
+
+@signal_app.command("status")
+def signal_status() -> None:
+    """Which isolation level custom code would run at on this machine."""
+    from quantlab.sandbox.runner import sandbox_status
+
+    for key, value in sandbox_status().as_dict().items():
+        console.print(f"{key}: {value}")
+
+
+@signal_app.command("register")
+def signal_register(
+    path: Path, name: str = typer.Option(..., help="a short label for the signal")
+) -> None:
+    """Check a custom signal file in the sandbox and store it by content hash.
+
+    The file defines `signal(view, params)` returning one score per instrument. It must
+    pass the conformance suite (runs, deterministic, no look-ahead, within budget) before
+    a spec can name it as `custom:<hash>`."""
+    from quantlab.sandbox.errors import SandboxError
+    from quantlab.sandbox.registry import register_custom_signal
+
+    ctx = _ctx()
+    try:
+        record, created = register_custom_signal(ctx.conn, name, path.read_text())
+    except (SandboxError, OSError) as exc:
+        raise _fail(str(exc)) from None
+    console.print(
+        f"{'registered' if created else 'already registered'}: {record.reference}  "
+        f"(isolation: {record.isolation_level})"
+    )
+    if not record.passed:
+        console.print("[red]conformance FAILED[/red]; this signal cannot be used:")
+    for check, outcome in record.conformance.items():
+        console.print(f"  {check}: {outcome}", markup=False)
+    if not record.passed:
+        raise typer.Exit(1)
+
+
+@signal_app.command("list")
+def signal_list() -> None:
+    from quantlab.sandbox import store as sandbox_store
+
+    ctx = _ctx()
+    sandbox_store.ensure_schema(ctx.conn)
+    rows = sandbox_store.list_all(ctx.conn)
+    for r in rows:
+        console.print(
+            f"{r.reference}  {r.name}  {'passed' if r.passed else 'FAILED'}  "
+            f"{r.isolation_level}  {r.created_at[:19]}"
+        )
+    if not rows:
+        console.print("no custom signals registered")
 
 
 @app.command("trials")
