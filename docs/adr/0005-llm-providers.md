@@ -1,0 +1,57 @@
+# 0005 Language-model providers: Anthropic over HTTP, OpenAI-compatible local endpoint
+
+Date: 2026-12-09
+Status: accepted (adapters unverified against a live endpoint)
+
+## Context
+
+M6 needs one hosted provider and one local runtime behind the `ChatModel` port (docs/06-agent.md). The user delegated the choice: Anthropic for hosted, any OpenAI-compatible chat-completions endpoint for local (Ollama's `/v1` by default), both over plain `httpx` with no SDK dependency, model names in configuration only.
+
+No API key and no local runtime were available when this was written, and the user had not approved sending anything to a hosted model. **No model call of any kind has been made.** The adapters are tested only against fixtures shaped as the documentation shows (`tests/agent/test_agent_llm_adapters.py`).
+
+Official documentation read on 2026-12-09:
+
+| Page | What was taken from it |
+|---|---|
+| https://platform.claude.com/docs/en/api/messages | `POST /v1/messages`; body `model`, `max_tokens`, `messages`, top-level `system`; `tools` entries `name`, `description`, `input_schema`; `tool_choice` forms; `tool_result` block fields |
+| https://platform.claude.com/docs/en/api/versioning | `anthropic-version` is required; current value `2026-10-21`; that version **removes `temperature`, `top_p`, `top_k`** (a request sending them is a 400 on every model) |
+| https://platform.claude.com/docs/en/api/migration-2026-10-21 | curl example with `x-api-key`, `anthropic-version`, `content-type`; the API accepts the key in `x-api-key` or `Authorization: Bearer`; no replacement for a lowered temperature |
+| https://platform.claude.com/docs/en/agents-and-tools/tool-use/handle-tool-calls | `tool_use` block (`id`, `name`, `input`), `stop_reason: "tool_use"`; results go back in a `user` message, one `tool_result` per `tool_use`, results first, text after; `is_error`; tool results are the place for untrusted content |
+| https://platform.claude.com/docs/en/build-with-claude/handling-stop-reasons | the seven `stop_reason` values (`end_turn`, `max_tokens`, `stop_sequence`, `tool_use`, `pause_turn`, `refusal`, `model_context_window_exceeded`); response shape with `usage.input_tokens` / `output_tokens` |
+| https://platform.claude.com/docs/en/api/errors | error body `{"type": "error", "error": {"type", "message"}, "request_id"}`; status-to-type table (400, 401, 402, 403, 404, 409, 413, 429, 500, 504, 529); `request-id` and `x-should-retry` headers |
+| https://platform.claude.com/docs/en/build-with-claude/structured-outputs | `output_config.format = {"type": "json_schema", "schema": ...}`; JSON arrives in the text block; objects need `additionalProperties: false`; no beta header |
+| https://developers.openai.com/api/reference/resources/chat (redirect target of platform.openai.com/docs/api-reference/chat/create) | `tools` as `{"type": "function", "function": {...}}`; `tool_calls` with `function.arguments` as a JSON string that may be invalid; `role: "tool"` + `tool_call_id`; `finish_reason` values; `usage.prompt_tokens` / `completion_tokens`; `response_format` `json_schema` form; `max_tokens` deprecated in favour of `max_completion_tokens` |
+| https://docs.ollama.com/api/openai-compatibility | base URL `http://localhost:11434/v1/`; supported fields include `tools`, `response_format`, `seed`, `temperature`, `max_tokens`; **`tool_choice` is not supported**; the key is required by clients and ignored by Ollama |
+
+Also consulted: the Claude API reference bundled with the development tool (cached 2026-11-03) for the cache token fields in `usage` (`cache_creation_input_tokens`, `cache_read_input_tokens`) and for "preserved thinking" (reasoning blocks must be passed back unchanged, and editing earlier history can invalidate them).
+
+Not found or not confirmed in what was read:
+
+- The full Messages response schema was not reached in the reference page (it is very long); the response shape comes from the stop-reasons and tool-use pages and the bundled reference.
+- The OpenAI error body shape was not on the page read. The adapter accepts both `{"error": {"message", "type", "code"}}` and Ollama's `{"error": "<text>"}` from prior knowledge.
+- Whether Ollama honours `response_format` of type `json_schema` (the page lists `response_format` and JSON mode, not the schema form). `QUANTLAB_LOCAL_JSON_SCHEMA=false` switches to `json_object`.
+- Whether the Messages API accepts a request whose history contains `tool_use` blocks when `tools` is omitted. The loop always sends the same `tools`.
+
+## Decision
+
+Two adapters behind one port, both plain `httpx`:
+
+- `llm/anthropic.py`: Messages API, `anthropic-version` from configuration (default `2026-10-21`), key from `ANTHROPIC_API_KEY` only. `temperature` is sent only if an older version is pinned; `seed` is ignored (the API has none). `tool_choice` is never sent (forcing a tool is rejected by current models). Structured output through `output_config.format`. The provider's own content blocks are kept on the assistant message and replayed unchanged to the same model within a turn, so reasoning blocks survive the tool loop; they are not persisted, so later turns replay none of them.
+- `llm/openai_compat.py`: chat completions, default base URL Ollama's. Never sends `tool_choice`. For models without native tool calling, a JSON fallback protocol `{tool, arguments, reply}` under `response_format`.
+
+Configuration (`agent/settings.py`, prefix `QUANTLAB_`): there is **no default model name**. A hosted model also needs its input and output price per million tokens, because the spend caps cannot be enforced without them. A local endpoint counts as local only if its host is loopback or listed in `QUANTLAB_LOCAL_TRUSTED_HOSTS`; otherwise private mode removes it.
+
+Hosted models are not probed automatically (probing spends money); their capabilities are taken as declared. Local models are probed on request (`/model probe`) and the results override what was declared.
+
+## Alternatives considered
+
+- **The official Anthropic SDK.** It handles retries, version headers and typed errors, and is what the provider recommends. Not chosen because the user asked for no new dependency and `pyproject.toml` could not be edited in this session; the cost is that API drift must be tracked by hand. Worth revisiting.
+- **Pinning `anthropic-version: 2023-06-01` to keep `temperature=0`.** Not chosen: current models accept only default sampling anyway, so the pin would buy nothing and delay the migration.
+- **Server-side fallback on refusals** (a beta the provider recommends for its newest models). Not enabled: it is a beta header and sends the conversation to a second model; that is the user's decision. A refusal ends the turn with a plain statement.
+- **A native Ollama adapter (`/api/chat`).** Not chosen: the OpenAI-compatible surface covers llama.cpp, vLLM and LM Studio as well.
+
+## Consequences
+
+- Determinism: hosted calls cannot be made deterministic (no temperature, no seed). Nothing statistical depends on model output, and prompts and responses are logged with a hash, but agent behaviour is not reproducible run to run. Eval pass rates must be measured over repeated runs.
+- The context builder summarises older turns, which edits history. Within a turn the message list is append-only and reasoning blocks are replayed; across turns none are replayed. Whether this satisfies the provider's history check on every model is **unverified**; if a 400 appears on a second tool round, this is the first place to look.
+- Revisit when: a key or local runtime is available (run the eval suite, record the baseline, correct the adapters); the user allows the SDK; the provider changes the API version.
