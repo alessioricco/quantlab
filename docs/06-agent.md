@@ -80,6 +80,8 @@ Tools are plain Python functions with Pydantic input and output models, register
 | Jobs | `get_job`, `cancel_job`, `list_jobs` |
 | System | `status`, `budget` |
 
+As built: one tool, `knowledge_ingest`, accepts a URL, and only after checking it against the source allow-list. The grounding check does not treat dates as numeric claims. The hosted provider's current API accepts neither a temperature nor a seed, so hosted calls are not reproducible (see `docs/adr/0005-llm-providers.md`).
+
 Design rules: validation errors are returned to the model as structured, specific messages it can act on; every call is logged with arguments and result hash; tools are idempotent where possible (same spec hash returns the existing run instead of re-running); tools never accept file paths or SQL from the model.
 
 ## Language-model providers
@@ -122,7 +124,7 @@ Model-written code is useful for custom signals, custom forecasters, and one-off
 ### Isolation
 
 - A container started per execution from a pinned image containing the numeric stack and the thin `quantlab` sandbox client, and nothing else. No network. Read-only root filesystem; a small writable scratch directory. Non-root user. CPU, memory, process-count, and wall-time limits. No environment secrets.
-- Data reaches the sandbox only through a point-in-time client talking to the host over a local socket. The host side enforces clock, scope, and lockbox exactly as for built-in code; the sandbox cannot widen its own scope.
+- Data reaches the sandbox only through a point-in-time client talking to the host over the child's standard input and output pipes (as built; pipes work with networking disabled, see `docs/adr/0008-sandbox.md`). The host side enforces clock, scope, and lockbox exactly as for built-in code; the sandbox cannot widen its own scope.
 - Output is limited in size and returned as structured results plus captured text. Figures are returned as image files, never as executable content.
 - **Fallback without a container runtime:** a subprocess with resource limits, a restricted working directory, and network blocked where the operating system allows. This is weaker. Report the isolation level in `status`, and require the user to opt in to running model-written code at the reduced level.
 

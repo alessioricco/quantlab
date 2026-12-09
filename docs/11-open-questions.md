@@ -73,4 +73,8 @@ When the user answers a question, move it to "Resolved" with the date and update
 |---|---|---|
 | 2026-12-09 | 1, 3, 4: markets, existing data, budget | User instruction for the first build: free sources only, Yahoo Finance libraries and Binance's free API. Built: Binance spot daily bars (20 large USDT pairs) and Yahoo daily bars (20 ETFs). No paid vendor chosen. See ADR 0004. |
 | 2026-12-09 | 5: holdout boundary | Default policy kept (most recent 20% or five years, whichever is shorter). Binance holdout from 2025-01-28; Yahoo from 2022-07-21. |
+| 2026-12-09 | 9, 10: model provider and local runtime | Decided without the user, reversible: Anthropic over plain HTTP for hosted, any OpenAI-compatible endpoint for local (Ollama by default). No model name or price is defaulted and no call has been made. Default spend caps: 2 USD per conversation, 10 USD per day. See ADR 0005. |
+| 2026-12-09 | 13: container runtime | Docker Desktop is available; the sandbox passes all its tests at the container level. The weaker subprocess level stays off unless enabled. See ADR 0008. |
+| 2026-12-09 | 14 to 17: knowledge | Decided without the user, to be reviewed: default tier lists in `source_policy.yaml`; discovery by hand only (no search provider); ten seed cards. See ADR 0006. |
+| 2026-12-09 | 19, 20: MCP | stdio by default, HTTP on loopback with a token. Other agents may spend trials up to the family soft cap, need `confirm` beyond it and for registration, and can never spend a holdout. See ADR 0007. |
 | 2026-12-09 | 6: thresholds | Defaults kept and configurable through settings: significance 0.05 after Bonferroni, soft cap 20. The stricter hurdle for new return predictors is available as a constant but not applied automatically. Not confirmed by the user. |

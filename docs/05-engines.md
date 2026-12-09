@@ -61,6 +61,8 @@ class Forecaster(Protocol):
     def predict(self, pit: PIT, state: FittedState, at: datetime) -> Forecast
 ```
 
+**As built** (see `docs/adr/0009-forecast-evaluation.md`): `fit(view, spec, seed) -> state` and `predict(view, state) -> array`, where `view` is the point-in-time view bound to one decision time; the walk-forward driver owns the clock, and models are abstract base classes in `quantlab.engines.forecast.interface` with implementations in `quantlab.models`.
+
 `fit` sees only data known as of the end of its training window. `predict` at time t sees only data known at t. The walk-forward driver owns the clock. Fitted states are serialisable and stored with the run.
 
 ### Baselines (always included)
