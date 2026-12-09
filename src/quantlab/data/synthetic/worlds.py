@@ -363,7 +363,7 @@ def survivorship_world(
     n_days: int = 1500,
     vol: float = 0.03,
     death_level: float = 0.4,
-    recovery: float = 0.0,
+    recovery: float = 1.0,
     survivors_only: bool = False,
     seed: int,
     dataset_id: str | None = None,
@@ -372,10 +372,12 @@ def survivorship_world(
     """Zero-drift assets that are delisted once their price falls below ``death_level``
     times the starting price.
 
-    The full world includes the dead (bars up to death, then a delisting action worth
-    ``recovery`` of the last close) and a point-in-time universe ``listed``. With
-    ``survivors_only=True`` the dead are omitted entirely, as free data sources do; the
-    true expected return is zero, so any positive average in that variant is the bias.
+    The full world includes the dead (bars up to death, then a delisting action paying
+    ``recovery`` times the last close) and a point-in-time universe ``listed``. With the
+    default ``recovery=1`` a holder is paid out at the last price, so the true expected
+    return of every asset is exactly zero. With ``survivors_only=True`` the dead are
+    omitted entirely, as free data sources do; any positive average return in that
+    variant is pure selection bias.
     """
     rng = np.random.default_rng(seed)
     ret = vol * rng.standard_normal((n_days, n_assets))

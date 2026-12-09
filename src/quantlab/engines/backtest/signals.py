@@ -1,0 +1,181 @@
+"""Built-in signals: functions from a point-in-time view to one score per instrument.
+
+A signal sees only a :class:`~quantlab.data.pit.PITView`, so it cannot look ahead. NaN
+means "no opinion" (not enough history); such instruments get no position.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
+
+import numpy as np
+from numpy.typing import NDArray
+
+from quantlab.data.pit import PITView
+from quantlab.domain.errors import SpecError
+from quantlab.domain.specs import ParamValue, SignalSpec
+
+FloatArray = NDArray[np.float64]
+Params = Mapping[str, ParamValue]
+MIN_OBS_FRACTION = 0.8  # a window needs this share of valid returns to produce a score
+
+
+@dataclass(frozen=True)
+class SignalDef:
+    fn: Callable[[PITView, Params], FloatArray]
+    lookback: Callable[[Params], int]  # bars of history needed before the first score
+    features: Callable[[Params], tuple[str, ...]]
+    defaults: dict[str, ParamValue]
+    description: str
+
+
+def _int(params: Params, key: str, minimum: int = 1) -> int:
+    v = params[key]
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or int(v) != v or int(v) < minimum:
+        raise SpecError(f"signal parameter '{key}' must be an integer >= {minimum}, got {v!r}")
+    return int(v)
+
+
+def _compound(window: FloatArray) -> FloatArray:
+    """Compounded return over a window; NaN where too few observations are valid."""
+    valid = np.isfinite(window)
+    enough = valid.sum(axis=0) >= max(1, int(np.ceil(MIN_OBS_FRACTION * window.shape[0])))
+    out = np.prod(1.0 + np.where(valid, window, 0.0), axis=0) - 1.0
+    return np.where(enough, out, np.nan)
+
+
+def _momentum(view: PITView, p: Params) -> FloatArray:
+    lookback, skip = _int(p, "lookback"), _int(p, "skip", 0)
+    w = view.returns(lookback + skip)
+    if w.shape[0] < lookback + skip:
+        return np.full(w.shape[1], np.nan)
+    return _compound(w[:lookback])
+
+
+def _reversal(view: PITView, p: Params) -> FloatArray:
+    lookback = _int(p, "lookback")
+    w = view.returns(lookback)
+    if w.shape[0] < lookback:
+        return np.full(w.shape[1], np.nan)
+    return -_compound(w)
+
+
+def _ma_ratio(view: PITView, p: Params) -> FloatArray:
+    fast, slow = _int(p, "fast"), _int(p, "slow")
+    if fast >= slow:
+        raise SpecError("ma_ratio needs fast < slow")
+    prices = view.prices(slow)
+    if prices.shape[0] < slow or not np.isfinite(prices).any():
+        return np.full(prices.shape[1], np.nan)
+    enough = np.isfinite(prices).sum(axis=0) >= int(np.ceil(MIN_OBS_FRACTION * slow))
+    with np.errstate(invalid="ignore", divide="ignore"):
+        out = np.nanmean(prices[-fast:], axis=0) / np.nanmean(prices, axis=0) - 1.0
+    return np.where(enough, out, np.nan)
+
+
+def _low_volatility(view: PITView, p: Params) -> FloatArray:
+    lookback = _int(p, "lookback", 2)
+    w = view.returns(lookback)
+    if w.shape[0] < lookback:
+        return np.full(w.shape[1], np.nan)
+    enough = np.isfinite(w).sum(axis=0) >= max(2, int(np.ceil(MIN_OBS_FRACTION * lookback)))
+    with np.errstate(invalid="ignore"):
+        vol = np.nanstd(np.where(enough, w, np.nan), axis=0, ddof=1)
+    return -vol
+
+
+def _feature(view: PITView, p: Params) -> FloatArray:
+    sign = float(p.get("sign", 1.0))
+    return sign * view.latest(str(p["name"]))
+
+
+def _constant(view: PITView, p: Params) -> FloatArray:
+    return np.where(np.isfinite(view.latest("close")), 1.0, np.nan)
+
+
+SIGNALS: dict[str, SignalDef] = {
+    "momentum": SignalDef(
+        _momentum,
+        lambda p: _int(p, "lookback") + _int(p, "skip", 0),
+        lambda p: (),
+        {"lookback": 252, "skip": 21},
+        "Compounded return over `lookback` bars ending `skip` bars ago.",
+    ),
+    "reversal": SignalDef(
+        _reversal,
+        lambda p: _int(p, "lookback"),
+        lambda p: (),
+        {"lookback": 5},
+        "Minus the compounded return over the last `lookback` bars.",
+    ),
+    "ma_ratio": SignalDef(
+        _ma_ratio,
+        lambda p: _int(p, "slow"),
+        lambda p: (),
+        {"fast": 20, "slow": 100},
+        "Fast over slow moving average of as-of adjusted closes, minus one.",
+    ),
+    "low_volatility": SignalDef(
+        _low_volatility,
+        lambda p: _int(p, "lookback", 2),
+        lambda p: (),
+        {"lookback": 60},
+        "Minus the standard deviation of returns over `lookback` bars.",
+    ),
+    "feature": SignalDef(
+        _feature,
+        lambda p: 1,
+        lambda p: (str(p["name"]),),
+        {"sign": 1.0},
+        "The latest known value of a dataset feature `name`, times `sign`.",
+    ),
+    "constant": SignalDef(
+        _constant,
+        lambda p: 1,
+        lambda p: (),
+        {},
+        "One for every instrument with a price: the buy-and-hold baseline.",
+    ),
+}
+
+
+def resolve(spec: SignalSpec) -> tuple[SignalDef, dict[str, ParamValue]]:
+    """Look up a signal and merge its defaults with the spec's parameters."""
+    try:
+        definition = SIGNALS[spec.name]
+    except KeyError:
+        raise SpecError(f"unknown signal '{spec.name}'; available: {sorted(SIGNALS)}") from None
+    params = {**definition.defaults, **spec.params}
+    unknown = (
+        set(spec.params)
+        - set(definition.defaults)
+        - ({"name"} if spec.name == "feature" else set())
+    )
+    if unknown:
+        raise SpecError(f"signal '{spec.name}' has no parameters {sorted(unknown)}")
+    if spec.name == "feature" and "name" not in params:
+        raise SpecError("signal 'feature' needs a 'name' parameter")
+    definition.lookback(params)  # validates parameter types early
+    return definition, params
+
+
+def transform(scores: FloatArray, kind: str) -> FloatArray:
+    """Cross-sectional transform applied to valid scores."""
+    if kind == "none":
+        return scores
+    valid = np.isfinite(scores)
+    out = np.full_like(scores, np.nan)
+    k = int(valid.sum())
+    if k == 0:
+        return out
+    x = scores[valid]
+    if kind == "rank":
+        order = np.argsort(np.argsort(x, kind="stable"), kind="stable").astype(np.float64)
+        out[valid] = (order - (k - 1) / 2.0) / max(k - 1, 1)
+    elif kind == "zscore":
+        sd = x.std(ddof=1) if k > 1 else 0.0
+        out[valid] = (x - x.mean()) / sd if sd > 0 else 0.0
+    else:
+        raise SpecError(f"unknown transform '{kind}'")
+    return out

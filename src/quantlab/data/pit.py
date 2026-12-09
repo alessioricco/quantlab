@@ -422,3 +422,66 @@ def macro_asof(
         .last()
         .collect()
     )
+
+
+def synthetic_panel(
+    ret: FloatArray,
+    *,
+    volume: FloatArray | None = None,
+    features: dict[str, FloatArray] | None = None,
+    periods_per_year: float = 252.0,
+    dataset: str = "memory",
+    first_index: int = 0,
+    base_price: float = 100.0,
+) -> Panel:
+    """An in-memory panel built directly from a ``[T, N]`` return matrix.
+
+    For simulation and tests (bootstrap histories, Monte Carlo paths, property-based
+    tests) where writing a snapshot per path would be wasteful. The panel is always
+    marked synthetic; data from the store can only be loaded with :func:`load_panel`.
+    Row ``t`` of a feature is treated as knowable at decision ``t``. NaN returns mean
+    "no bar".
+    """
+    ret = np.asarray(ret, dtype=np.float64)
+    if ret.ndim != 2:
+        raise SpecError("ret must be a [T, N] array")
+    t, n = ret.shape
+    have = np.isfinite(ret)
+    growth = np.cumprod(1.0 + np.where(have, ret, 0.0), axis=0)
+    close = np.where(have, base_price * growth, np.nan)
+    vol = np.full((t, n), 1e6) if volume is None else np.asarray(volume, dtype=np.float64)
+    fields: dict[str, FloatArray] = {
+        "open": close,
+        "high": close,
+        "low": close,
+        "close": close,
+        "volume": np.where(have, vol, np.nan),
+        "ret": ret,
+        "adj_factor": np.ones((t, n)),
+        "flagged": np.zeros((t, n)),
+        "delist": np.zeros((t, n)),
+    }
+    for name, values in (features or {}).items():
+        arr = np.asarray(values, dtype=np.float64)
+        if arr.shape != (t, n):
+            raise SpecError(f"feature '{name}' must have shape {(t, n)}")
+        fields[name] = arr
+    fields = {k: np.array(v, dtype=np.float64) for k, v in fields.items()}
+    for arr in fields.values():
+        arr.setflags(write=False)
+    day_us = 86_400_000_000
+    times = np.arange(t, dtype=np.int64) * day_us + 946_684_800_000_000 + 21 * 3_600_000_000
+    return Panel(
+        dataset=dataset,
+        snapshot="memory",
+        synthetic=True,
+        periods_per_year=periods_per_year,
+        scope="synthetic",
+        times=times,
+        decision_times=times + 3_600_000_000,
+        instruments=tuple(f"A{i:04d}" for i in range(n)),
+        first_index=first_index,
+        _fields=fields,
+        _visible_from={},
+        _row_visible={},
+    )
