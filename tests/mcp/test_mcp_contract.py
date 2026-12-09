@@ -190,6 +190,8 @@ def test_every_read_tool_answers_on_a_seeded_database(env: McpEnv) -> None:
         "knowledge_search": {"query": "momentum"},
         "knowledge_get_card": {"card_id": "SC-0010"},
         "hypothesis_draft_from_card": {"card_id": "SC-0010", "dataset": env.dataset},
+        "simulate_family_overfitting": {"family": "seed", "synthetic": True},
+        "simulate_overfitting": {"n_trials": 10, "n_obs": 250, "n_paths": 200},
     }
 
     async def scenario(c: Client) -> dict[str, dict[str, Any]]:

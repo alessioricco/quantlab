@@ -3,6 +3,9 @@
 Self-contained: one file, inline CSS and inline SVG, no scripts and no external
 resources. The text is the same fixed-section report as the Markdown export; figures
 show exploration (and holdout, once spent) cumulative net returns against the baseline.
+For a forecast hypothesis the figure is the cumulative loss differential (benchmark
+minus model, on the registered score) instead: a line that rises where the model
+forecasts better than the benchmark and falls where it forecasts worse.
 """
 
 from __future__ import annotations
@@ -10,13 +13,15 @@ from __future__ import annotations
 import contextlib
 import html
 import re
+from collections.abc import Callable
 
 import numpy as np
 from numpy.typing import NDArray
 
 from quantlab.domain.timeutil import from_us
 from quantlab.research.context import ResearchContext
-from quantlab.research.hypotheses import HypothesisRegistry
+from quantlab.research.forecast_runner import load_forecast_result
+from quantlab.research.hypotheses import Hypothesis, HypothesisRegistry
 from quantlab.research.report import render_report
 from quantlab.research.runner import load_result
 
@@ -64,10 +69,45 @@ def markdown_to_html(md: str) -> str:
 
 def line_chart(times: NDArray[np.int64], series: dict[str, FloatArray], *, title: str) -> str:
     """Cumulative-return line chart as inline SVG (log scale of growth of 1)."""
-    colours = ["#1f5fa8", "#b8860b", "#666666"]
     curves = {
         k: np.log(np.maximum(np.cumprod(1.0 + v), 1e-12)) for k, v in series.items() if v.size
     }
+    return _svg_chart(
+        times,
+        curves,
+        title=title,
+        caption="Cumulative net return, log scale.",
+        tick=lambda v: f"{np.expm1(v) * 100:+.0f}%",
+    )
+
+
+def loss_differential_chart(
+    times: NDArray[np.int64], differential: FloatArray, *, title: str, label: str
+) -> str:
+    """Cumulative sum of the per-period loss differential (benchmark minus model) as
+    inline SVG. Rising = the model is forecasting better than the benchmark."""
+    curves = {label: np.cumsum(differential)} if differential.size else {}
+    return _svg_chart(
+        times,
+        curves,
+        title=title,
+        caption=(
+            "Cumulative loss differential (benchmark minus model), in loss units; "
+            "rising means the model forecasts better."
+        ),
+        tick=lambda v: f"{v:.3g}",
+    )
+
+
+def _svg_chart(
+    times: NDArray[np.int64],
+    curves: dict[str, FloatArray],
+    *,
+    title: str,
+    caption: str,
+    tick: Callable[[float], str],
+) -> str:
+    colours = ["#1f5fa8", "#b8860b", "#666666"]
     if not curves:
         return ""
     lo = min(float(c.min()) for c in curves.values())
@@ -87,10 +127,10 @@ def line_chart(times: NDArray[np.int64], series: dict[str, FloatArray], *, title
         f'<rect x="{PAD}" y="{PAD}" width="{W - 2 * PAD}" height="{H - 2 * PAD}" fill="none" stroke="#ccc"/>',
         f'<line x1="{PAD}" x2="{W - PAD}" y1="{y(0.0):.1f}" y2="{y(0.0):.1f}" stroke="#999" stroke-dasharray="3 3"/>',
     ]
-    for tick in np.linspace(lo, hi, 5):
+    for level in np.linspace(lo, hi, 5):
         parts.append(
-            f'<text x="{PAD - 6}" y="{y(float(tick)) + 4:.1f}" font-size="11" text-anchor="end" fill="#555">'
-            f"{np.expm1(tick) * 100:+.0f}%</text>"
+            f'<text x="{PAD - 6}" y="{y(float(level)) + 4:.1f}" font-size="11" text-anchor="end" fill="#555">'
+            f"{html.escape(tick(float(level)))}</text>"
         )
     if times.size:
         for frac in (0.0, 0.5, 1.0):
@@ -110,7 +150,7 @@ def line_chart(times: NDArray[np.int64], series: dict[str, FloatArray], *, title
     )
     return (
         f'<figure>{"".join(parts)}<div class="legend">{legend}</div>'
-        f"<figcaption>{html.escape(title)}. Cumulative net return, log scale.</figcaption></figure>"
+        f"<figcaption>{html.escape(title)}. {html.escape(caption)}</figcaption></figure>"
     )
 
 
@@ -126,15 +166,49 @@ def _figure(ctx: ResearchContext, trial_id: int, baseline_id: int | None, title:
     return line_chart(run.times, series, title=title)
 
 
+def _forecast_figure(
+    ctx: ResearchContext, trial_id: int, model: str, score: str, title: str
+) -> str:
+    try:
+        result = load_forecast_result(ctx, trial_id)
+        model_loss = result.losses[score][model]
+        bench_loss = result.losses[score][result.benchmark]
+    except (FileNotFoundError, KeyError):
+        return ""
+    ok = np.isfinite(model_loss) & np.isfinite(bench_loss)
+    return loss_differential_chart(
+        result.times[ok],
+        (bench_loss - model_loss)[ok],
+        title=f"{title}, {score}",
+        label=f"{result.benchmark} minus {model}",
+    )
+
+
+def _forecast_figures(ctx: ResearchContext, h: Hypothesis) -> str:
+    model, score = h.spec.model, h.spec.score
+    if model is None or score is None:
+        return ""
+    figures = ""
+    if h.evaluation:
+        figures += _forecast_figure(
+            ctx, h.evaluation["trial_id"], model, score, "Exploration period"
+        )
+    if h.holdout:
+        figures += _forecast_figure(ctx, h.holdout["trial_id"], model, score, "Holdout period")
+    return figures
+
+
 def render_html(ctx: ResearchContext, hypothesis_id: str) -> str:
     h = HypothesisRegistry(ctx.conn, ctx.store).get(hypothesis_id)
     body = markdown_to_html(render_report(ctx, hypothesis_id))
     figures = ""
-    if h.evaluation:
+    if h.spec.kind == "forecast":
+        figures = _forecast_figures(ctx, h)
+    elif h.evaluation:
         figures += _figure(
             ctx, h.evaluation["trial_id"], h.evaluation["baseline_trial_id"], "Exploration period"
         )
-    if h.holdout:
+    if h.spec.kind != "forecast" and h.holdout:
         figures += _figure(
             ctx, h.holdout["trial_id"], h.holdout["baseline_trial_id"], "Holdout period"
         )

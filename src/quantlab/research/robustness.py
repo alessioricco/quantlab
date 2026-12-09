@@ -3,6 +3,23 @@
 Each check is mechanical and can only count against a hypothesis: it never rescues one.
 Checks that need new runs record them in the ledger as ``robustness`` trials, which are
 not selection opportunities and so do not add to the family trial count.
+
+Forecast hypotheses have their own checks (strategy checks about costs and signal
+parameters do not apply to a forecast comparison, and are rejected when the spec is
+validated):
+
+* ``subperiods``: the skill must be positive in at least two of three equal subperiods
+  of the evaluation sample.
+* ``refit_frequency``: the frozen spec is re-run with ``scheme.refit_every`` halved and
+  doubled; the skill must stay positive in both. (With ``refit_every = 1`` there is no
+  shorter interval, so only the doubled one is run.)
+* ``window``: the frozen spec is re-run with the other training window. An expanding
+  scheme is re-run as a rolling one of ``ROLLING_MULTIPLE x min_train`` bars (twice the
+  minimum training history: long enough to fit, short enough to differ from expanding
+  once the sample has grown past it); a rolling scheme is re-run as expanding. The
+  skill must stay positive.
+
+The re-runs are ledger rows of kind ``robustness`` (not counted).
 """
 
 from __future__ import annotations
@@ -14,10 +31,17 @@ from typing import Any
 import numpy as np
 from numpy.typing import NDArray
 
+from quantlab.domain.forecast import ForecastSpec
 from quantlab.domain.hypothesis import HypothesisSpec
 from quantlab.domain.specs import BacktestSpec
 from quantlab.research.context import ResearchContext
-from quantlab.research.inference import directional, point_estimate
+from quantlab.research.forecast_runner import run_forecast_trial
+from quantlab.research.inference import (
+    directional,
+    forecast_skill,
+    paired_losses,
+    point_estimate,
+)
 from quantlab.research.runner import run_backtest_trial
 
 FloatArray = NDArray[np.float64]
@@ -25,6 +49,7 @@ N_SUBPERIODS = 3
 COST_MULTIPLES = (2.0, 3.0)
 NEIGHBOUR_STEP = 0.2
 NEIGHBOUR_PASS_SHARE = 0.75
+ROLLING_MULTIPLE = 2  # rolling window of the `window` check, in units of scheme.min_train
 
 
 @dataclass
@@ -101,7 +126,7 @@ def cost_stress(
     estimates = {1.0: base_estimate}
     trials: list[int] = []
     for m in COST_MULTIPLES:
-        exp = spec.experiment.model_copy(update={"costs": spec.experiment.costs.scaled(m)})
+        exp = spec.backtest.model_copy(update={"costs": spec.backtest.costs.scaled(m)})
         bl = (
             None
             if spec.baseline is None
@@ -156,7 +181,7 @@ def parameter_neighbourhood(
 ) -> RobustnessOutcome:
     """Nudge each integer signal parameter by about 20% either way. A real effect should
     not vanish next door: at least three quarters of the neighbours must keep the sign."""
-    variants = _neighbours(spec.experiment)
+    variants = _neighbours(spec.backtest)
     if not variants:
         return RobustnessOutcome(
             "parameter_neighbourhood", True, "the signal has no integer parameters to vary", {}
@@ -187,7 +212,7 @@ def exclude_flagged(
 ) -> RobustnessOutcome:
     """Recompute with observations flagged at ingest (suspect returns, stale prices) made
     ineligible. The claimed sign must survive."""
-    exp = spec.experiment.model_copy(update={"exclude_flagged": True})
+    exp = spec.backtest.model_copy(update={"exclude_flagged": True})
     bl = (
         None
         if spec.baseline is None
@@ -200,3 +225,106 @@ def exclude_flagged(
         f"estimate with flagged observations excluded: {est:+.4f}",
         {"estimate": est, "trial": tid},
     )
+
+
+# ------------------------------------------------------------------- forecast hypotheses
+
+
+def forecast_subperiods(model_loss: FloatArray, benchmark_loss: FloatArray) -> RobustnessOutcome:
+    """The skill must not be confined to one subperiod: it has to be positive in at least
+    two of three equal subperiods of the evaluation sample. A subperiod in which the
+    skill is undefined (no benchmark loss) does not count in favour."""
+    edges = np.linspace(0, model_loss.size, N_SUBPERIODS + 1).astype(int)
+    estimates: list[float] = []
+    for a, b in itertools.pairwise(edges):
+        try:
+            estimates.append(forecast_skill(model_loss[a:b], benchmark_loss[a:b]))
+        except ValueError:
+            estimates.append(float("nan"))
+    right = sum(e > 0 for e in estimates)
+    return RobustnessOutcome(
+        "subperiods",
+        right >= 2,
+        f"positive skill in {right} of {N_SUBPERIODS} subperiods (skill: "
+        + ", ".join(f"{e:+.4f}" for e in estimates)
+        + ")",
+        {"estimates": estimates, "right_sign": right},
+    )
+
+
+def _forecast_variant_skill(
+    ctx: ResearchContext,
+    spec: HypothesisSpec,
+    hypothesis_id: str,
+    experiment: ForecastSpec,
+    initiator: str,
+) -> tuple[float, int]:
+    run = run_forecast_trial(
+        ctx,
+        experiment,
+        family=spec.family,
+        hypothesis_id=hypothesis_id,
+        kind="robustness",
+        initiator=initiator,
+    )
+    assert spec.model is not None
+    assert spec.score is not None
+    losses = run.result.losses[spec.score]
+    la, lb = paired_losses(losses[spec.model], losses[run.result.benchmark])
+    return forecast_skill(la, lb), run.trial_id
+
+
+def _sign_check(
+    name: str,
+    ctx: ResearchContext,
+    spec: HypothesisSpec,
+    hypothesis_id: str,
+    variants: dict[str, ForecastSpec],
+    initiator: str,
+) -> RobustnessOutcome:
+    estimates: dict[str, float] = {}
+    trials: list[int] = []
+    for label, variant in variants.items():
+        estimates[label], tid = _forecast_variant_skill(
+            ctx, spec, hypothesis_id, variant, initiator
+        )
+        trials.append(tid)
+    passed = all(e > 0 for e in estimates.values())
+    return RobustnessOutcome(
+        name,
+        passed,
+        "; ".join(f"{label}: skill {e:+.4f}" for label, e in estimates.items()),
+        {"estimates": estimates, "trials": trials},
+    )
+
+
+def refit_frequency(
+    ctx: ResearchContext, spec: HypothesisSpec, hypothesis_id: str, initiator: str
+) -> RobustnessOutcome:
+    """Re-run with the refit interval halved and doubled. A forecasting edge that exists
+    only at one refit schedule is a tuning artefact: the skill must stay positive."""
+    exp = spec.forecast
+    every = exp.scheme.refit_every
+    variants: dict[str, ForecastSpec] = {}
+    for candidate in (max(1, every // 2), every * 2):
+        if candidate != every:
+            scheme = exp.scheme.model_copy(update={"refit_every": candidate})
+            variants[f"refit every {candidate}"] = exp.model_copy(update={"scheme": scheme})
+    return _sign_check("refit_frequency", ctx, spec, hypothesis_id, variants, initiator)
+
+
+def window(
+    ctx: ResearchContext, spec: HypothesisSpec, hypothesis_id: str, initiator: str
+) -> RobustnessOutcome:
+    """Re-run with the other training window (expanding <-> rolling; see the module
+    docstring for the rolling size). The skill must stay positive."""
+    exp = spec.forecast
+    if exp.scheme.window == "expanding":
+        size = ROLLING_MULTIPLE * exp.scheme.min_train
+        scheme = exp.scheme.model_copy(update={"window": "rolling", "rolling_size": size})
+        label = f"rolling window of {size} bars"
+    else:
+        scheme = exp.scheme.model_copy(update={"window": "expanding", "rolling_size": None})
+        label = "expanding window"
+    variants = {label: exp.model_copy(update={"scheme": scheme})}
+    return _sign_check("window", ctx, spec, hypothesis_id, variants, initiator)

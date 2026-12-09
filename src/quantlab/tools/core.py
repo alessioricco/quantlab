@@ -79,7 +79,7 @@ class BacktestIn(_In):
 
 class VariantIn(_In):
     hypothesis_id: str
-    spec: BacktestSpec
+    spec: BacktestSpec | ForecastSpec
     confirm: bool = Field(
         default=False,
         description="true to continue past the family soft cap, after asking the user",
@@ -187,6 +187,13 @@ def _power(ctx: ResearchContext, a: HypothesisIn, who: str) -> dict[str, Any]:
 
 
 def _run_headline(run: Any) -> dict[str, Any]:
+    if hasattr(run.result, "comparisons"):  # a forecast run
+        return {
+            "trial_id": run.trial_id,
+            "reused": run.reused,
+            "labels": run.result.labels,
+            "comparisons": [c.as_dict() for c in run.result.comparisons],
+        }
     s = run.result.summary()
     keys = (
         "net_ann_return",

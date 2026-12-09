@@ -6,6 +6,7 @@ from pathlib import Path
 
 from quantlab.config import Settings
 from quantlab.data.synthetic import worlds
+from quantlab.domain.forecast import ForecastSpec
 from quantlab.domain.hypothesis import HypothesisSpec
 from quantlab.domain.specs import BacktestSpec, CostSpec, PortfolioSpec, SignalSpec
 from quantlab.research.context import ResearchContext
@@ -77,3 +78,74 @@ def hypothesis(ctx: ResearchContext, dataset: str, **kw: object) -> HypothesisSp
     }
     base.update(kw)
     return HypothesisSpec(**base)  # type: ignore[arg-type]
+
+
+# ------------------------------------------------------------------- forecast hypotheses
+
+
+def garch(
+    ctx: ResearchContext,
+    *,
+    seed: int = 3,
+    n_days: int = 2000,
+    n_assets: int = 3,
+    dataset_id: str = "syn_garch",
+) -> str:
+    """A world where volatility is forecastable and returns are not."""
+    worlds.garch_world(seed=seed, n_days=n_days, n_assets=n_assets, dataset_id=dataset_id).write(
+        ctx.store
+    )
+    return dataset_id
+
+
+def iid(
+    ctx: ResearchContext,
+    *,
+    seed: int = 5,
+    n_days: int = 1500,
+    n_assets: int = 4,
+    mean: float = 0.0,
+    dataset_id: str = "syn_iid",
+) -> str:
+    """A world with nothing to forecast (beyond a constant mean, if one is set)."""
+    worlds.iid_world(
+        seed=seed, n_days=n_days, n_assets=n_assets, mean=mean, dataset_id=dataset_id
+    ).write(ctx.store)
+    return dataset_id
+
+
+def forecast_experiment(ctx: ResearchContext, dataset: str, **kw: object) -> ForecastSpec:
+    """EWMA against the random-walk variance forecast, 5-bar realised variance; small
+    training window and few bootstrap draws so tests stay quick."""
+    base: dict[str, object] = {
+        "dataset": dataset,
+        "period": exploration_period(ctx, dataset),
+        "target": "realised_variance",
+        "horizon": 5,
+        "benchmark": "random_walk",
+        "models": [{"name": "random_walk"}, {"name": "ewma"}],
+        "scheme": {"min_train": 100, "refit_every": 50},
+        "mcs_n_boot": 100,
+    }
+    base.update(kw)
+    return ForecastSpec(**base)  # type: ignore[arg-type]
+
+
+def forecast_hypothesis(ctx: ResearchContext, dataset: str, **kw: object) -> HypothesisSpec:
+    base: dict[str, object] = {
+        "family": "garch-vol",
+        "kind": "forecast",
+        "title": "EWMA beats the random-walk variance forecast",
+        "claim": "EWMA has a mean QLIKE loss at least 15% lower than the random-walk forecast of 5-day realised variance.",
+        "rationale": "Volatility clusters; one week of squared returns is a noisy estimate of it.",
+        "experiment": forecast_experiment(ctx, dataset),
+        "model": "ewma",
+        "score": "qlike",
+        "baseline_description": "random walk: last period's realised variance",
+        "primary_metric": "forecast_skill",
+        "test": "diebold_mariano",
+        "minimum_effect": 0.15,
+        "kill_criteria": "The skill interval includes zero, or the skill is confined to one subperiod.",
+    }
+    base.update(kw)
+    return HypothesisSpec.model_validate(base)

@@ -21,7 +21,7 @@ cov:
 	$(UV) run pytest -m "not slow and not live and not eval" --cov --cov-report=term-missing:skip-covered
 
 test-stats:
-	$(UV) run pytest -m slow tests/stats_slow
+	$(UV) run pytest -m slow tests
 
 test-eval:
 	$(UV) run pytest -m eval tests/eval

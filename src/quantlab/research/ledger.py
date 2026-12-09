@@ -12,6 +12,13 @@ Rules (docs/03-methodology.md):
   spec does not add to it. Synthetic and real data are counted separately. Baseline runs
   and pre-registered robustness checks are recorded but are not selection opportunities,
   so they are not counted (see docs/adr/0003-trial-counting.md).
+* **Selection opportunities** (used to adjust a *forecast* hypothesis). One forecast
+  spec evaluates several models against its benchmark at once, so a spec with K
+  non-benchmark models offers K ways to pick a winner, not one. The count of selection
+  opportunities in a family is therefore the sum, over its distinct counted specs, of
+  the number of non-benchmark models the spec contained (read from the spec stored in
+  the ledger); a counted spec that is not a forecast spec, or a forecast spec holding
+  only its benchmark, counts as one. It is never smaller than the family trial count.
 """
 
 from __future__ import annotations
@@ -55,6 +62,22 @@ def code_version() -> str:
         return f"{commit}{'+dirty' if dirty else ''}"
     except (OSError, subprocess.SubprocessError):
         return f"quantlab-{__version__}"
+
+
+def selection_opportunities(spec_json: str) -> int:
+    """How many ways to pick a winner one stored spec offers: the number of non-benchmark
+    models of a forecast spec, and one for anything else (never less than one)."""
+    try:
+        doc = json.loads(spec_json)
+    except ValueError:
+        return 1
+    if not isinstance(doc, dict) or doc.get("kind") != "forecast":
+        return 1
+    models = doc.get("models")
+    if not isinstance(models, list):
+        return 1
+    keys = [m.get("label") or m.get("name") for m in models if isinstance(m, dict)]
+    return max(1, sum(1 for k in keys if k != doc.get("benchmark")))
 
 
 class Ledger:
@@ -157,6 +180,21 @@ class Ledger:
             (family, int(synthetic), *COUNTED_KINDS),
         ).fetchone()
         return int(row["n"])
+
+    def family_selection_opportunities(self, family: str, *, synthetic: bool) -> tuple[int, int]:
+        """``(distinct counted specs, selection opportunities)`` of a family on exploration
+        data; see the module docstring. Like the family trial count it includes failed
+        and cancelled attempts: the count is of what was tried, not of what succeeded."""
+        marks = ",".join("?" for _ in COUNTED_KINDS)
+        rows = self._conn.execute(
+            f"SELECT spec_hash, spec FROM trial WHERE family=? AND synthetic=?"
+            f" AND scope='exploration' AND kind IN ({marks}) ORDER BY trial_id",
+            (family, int(synthetic), *COUNTED_KINDS),
+        ).fetchall()
+        by_hash: dict[str, int] = {}
+        for row in rows:
+            by_hash.setdefault(row["spec_hash"], selection_opportunities(row["spec"]))
+        return len(by_hash), sum(by_hash.values())
 
     def family_trials(self, family: str, *, synthetic: bool) -> list[dict[str, Any]]:
         """The first finished exploration trial for each distinct counted spec in the family."""

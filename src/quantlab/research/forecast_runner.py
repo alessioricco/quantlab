@@ -5,8 +5,13 @@ through the point-in-time API, runs the walk-forward driver, stores artefacts an
 the row, whatever happens. One spec (all its models, one benchmark, one scheme) is one
 counted trial in its family; a different hyperparameter, model list, horizon or scoring
 choice is a different spec and another trial (docs/adr/0003-trial-counting.md). A
-finished trial with the same spec, snapshot, scope and family is returned instead of
-re-run.
+finished trial with the same spec, snapshot, scope, family and kind is returned instead
+of re-run.
+
+Kinds. ``forecast`` (the default) is a counted trial. A forecast *hypothesis* also
+records runs that offer no selection: ``baseline`` (the benchmark alone, for the power
+estimate) and ``robustness`` (checks fixed in the registered plan). They are written to
+the ledger like every other execution but do not enter the family trial count.
 """
 
 from __future__ import annotations
@@ -30,7 +35,7 @@ from quantlab.engines.forecast.driver import (
 from quantlab.engines.forecast.interface import Forecaster
 from quantlab.models import registry
 from quantlab.research.context import ResearchContext
-from quantlab.research.ledger import Ledger
+from quantlab.research.ledger import Ledger, TrialKind
 
 
 @dataclass
@@ -149,23 +154,22 @@ def run_forecast_trial(
     initiator: str = "user",
     scope: AccessScope = EXPLORATION,
     reuse: bool = True,
+    kind: TrialKind = "forecast",
 ) -> ForecastTrialRun:
-    """Execute a forecast-evaluation spec as a recorded trial."""
+    """Execute a forecast-evaluation spec as a recorded trial of the given ledger kind."""
     snapshot = spec.snapshot or ctx.store.latest_snapshot(spec.dataset)
     spec = spec.model_copy(update={"snapshot": snapshot})
     spec_hash = spec.spec_hash()
     ledger = Ledger(ctx.conn)
     if reuse:
-        existing = ledger.find_finished(
-            spec_hash, snapshot, scope.name, family=family, kind="forecast"
-        )
+        existing = ledger.find_finished(spec_hash, snapshot, scope.name, family=family, kind=kind)
         if existing is not None and (_dir(ctx, existing) / "series.npz").exists():
             return ForecastTrialRun(
                 existing, spec, load_forecast_result(ctx, existing), reused=True
             )
     card = ctx.store.card(spec.dataset, snapshot)
     ticket = ledger.start(
-        kind="forecast",
+        kind=kind,
         spec_json=spec.model_dump_json(),
         spec_hash=spec_hash,
         family=family,

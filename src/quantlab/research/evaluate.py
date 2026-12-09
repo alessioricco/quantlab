@@ -3,19 +3,26 @@ multiple-testing adjustment, power, the robustness plan, and the one-shot holdou
 
 This module is the lifecycle from ``registered`` to a verdict (docs/03-methodology.md).
 It runs without any language model.
+
+Both kinds of hypothesis enter here. ``run_variant``, ``evaluate``, ``estimate_power``
+and ``evaluate_holdout`` handle strategy hypotheses themselves and hand forecast
+hypotheses (``kind: forecast``) to ``research.forecast_evaluate``, which documents the
+forecast-specific choices (metric, tests, trial counting, power). The records returned
+(:class:`Evaluation`, :class:`HoldoutEvaluation`) are the same for both kinds.
 """
 
 from __future__ import annotations
 
 import math
 from datetime import datetime, timedelta
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import numpy as np
 from pydantic import BaseModel
 
 from quantlab.data.pit import EXPLORATION
 from quantlab.domain.errors import LifecycleError, QuantlabError
+from quantlab.domain.forecast import ForecastSpec
 from quantlab.domain.hypothesis import HypothesisSpec
 from quantlab.domain.specs import BacktestSpec, Period
 from quantlab.domain.timeutil import parse_utc
@@ -41,6 +48,9 @@ from quantlab.research.verdict import (
     final_verdict,
 )
 
+if TYPE_CHECKING:
+    from quantlab.research.forecast_runner import ForecastTrialRun
+
 
 class SoftCapReached(QuantlabError):
     """The family has reached its soft cap of distinct trials: stop and discuss whether
@@ -48,9 +58,19 @@ class SoftCapReached(QuantlabError):
 
 
 class Evaluation(BaseModel):
-    """The exploration evaluation, stored with the hypothesis and never rewritten."""
+    """The exploration evaluation, stored with the hypothesis and never rewritten.
+
+    The same record serves both kinds. For a strategy hypothesis the estimate, interval,
+    minimum effect and minimum detectable effect are annualised and ``n_trials`` is the
+    family's distinct counted specs. For a forecast hypothesis they are in skill units
+    and ``n_trials`` is the family's selection opportunities (``trial_count_rule`` says
+    how they were counted; ``n_trial_specs`` is the number of distinct specs behind
+    them). ``kind``, ``n_trial_specs`` and ``trial_count_rule`` have defaults so that
+    evaluations stored before forecast hypotheses existed still load.
+    """
 
     hypothesis_id: str
+    kind: str = "strategy"
     scope: str
     trial_id: int
     baseline_trial_id: int | None
@@ -71,6 +91,8 @@ class Evaluation(BaseModel):
     p_adjusted: float
     adjustment: str
     n_trials: int
+    n_trial_specs: int | None = None
+    trial_count_rule: str = ""
     n_trials_effective: float | None
     n_trials_used: int
     significance: float
@@ -90,6 +112,7 @@ class Evaluation(BaseModel):
 
 class HoldoutEvaluation(BaseModel):
     hypothesis_id: str
+    kind: str = "strategy"
     trial_id: int
     baseline_trial_id: int | None
     period_start: str
@@ -120,7 +143,7 @@ def _registry(ctx: ResearchContext) -> HypothesisRegistry:
     return HypothesisRegistry(ctx.conn, ctx.store)
 
 
-def _synthetic(ctx: ResearchContext, spec: BacktestSpec) -> bool:
+def _synthetic(ctx: ResearchContext, spec: BacktestSpec | ForecastSpec) -> bool:
     return ctx.store.card(spec.dataset, spec.snapshot).synthetic
 
 
@@ -133,18 +156,36 @@ def family_count(ctx: ResearchContext, h: Hypothesis) -> int:
 def run_variant(
     ctx: ResearchContext,
     hypothesis_id: str,
-    spec: BacktestSpec,
+    spec: BacktestSpec | ForecastSpec,
     *,
     initiator: str = "user",
     confirm_over_cap: bool = False,
-) -> TrialRun:
-    """Run an exploratory variant for a registered hypothesis. It is a counted trial."""
+) -> TrialRun | ForecastTrialRun:
+    """Run an exploratory variant for a registered hypothesis. It is a counted trial.
+
+    The variant is a backtest spec for a strategy hypothesis and a forecast spec for a
+    forecast hypothesis (where every non-benchmark model in it is counted as a selection
+    opportunity when the hypothesis is evaluated)."""
     registry = _registry(ctx)
     h = registry.get(hypothesis_id)
     if h.status not in (HypothesisStatus.REGISTERED, HypothesisStatus.EXPLORING):
         raise LifecycleError(
             f"{hypothesis_id} is '{h.status}'; exploratory variants run between registration and evaluation "
             "(register the idea first; after evaluation, amend it as a new hypothesis)"
+        )
+    if h.spec.kind == "forecast":
+        if not isinstance(spec, ForecastSpec):
+            raise LifecycleError(
+                f"{hypothesis_id} is a forecast hypothesis: its variants are forecast specs"
+            )
+        from quantlab.research import forecast_evaluate
+
+        return forecast_evaluate.run_forecast_variant(
+            ctx, h, spec, initiator=initiator, confirm_over_cap=confirm_over_cap
+        )
+    if not isinstance(spec, BacktestSpec):
+        raise LifecycleError(
+            f"{hypothesis_id} is a strategy hypothesis: its variants are backtest specs"
         )
     if spec.dataset != h.spec.experiment.dataset:
         raise LifecycleError("a variant must use the hypothesis's dataset")
@@ -170,13 +211,13 @@ def run_variant(
     return run
 
 
-def _adjust(p: float, n: int, method: str) -> float:
+def adjust_p(p: float, n: int, method: str) -> float:
     return (
         multiple.bonferroni_adjust(p, n) if method == "bonferroni" else multiple.sidak_adjust(p, n)
     )
 
 
-def _adjusted_alpha(alpha: float, n: int, method: str) -> float:
+def adjusted_alpha(alpha: float, n: int, method: str) -> float:
     return alpha / n if method == "bonferroni" else 1.0 - (1.0 - alpha) ** (1.0 / n)
 
 
@@ -213,9 +254,14 @@ def evaluate(ctx: ResearchContext, hypothesis_id: str, *, initiator: str = "user
         raise LifecycleError(
             f"{hypothesis_id} is '{h.status}'; only a registered hypothesis can be evaluated"
         )
+    if h.spec.kind == "forecast":
+        from quantlab.research import forecast_evaluate
+
+        return forecast_evaluate.evaluate_forecast(ctx, h, initiator=initiator)
     spec = h.spec
+    experiment = spec.backtest
     run = run_backtest_trial(
-        ctx, spec.experiment, family=h.family, hypothesis_id=hypothesis_id, initiator=initiator
+        ctx, experiment, family=h.family, hypothesis_id=hypothesis_id, initiator=initiator
     )
     registry.mark_exploring(hypothesis_id)
     base_run = None
@@ -231,25 +277,25 @@ def evaluate(ctx: ResearchContext, hypothesis_id: str, *, initiator: str = "user
     strat = run.result.net
     base = None if base_run is None else base_run.result.net
     ppy = run.result.periods_per_year
-    card = ctx.store.card(spec.experiment.dataset, run.spec.snapshot)
+    card = ctx.store.card(experiment.dataset, run.spec.snapshot)
 
     n_raw = max(1, family_count(ctx, h))
     fam = _family_series(ctx, h, strat.size)
     n_eff = float(multiple.effective_number_of_trials(fam)) if fam is not None else None
     n_used = n_raw if spec.trial_count == "raw" or n_eff is None else max(1, math.ceil(n_eff))
-    alpha_adj = _adjusted_alpha(spec.significance, n_used, spec.multiple_testing)
+    alpha_adj = adjusted_alpha(spec.significance, n_used, spec.multiple_testing)
 
     data_problem: str | None = None
     primary: PrimaryResult | None = None
     try:
-        primary = primary_test(spec, strat, base, ppy, seed=spec.experiment.seed)
+        primary = primary_test(spec, strat, base, ppy, seed=experiment.seed)
     except StatsInputError as exc:
         data_problem = f"the primary test could not be computed ({exc})"
 
     outcomes: list[robustness.RobustnessOutcome] = []
     supplementary: dict[str, float] = {}
     if primary is not None:
-        p_adj = _adjust(primary.p_value, n_used, spec.multiple_testing)
+        p_adj = adjust_p(primary.p_value, n_used, spec.multiple_testing)
         mde = minimum_detectable_effect(
             primary.se, alpha=alpha_adj, power=ctx.settings.target_power
         )
@@ -282,14 +328,14 @@ def evaluate(ctx: ResearchContext, hypothesis_id: str, *, initiator: str = "user
                     strat, per_period
                 )
                 bench = base[:, None] if base is not None else 0.0
-                rc = multiple.reality_check(fam - bench, seed=spec.experiment.seed)
+                rc = multiple.reality_check(fam - bench, seed=experiment.seed)
                 supplementary["reality_check_p"] = rc.p_value
         except StatsInputError:
             pass
     else:
         p_adj, mde, rejects, exceeds = 1.0, float("inf"), False, False
 
-    net_of_costs = not spec.experiment.costs.is_zero and spec.experiment.execution.lag_bars >= 1
+    net_of_costs = not experiment.costs.is_zero and experiment.execution.lag_bars >= 1
     decision = exploration_verdict(
         ExplorationFacts(
             rejects=rejects,
@@ -309,10 +355,10 @@ def evaluate(ctx: ResearchContext, hypothesis_id: str, *, initiator: str = "user
         scope="exploration",
         trial_id=run.trial_id,
         baseline_trial_id=None if base_run is None else base_run.trial_id,
-        dataset=spec.experiment.dataset,
+        dataset=experiment.dataset,
         snapshot=run.spec.snapshot or "",
-        period_start=spec.experiment.period.start.isoformat(),
-        period_end=spec.experiment.period.end.isoformat(),
+        period_start=experiment.period.start.isoformat(),
+        period_end=experiment.period.end.isoformat(),
         n_obs=int(strat.size),
         periods_per_year=ppy,
         metric=spec.primary_metric,
@@ -359,10 +405,20 @@ def estimate_power(
     in for the noise of the test statistic (the baseline is run and recorded as a
     baseline trial, which is not a counted trial). Returns the minimum detectable effect
     at the adjusted significance and whether the minimum effect of interest is below it.
+
+    For a forecast hypothesis the candidate model is never run either: only the
+    benchmark is, and the figures are in skill units (see
+    ``research.forecast_evaluate.estimate_forecast_power``).
     """
+    if spec.kind == "forecast":
+        from quantlab.research import forecast_evaluate
+
+        return forecast_evaluate.estimate_forecast_power(
+            ctx, spec, extra_trials=extra_trials, initiator=initiator
+        )
     synthetic = _synthetic(ctx, spec.experiment)
     if spec.baseline is None:
-        panel = load_panel_for(ctx.store, spec.experiment, EXPLORATION)
+        panel = load_panel_for(ctx.store, spec.backtest, EXPLORATION)
         n_obs = panel.n_times - panel.first_index
         ppy = panel.periods_per_year
         se = math.sqrt(ppy / n_obs)  # standard error of an annualised Sharpe ratio near zero
@@ -374,7 +430,7 @@ def estimate_power(
         n_obs, ppy = int(r.size), run.result.periods_per_year
         se = float(r.std(ddof=1)) / math.sqrt(n_obs) * ppy  # a difference of similar risk
     n = max(1, Ledger(ctx.conn).family_trial_count(spec.family, synthetic=synthetic) + extra_trials)
-    alpha_adj = _adjusted_alpha(spec.significance, n, spec.multiple_testing)
+    alpha_adj = adjusted_alpha(spec.significance, n, spec.multiple_testing)
     mde = minimum_detectable_effect(se, alpha=alpha_adj, power=ctx.settings.target_power)
     return {
         "minimum_detectable_effect": mde,
@@ -395,17 +451,24 @@ def evaluate_holdout(
     period. The result is recorded whatever it is.
     """
     registry = _registry(ctx)
+    if registry.get(hypothesis_id).spec.kind == "forecast":
+        from quantlab.research import forecast_evaluate
+
+        return forecast_evaluate.evaluate_forecast_holdout(
+            ctx, hypothesis_id, user_confirmed=user_confirmed, initiator=initiator
+        )
     token = lockbox.open_lockbox(ctx, hypothesis_id, user_confirmed=user_confirmed)
     h = registry.get(hypothesis_id)
     spec = h.spec
+    experiment = spec.backtest
     assert h.evaluation is not None
     explo = Evaluation.model_validate(h.evaluation)
-    dataset = spec.experiment.dataset
+    dataset = experiment.dataset
     start = ctx.store.holdout_start(dataset)
     last = parse_utc(ctx.store.card(dataset, explo.snapshot).coverage["last"])
     period = Period(start=start, end=last + timedelta(seconds=1))
     # Same snapshot as exploration: the frozen configuration on data that existed then.
-    exp = spec.experiment.model_copy(update={"period": period, "snapshot": explo.snapshot})
+    exp = experiment.model_copy(update={"period": period, "snapshot": explo.snapshot})
     bl = (
         None
         if spec.baseline is None
@@ -433,7 +496,7 @@ def evaluate_holdout(
     base = None if base_run is None else base_run.result.net
     ppy = run.result.periods_per_year
     try:
-        primary = primary_test(spec, strat, base, ppy, seed=spec.experiment.seed)
+        primary = primary_test(spec, strat, base, ppy, seed=experiment.seed)
         mde = minimum_detectable_effect(
             primary.se, alpha=spec.significance, power=ctx.settings.target_power
         )

@@ -296,8 +296,9 @@ def hyp_power(hypothesis_id: str) -> None:
     ctx = _ctx()
     h = HypothesisRegistry(ctx.conn, ctx.store).get(hypothesis_id)
     out = estimate_power(ctx, h.spec)
+    units = "skill: share of the benchmark's loss" if h.spec.kind == "forecast" else "annualised"
     console.print(
-        f"minimum detectable effect: {out['minimum_detectable_effect']:.4f} (annualised), "
+        f"minimum detectable effect: {out['minimum_detectable_effect']:.4f} ({units}), "
         f"minimum effect of interest: {out['minimum_effect']:.4f}, observations: {out['n_obs']:.0f}"
     )
     if out["likely_inconclusive"]:
@@ -315,7 +316,11 @@ def hyp_variant(
     """Run an exploratory variant (a backtest spec file). Every distinct variant is a counted trial."""
     ctx = _ctx()
     try:
-        spec = BacktestSpec.model_validate(_load_yaml(path))
+        from quantlab.domain.forecast import ForecastSpec
+
+        kind = HypothesisRegistry(ctx.conn, ctx.store).get(hypothesis_id).spec.kind
+        cls = ForecastSpec if kind == "forecast" else BacktestSpec
+        spec = cls.model_validate(_load_yaml(path))
         with custom_signals(ctx, spec):
             run = run_variant(ctx, hypothesis_id, spec, confirm_over_cap=over_cap)
     except SoftCapReached as exc:
@@ -323,7 +328,18 @@ def hyp_variant(
     except (QuantlabError, ValidationError) as exc:
         raise _fail(str(exc)) from None
     h = HypothesisRegistry(ctx.conn, ctx.store).get(hypothesis_id)
-    _print_run(run.trial_id, run.result.summary(), run.result.labels, run.reused)
+    result: Any = run.result
+    if hasattr(result, "comparisons"):
+        console.print(
+            f"run T{run.trial_id:06d}{' (existing run returned; not re-counted)' if run.reused else ''}"
+        )
+        for c in result.comparisons:
+            if c.model != result.benchmark:
+                console.print(
+                    f"  {c.model} ({c.score}): skill {c.skill:+.4f}, DM p (better) {c.dm_p_better:.4f}"
+                )
+    else:
+        _print_run(run.trial_id, result.summary(), result.labels, run.reused)
     console.print(f"family '{h.family}' now has {family_count(ctx, h)} distinct trials")
 
 

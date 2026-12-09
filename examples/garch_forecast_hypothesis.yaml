@@ -1,0 +1,37 @@
+# Known-truth FORECAST hypothesis. First create the world:
+#   quantlab data synth garch --seed 3
+# then: quantlab hypothesis draft examples/garch_forecast_hypothesis.yaml
+#
+# A forecast hypothesis names ONE model and ONE score, and claims that the model's mean
+# loss is lower than the benchmark's. The primary metric is the skill,
+#   1 - mean loss of the model / mean loss of the benchmark,
+# and minimum_effect is in the same units (0.15 = a mean loss at least 15% lower).
+# The forecast spec must hold exactly two models, the benchmark and the candidate:
+# compare several models with `quantlab forecast` first (every distinct spec is a counted
+# trial in the family, and every candidate model in it counts when this is evaluated).
+family: garch-demo
+kind: forecast
+title: EWMA beats the random-walk forecast of 5-day variance
+claim: >
+  On the GARCH world, the EWMA forecast of 5-day realised variance has a mean QLIKE loss
+  at least 15% lower than the random-walk forecast (last week's realised variance).
+rationale: Volatility clusters, and one week of squared returns is a noisy estimate of it.
+baseline_description: random walk, i.e. last period's realised variance
+model: ewma                     # the candidate: a model key of the experiment
+score: qlike                    # proper for a variance target; mse is refused for it
+primary_metric: forecast_skill
+test: diebold_mariano           # or stationary_bootstrap, on the loss differential
+significance: 0.05
+minimum_effect: 0.15
+robustness_plan: [subperiods, refit_frequency, window]
+kill_criteria: The skill interval includes zero, or the skill is confined to one subperiod.
+experiment:
+  dataset: syn_garch
+  period: {start: "2000-01-01", end: "2009-01-01"}
+  target: realised_variance
+  horizon: 5
+  benchmark: random_walk
+  models:
+    - {name: random_walk}
+    - {name: ewma}
+  scheme: {window: expanding, min_train: 500, refit_every: 63}
