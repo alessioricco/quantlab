@@ -621,6 +621,11 @@ def sim_bootstrap(
     )
 
 
+from quantlab.entrypoints import simulate_cli  # noqa: E402
+
+simulate_cli.register(sim_app)
+
+
 signal_app = typer.Typer(
     no_args_is_help=True, help="Custom signals: code that runs only in the sandbox"
 )

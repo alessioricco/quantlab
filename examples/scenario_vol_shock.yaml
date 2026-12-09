@@ -1,0 +1,15 @@
+# A stress scenario for the strategy in planted_variant.yaml: volatility doubled for
+# half a year and trading costs doubled throughout.
+#   quantlab simulate scenario examples/planted_variant.yaml examples/scenario_vol_shock.yaml --family planted-signal
+# The underlying backtest is recorded (or reused) as a trial of the family first.
+# Shocks are applied in the order listed. Windows are inclusive date ranges (or two row
+# indices); leave `window` out to shock the whole history. Add
+#   replay: {start: "2001-01-01", end: "2001-06-30"}
+# to run the strategy on that stretch alone.
+name: vol-shock-x2
+shocks:
+  - kind: volatility
+    multiplier: 2.0
+    window: {start: "2001-01-01", end: "2001-06-30"}
+  - kind: cost
+    multiplier: 2.0

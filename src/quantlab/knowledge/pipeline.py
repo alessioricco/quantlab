@@ -39,6 +39,7 @@ from quantlab.knowledge.fetch import (
     UrlFetcher,
     arxiv_id_from_url,
 )
+from quantlab.knowledge.pdf import default_pdf_extractor
 from quantlab.knowledge.policy import SourcePolicy, load_policy
 from quantlab.knowledge.screening import screen_text
 from quantlab.knowledge.store import KnowledgeStore
@@ -477,13 +478,21 @@ def open_ingestor(
     home: Path,
     *,
     extractor: Extractor | None = None,
+    pdf: PdfTextExtractor | None = None,
     seed: bool = True,
 ) -> Ingestor:
     """The library for a quantlab home: the user's policy file if present (else the packaged
-    default) with logged blocks and tier changes applied, seed cards loaded once."""
+    default) with logged blocks and tier changes applied, seed cards loaded once. PDFs are
+    read with pypdf when the optional ``pdf`` extra is installed."""
     store = KnowledgeStore(conn)
     path = user_policy_path(home)
     policy = store.effective_policy(load_policy(path if path.exists() else None))
     if seed:
         store.load_seed_cards()
-    return Ingestor(store, policy, Path(home) / "sources", extractor=extractor)
+    return Ingestor(
+        store,
+        policy,
+        Path(home) / "sources",
+        extractor=extractor,
+        pdf=pdf or default_pdf_extractor(),
+    )

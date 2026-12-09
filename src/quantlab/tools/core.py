@@ -37,7 +37,7 @@ from quantlab.research.runner import run_backtest_trial
 from quantlab.sandbox import store as sandbox_store
 from quantlab.sandbox.registry import custom_signal_def, open_custom_signal
 from quantlab.sandbox.runner import sandbox_status
-from quantlab.tools import knowledge_tools, sandbox_tools
+from quantlab.tools import knowledge_tools, sandbox_tools, simulation_tools
 from quantlab.tools.registry import Tool, ToolRegistry
 
 NOT_ADVICE = "Evidence about a hypothesis on past data; not investment advice and not a prediction."
@@ -579,4 +579,5 @@ def build_registry() -> ToolRegistry:
     )
     knowledge_tools.register(r)
     sandbox_tools.register(r)
+    simulation_tools.register(r)
     return r

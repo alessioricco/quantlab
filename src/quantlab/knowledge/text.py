@@ -1,8 +1,8 @@
 """Text extraction from stored documents, and section segmentation.
 
-Plain text and HTML are handled with the standard library. PDF text extraction needs an
-optional dependency that is not installed (see docs/adr/0006-knowledge-sources.md): the
-``PdfTextExtractor`` port exists and the default implementation raises a clear error.
+Plain text and HTML are handled with the standard library. PDF text extraction is behind
+the ``PdfTextExtractor`` port: ``quantlab.knowledge.pdf`` implements it with pypdf when
+the optional ``pdf`` extra is installed; without it a stub raises a clear error.
 Nothing here executes document content: HTML is tokenised, never rendered or scripted.
 """
 
