@@ -6,5 +6,5 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - run: uv sync --frozen --extra yahoo --extra mcp
+      - run: uv sync --frozen --extra yahoo --extra mcp --extra pdf
       - run: make check

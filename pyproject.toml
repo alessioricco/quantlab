@@ -18,11 +18,13 @@ dependencies = [
     "scikit-learn>=1.5",
     "arch>=7.2",
     "statsmodels>=0.14.4",
+    "threadpoolctl>=3.5",
 ]
 
 [project.optional-dependencies]
 yahoo = ["yfinance>=0.2.50"]
 mcp = ["mcp>=2.3"]
+pdf = ["pypdf>=5.0"]
 
 [project.scripts]
 quantlab = "quantlab.entrypoints.cli:app"
