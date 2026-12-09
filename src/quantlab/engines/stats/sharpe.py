@@ -6,10 +6,10 @@ unless a ``periods_per_year`` argument says otherwise.
 Sources
 -------
 - Lo, A. W. (2002), "The Statistics of Sharpe Ratios", Financial Analysts Journal
-  58(4), 36-52. IID standard error ``sqrt((1 + SR^2/2) / T)`` (his eq. 9); the GMM /
+  58(4), 36-52. IID standard error ``sqrt((1 + SR^2/2) / T)``; the GMM /
   delta-method standard error with a Newey-West long-run covariance for serially
-  correlated returns (his eqs. 14-18, method ``"lo_hac"``); and the time-aggregation
-  factor ``eta(q) = q / sqrt(q + 2 sum_{k=1..q-1} (q - k) rho_k)`` (his eq. 20).
+  correlated returns (method ``"lo_hac"``); and the time-aggregation
+  factor ``eta(q) = q / sqrt(q + 2 sum_{k=1..q-1} (q - k) rho_k)``.
 - Mertens, E. (2002), "Comments on variance of the IID estimator in Lo (2002)", working
   paper; Opdyke, J. D. (2007), "Comparing Sharpe ratios: So where are the p-values?",
   Journal of Asset Management 8(5), 308-336. Non-normal standard error
@@ -17,7 +17,7 @@ Sources
   (non-excess) kurtosis ``g4`` (method ``"opdyke"``).
 - Ledoit, O. and Wolf, M. (2008), "Robust performance hypothesis testing with the Sharpe
   ratio", Journal of Empirical Finance 15(5), 850-859. HAC delta-method test of
-  ``SR_a = SR_b`` (their section 3.1): with ``v = (mu_a, mu_b, g_a, g_b)``,
+  ``SR_a = SR_b`` (their HAC inference section): with ``v = (mu_a, mu_b, g_a, g_b)``,
   ``g = E[r^2]``, the difference is ``f(v) = mu_a / sqrt(g_a - mu_a^2) - mu_b /
   sqrt(g_b - mu_b^2)`` and ``se = sqrt(grad' Psi grad / T)`` with ``Psi`` the long-run
   covariance of ``(r_a, r_b, r_a^2, r_b^2)``.
@@ -228,7 +228,7 @@ def sharpe_difference_test(
 
 
 def annualised_sharpe_lo(x: ArrayLike, q: int) -> float:
-    """Sharpe ratio of ``q``-period returns implied by per-period data, Lo (2002) eq. 20.
+    """Sharpe ratio of ``q``-period returns implied by per-period data (Lo 2002).
 
     ``SR(q) = eta(q) * SR`` with ``eta(q) = q / sqrt(q + 2 sum_{k=1..q-1} (q-k) rho_k)``
     and ``rho_k`` the sample autocorrelations. With no autocorrelation this is the usual
@@ -277,7 +277,7 @@ def probabilistic_sharpe_ratio(x: ArrayLike, sr_benchmark: float = 0.0) -> float
 def expected_max_sharpe(n_trials: float, sr_std: float) -> float:
     """Approximate expected maximum Sharpe ratio among ``n_trials`` skill-less trials.
 
-    Bailey and López de Prado (2014), eq. for ``SR_0`` (the "False Strategy" theorem):
+    Bailey and López de Prado (2014), the expression for ``SR_0``:
     ``sr_std * ((1 - g) Phi^-1(1 - 1/N) + g Phi^-1(1 - 1/(N e)))``. ``sr_std`` is the
     cross-trial standard deviation of Sharpe ratios, in the same units as the result.
     ``n_trials`` may be fractional (an effective number of trials). For ``N = 1`` the

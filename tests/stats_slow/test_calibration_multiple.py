@@ -144,7 +144,7 @@ def _false_discovery_proportions(
 def test_fdr_and_fwer_control_under_independence() -> None:
     # m = 200 one-sided z-tests, 160 true nulls, 40 alternatives with mean 3;
     # independent. Benjamini-Hochberg at q = 0.10 controls FDR at exactly
-    # q * m0 / m = 0.08 for independent continuous p-values (their Theorem 1, with
+    # q * m0 / m = 0.08 for independent continuous p-values (their main theorem, with
     # equality shown by Benjamini and Yekutieli 2001). The standard error of the mean
     # false-discovery proportion is estimated from the simulation.
     n_rep, m, m0, q = 2000, 200, 160, 0.10
@@ -184,7 +184,7 @@ def test_benjamini_yekutieli_controls_fdr_under_dependence() -> None:
     se = float(fdp_by.std(ddof=1)) / math.sqrt(n_rep)
     assert float(fdp_by.mean()) <= q * m0 / m + 4 * se
     # Positive equicorrelation is positive regression dependence, under which BH is
-    # also valid (Benjamini and Yekutieli 2001, Theorem 1.2).
+    # also valid (Benjamini and Yekutieli 2001).
     fdp_bh, _ = _false_discovery_proportions(mt.benjamini_hochberg, z, is_null, q)
     se_bh = float(fdp_bh.std(ddof=1)) / math.sqrt(n_rep)
     assert float(fdp_bh.mean()) <= q * m0 / m + 4 * se_bh

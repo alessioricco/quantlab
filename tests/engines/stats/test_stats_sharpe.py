@@ -133,7 +133,7 @@ def test_sharpe_test_statistic_p_value_and_interval() -> None:
 
 @pytest.mark.parametrize("lags", [0, 4])
 def test_sharpe_difference_matches_ledoit_wolf_matrix_form(lags: int) -> None:
-    # Ledoit and Wolf (2008), section 3.1: v = (mu_a, mu_b, g_a, g_b), g = E[r^2];
+    # Ledoit and Wolf (2008), HAC inference: v = (mu_a, mu_b, g_a, g_b), g = E[r^2];
     # grad = (g_a / (g_a - mu_a^2)^1.5, -g_b / (g_b - mu_b^2)^1.5,
     #         -mu_a / (2 (g_a - mu_a^2)^1.5), mu_b / (2 (g_b - mu_b^2)^1.5));
     # se = sqrt(grad' Psi grad / T), Psi = long-run covariance of (r_a, r_b, r_a^2, r_b^2).

@@ -3,7 +3,7 @@
 Source: Bailey, D. H., Borwein, J. M., López de Prado, M. and Zhu, Q. J. (2017), "The
 probability of backtest overfitting", Journal of Computational Finance 20(4), 39-69.
 
-CSCV, as in section 2.2 of the paper:
+CSCV, as described in the paper:
 
 1. ``M`` is the ``[T, N]`` matrix of per-period performance of ``N`` strategy
    configurations.
@@ -18,7 +18,7 @@ CSCV, as in section 2.2 of the paper:
 4. ``PBO`` is the share of combinations with ``lambda < 0``: the in-sample winner is
    below the out-of-sample median.
 
-Also reported, per the paper's section 3: the slope and intercept of the regression of
+Also reported, following the paper's overfit statistics: the slope and intercept of the regression of
 ``Rbar_{n*}`` on ``R_{n*}`` across combinations (performance degradation) and the share
 of combinations where ``Rbar_{n*} < 0`` (probability of out-of-sample loss).
 

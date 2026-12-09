@@ -5,7 +5,7 @@ Sources
 - Politis, D. N. and Romano, J. P. (1994), "The Stationary Bootstrap", Journal of the
   American Statistical Association 89(428), 1303-1313. Resampling scheme (see
   :mod:`quantlab.engines.stats.resample`) and the closed form for the bootstrap variance
-  of the sample mean used here for studentisation (their eq. 7):
+  of the sample mean used here for studentisation:
   ``n Var*(mean*) = C(0) + 2 sum_{i=1..n-1} (1 - i/n) (1 - p)^i C(i)`` with ``C(i)`` the
   circular autocovariance and ``p = 1/block``.
 - Politis, D. N. and White, H. (2004), "Automatic Block-Length Selection for the
@@ -36,8 +36,8 @@ se*_b``, with ``se*_b`` computed from the resample by the same formula. The p-va
 ``|t*_b| >= |t|`` for "two-sided"). The ``+1`` terms make the p-value valid and never
 exactly zero. Confidence intervals are bootstrap-t: ``[theta_hat - q_hi se, theta_hat -
 q_lo se]`` with ``q`` the ``k``-th smallest and ``k``-th largest ``t*``,
-``k = floor((n_boot + 1) (1 - confidence) / 2)``; they are always two-sided and equal-tailed
-at level ``confidence`` whatever the alternative.
+``k = floor((n_boot + 1) (1 - confidence) / 2)``; they are always two-sided and
+equal-tailed at level ``confidence`` whatever the alternative.
 
 Known limitations
 -----------------
@@ -46,6 +46,11 @@ Known limitations
   or near-unit-root dependence break it.
 - The automatic block length is tuned for the sample mean. It is used unchanged for the
   Sharpe ratio.
+- The automatic block length is itself an estimate and is erratic in short samples: for
+  white noise with n = 50 it can come out anywhere from 1 to the upper bound of 17.
+  Finite blocks understate long-run variance under positive autocorrelation, so the
+  tests remain mildly liberal there (in the calibration suite, AR(1) with phi = 0.3 and
+  n = 500 gives sizes of 4-6% at a nominal 5%; stronger dependence is worse).
 - A series so short or so discrete that some resample is constant cannot be studentised;
   the functions raise :class:`StatsInputError` rather than drop those resamples.
 - Memory is ``O(n_boot * n)``.
@@ -125,9 +130,8 @@ def resolve_block(x: FloatArray, block: float | None) -> float:
 
     For a matrix the automatic choice is the arithmetic mean of the per-column optimal
     lengths: rows must be resampled jointly with one block length to preserve
-    cross-sectional dependence, and the mean is a simple compromise (the same convention
-    as averaging per-series lengths in applied reality-check work). Pass ``block``
-    explicitly to override.
+    cross-sectional dependence, and the mean is a simple compromise, not an optimality
+    result. Pass ``block`` explicitly to override.
     """
     if block is not None:
         if not math.isfinite(block) or block < 1.0:
@@ -145,10 +149,10 @@ def stationary_bootstrap_lrv(x: FloatArray, block: float) -> FloatArray:
     """Exact stationary-bootstrap variance of ``sqrt(n) * mean*`` for each row of ``x``.
 
     ``x`` is ``[..., n]``; the result has shape ``x.shape[:-1]``. Politis and Romano
-    (1994, eq. 7): ``C(0) + 2 sum_{i=1..n-1} (1 - i/n) (1 - 1/block)^i C(i)`` with
+    (1994): ``C(0) + 2 sum_{i=1..n-1} (1 - i/n) (1 - 1/block)^i C(i)`` with
     circular autocovariances ``C(i)``, computed from one FFT per row. Equivalently, in
     ordinary autocovariances ``R(i)``, the weights are
-    ``(1 - i/n) r^i + (i/n) r^(n-i)`` (Hansen 2005, eq. for omega_k^2). ``block == 1``
+    ``(1 - i/n) r^i + (i/n) r^(n-i)`` (the form in which Hansen 2005 writes omega_k^2). ``block == 1``
     gives the variance with divisor ``n``.
     """
     n = x.shape[-1]
@@ -217,7 +221,7 @@ def _bootstrap_t(
     p = (1.0 + count) / (n_boot + 1.0)
     # Order statistics k = floor((B+1) a) and B + 1 - k: with these the equal-tailed
     # interval has exact nominal coverage for a pivotal statistic when (B+1) a is an
-    # integer, and errs on the wide side otherwise (Hall 1992, section 1.3 and appendix).
+    # integer, and errs on the wide side otherwise (Hall 1992).
     a = (1.0 - confidence) / 2.0
     k = math.floor((n_boot + 1) * a + 1e-9)
     if k < 1:

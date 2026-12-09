@@ -11,7 +11,7 @@ Related: decisions in [`docs/adr/`](docs/adr), working notes in [`docs/memory.md
 | M0 Skeleton | Done | `make check` green; boundary and socket guards tested |
 | M1 Data layer and synthetic worlds | Done | Point-in-time panel API, snapshots, validation, 9 synthetic worlds, Binance + Yahoo adapters |
 | M2 Backtest engine | Done | Known-answer, invariant, perturbation, leak-canary, survivorship tests; 1,000 x 6,300 backtest in about 2 s |
-| M3 Statistics library | See "In flight" | Implemented by a background agent; fast tests pass; slow calibration suite being finished |
+| M3 Statistics library | Done | 200 fast tests and 63 calibration/power tests pass (`make test-stats`, about 2 minutes); measured limitations listed in `docs/memory.md` |
 | M4 Research record | Done | Both end-to-end known-truth tests pass; full lifecycle from the CLI |
 | M5 Forecast evaluation and models | Partly | Scoring rules, calibration diagnostics and comparison tests done; walk-forward driver and models in flight |
 | M6 Agent core and chat | Not started | Needs your choice of model provider and local runtime |
@@ -23,7 +23,6 @@ Related: decisions in [`docs/adr/`](docs/adr), working notes in [`docs/memory.md
 
 ## In flight (background work at the time of writing)
 
-- [ ] M3: finish and run `make test-stats`; record the output here.
 - [ ] M5: forecast spec, walk-forward driver, baselines, GARCH, HAR, gradient boosting, model registry, ledgered forecast trials.
 - [ ] M10: bootstrap histories, parametric Monte Carlo, scenarios, sweeps, overfitting demonstration.
 

@@ -31,3 +31,16 @@ Things learned while building that are not obvious from the code. Update when th
 - Per-period net returns are not individually ordered when a cost rises (the book is slightly more levered after paying costs); the invariant is on final capital.
 - Linearity invariants (scaling, sign reversal) hold exactly only on panels without missing bars, because carried positions cannot be resized.
 - Run reuse across families let a spec escape a family's trial count; see ADR 0003.
+
+## Statistics library: measured limitations (from the calibration suite)
+
+Each is documented in its module docstring; several are pinned by a test at the size theory predicts.
+
+- **HAC with the default lag rule over-rejects under serial correlation**: about 7% at a nominal 5% for AR(0.3), n=500. The same applies to `sharpe_se(method="lo_hac")` and the Ledoit-Wolf difference test. Prefer `test: stationary_bootstrap` in hypotheses (the studentised bootstrap was within tolerance for i.i.d., AR(0.3), Student-t and GARCH data).
+- `lo_iid` Sharpe standard errors are wrong under skewness (12% size), `opdyke` under autocorrelation (14%). Use the method that matches the data, or the bootstrap.
+- **Reality check and SPA are mildly liberal under serial dependence** (around 7%). `spa_test` re-studentises inside each resample by default, as `arch` does; Hansen's literal fixed-variance form is `studentize="full_sample"` and over-rejects more.
+- The **deflated Sharpe ratio is very conservative** (rejects far below the nominal rate under the null).
+- The **model confidence set is mildly liberal with exactly tied models** at the default block length (full set kept about 86 to 88% of the time against a nominal 90%); `arch` gives identical p-values on the same indices.
+- Diebold-Mariano with the HLN correction over-rejects at long horizons in small samples (about 7.7% for n=60, h=5).
+- Automatic block length is erratic below about 100 observations.
+- Not reproduced from a published numerical example: Ledoit-Wolf, reality check, SPA, PBO, DM, Clark-West, Giacomini-White. They are validated by independent recomputation, `arch`/`statsmodels` cross-checks and calibration. The Bailey and Lopez de Prado deflated-Sharpe example is reproduced. Journal page citations in docstrings were not machine-verified (the reference checker was unavailable).

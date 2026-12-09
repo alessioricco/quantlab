@@ -6,8 +6,8 @@ Sources
   "Out-of-sample tests of forecasting accuracy: an analysis and review", International
   Journal of Forecasting 16(4), 437-450.
 - Purged k-fold with embargo: López de Prado, M. (2018), "Advances in Financial Machine
-  Learning", Wiley, chapter 7 (sections 7.4.1 purging, 7.4.2 embargo).
-- Combinatorial purged cross-validation: same book, chapter 12 (section 12.4).
+  Learning", Wiley, chapter 7 (purging and embargo).
+- Combinatorial purged cross-validation: same book, chapter 12.
 
 Label convention
 ----------------
