@@ -68,6 +68,7 @@ strict = ["src/quantlab/domain"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["tests/fixtures"]
 addopts = "-q --disable-socket --strict-markers -p no:cacheprovider"
 markers = [
     "slow: statistical calibration/power tests (make test-stats)",

@@ -95,12 +95,6 @@ MIGRATIONS: list[str] = [
       OR NEW.dataset <> OLD.dataset OR NEW.seed <> OLD.seed
     BEGIN SELECT RAISE(ABORT, 'trial identity fields are immutable'); END;
 
-    CREATE TABLE lockbox_policy (
-        dataset       TEXT PRIMARY KEY,
-        holdout_start TEXT NOT NULL,
-        set_at        TEXT NOT NULL,
-        rule          TEXT NOT NULL
-    );
     CREATE TABLE lockbox_event (
         event_id  INTEGER PRIMARY KEY AUTOINCREMENT,
         at        TEXT NOT NULL,

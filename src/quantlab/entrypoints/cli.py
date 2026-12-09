@@ -8,6 +8,7 @@ from rich.table import Table
 
 from quantlab import __version__, metadb
 from quantlab.config import get_settings
+from quantlab.data.store import DataStore
 from quantlab.jobs import queue
 from quantlab.logging_setup import configure_logging
 
@@ -53,14 +54,12 @@ def status() -> None:
         table.add_row(r["family"], f"{r['n']}{flag}", str(r["h"]))
     console.print(table)
 
-    box = conn.execute(
-        "SELECT dataset, holdout_start FROM lockbox_policy ORDER BY dataset"
-    ).fetchall()
-    if box:
-        for r in box:
-            console.print(f"lockbox: {r['dataset']} holdout starts {r['holdout_start']}")
-    else:
-        console.print("lockbox: no dataset policies set yet")
+    store = DataStore(settings.data_dir)
+    datasets = store.list_datasets()
+    if not datasets:
+        console.print("lockbox: no datasets ingested yet")
+    for name in datasets:
+        console.print(f"lockbox: {name} holdout starts {store.holdout_start(name).isoformat()}")
 
 
 def main() -> None:
