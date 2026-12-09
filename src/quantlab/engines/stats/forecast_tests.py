@@ -36,7 +36,7 @@ shape-mismatched inputs instead of returning NaN.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Literal
 
 import numpy as np
@@ -306,7 +306,35 @@ def clark_west(
     mspe_small = (ya - fs) ** 2
     mspe_large = (ya - fl) ** 2
     adj = (fs - fl) ** 2
-    f = mspe_small - (mspe_large - adj)
+    out = clark_west_from_differential(
+        mspe_small - (mspe_large - adj), horizon=horizon, confidence=confidence
+    )
+    details = {
+        **out.details,
+        "mspe_small": float(np.mean(mspe_small)),
+        "mspe_large": float(np.mean(mspe_large)),
+        "adjustment": float(np.mean(adj)),
+    }
+    return replace(out, details=details)
+
+
+def clark_west_from_differential(
+    f: ArrayLike, *, horizon: int = 1, confidence: float = 0.95
+) -> TestResult:
+    """Clark-West test given the MSPE-adjusted differential series itself.
+
+    ``f_t = (y - f_small)^2 - [(y - f_large)^2 - (f_small - f_large)^2]`` (Clark and West
+    2007, eq. 2.1), already computed by the caller: for example averaged across the
+    instruments of a panel in each period. Same statistic, reference distribution and
+    limitations as :func:`clark_west`, which calls this.
+    """
+    _check_horizon(horizon)
+    if not (0.0 < confidence < 1.0):
+        raise StatsInputError("confidence must lie strictly between 0 and 1")
+    f = _as_1d("f", f)
+    n = f.shape[0]
+    if n < max(3, 2 * horizon):
+        raise StatsInputError(f"need at least {max(3, 2 * horizon)} observations, got {n}")
     if _is_constant(f):
         raise StatsInputError("the adjusted loss differential is constant (identical forecasts?)")
     f_bar = float(np.mean(f))
@@ -332,14 +360,7 @@ def clark_west(
         confidence=confidence,
         alternative="greater",
         n_obs=n,
-        details={
-            "horizon": float(horizon),
-            "hac_bandwidth": bandwidth,
-            "std_error": se,
-            "mspe_small": float(np.mean(mspe_small)),
-            "mspe_large": float(np.mean(mspe_large)),
-            "adjustment": float(np.mean(adj)),
-        },
+        details={"horizon": float(horizon), "hac_bandwidth": bandwidth, "std_error": se},
     )
 
 

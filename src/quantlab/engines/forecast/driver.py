@@ -69,7 +69,7 @@ from quantlab.engines.forecast import scoring
 from quantlab.engines.forecast.interface import Forecaster, ForecastError
 from quantlab.engines.forecast.targets import realised_target
 from quantlab.engines.stats.forecast_tests import (
-    clark_west,
+    clark_west_from_differential,
     diebold_mariano,
     model_confidence_set,
 )
@@ -243,17 +243,14 @@ def clark_west_panel(
     The MSPE-adjusted differential of Clark and West (2007, eq. 2.1),
     ``f = (y - f_small)**2 - [(y - f_large)**2 - (f_small - f_large)**2]``, is computed per
     cell and averaged over the scored instruments of each period; the test is the
-    t-ratio of that series on a constant, exactly as in
-    :func:`quantlab.engines.stats.forecast_tests.clark_west`. That function takes
-    ``y, f_small, f_large`` rather than a differential, so the series ``d`` is passed
-    through the identity ``f = 2 * y`` when ``f_small = 0`` and ``f_large = 1``
-    (``y**2 - [(y - 1)**2 - 1] = 2y``), i.e. with ``y = d / 2``. With one instrument this
-    reduces to the ordinary test (a unit test checks it).
+    t-ratio of that series on a constant
+    (:func:`quantlab.engines.stats.forecast_tests.clark_west_from_differential`). With one
+    instrument this reduces to the ordinary test (a unit test checks it).
     """
     adj = (realised - f_small) ** 2 - ((realised - f_large) ** 2 - (f_small - f_large) ** 2)
     d = _period_mean(adj, mask)
     d = d[np.isfinite(d)]
-    res = clark_west(d / 2.0, np.zeros_like(d), np.ones_like(d), horizon=horizon)
+    res = clark_west_from_differential(d, horizon=horizon)
     return res.statistic, res.p_value
 
 
