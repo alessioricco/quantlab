@@ -1,0 +1,482 @@
+"""Core tools over data, hypotheses, experiments and results.
+
+Tool descriptions say what a tool does, what it costs and what to call next, because a
+calling model chooses tools from them. Results are compact: headline numbers and IDs,
+with the full artefact left on disk.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+from quantlab.clock import utc_now
+from quantlab.domain.errors import LifecycleError
+from quantlab.domain.hypothesis import HypothesisSpec
+from quantlab.domain.specs import BacktestSpec
+from quantlab.research.context import ResearchContext
+from quantlab.research.evaluate import (
+    SoftCapReached,
+    estimate_power,
+    evaluate,
+    evaluate_holdout,
+    family_count,
+    run_variant,
+)
+from quantlab.research.hypotheses import HypothesisRegistry
+from quantlab.research.ledger import Ledger
+from quantlab.research.report import render_report
+from quantlab.research.runner import run_backtest_trial
+from quantlab.tools.registry import Tool, ToolRegistry
+
+NOT_ADVICE = "Evidence about a hypothesis on past data; not investment advice and not a prediction."
+
+
+class _In(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Empty(_In):
+    pass
+
+
+class DatasetIn(_In):
+    dataset: str
+
+
+class HypothesisIn(_In):
+    hypothesis_id: str
+
+
+class SpecIn(_In):
+    spec: HypothesisSpec
+
+
+class RegisterIn(_In):
+    hypothesis_id: str
+    confirm: bool = Field(
+        default=False, description="true only after the user has agreed to freeze the hypothesis"
+    )
+
+
+class BacktestIn(_In):
+    spec: BacktestSpec
+    family: str = Field(
+        pattern=r"^[a-z0-9][a-z0-9\-]*$", description="family the trial is counted in"
+    )
+
+
+class VariantIn(_In):
+    hypothesis_id: str
+    spec: BacktestSpec
+    confirm: bool = Field(
+        default=False,
+        description="true to continue past the family soft cap, after asking the user",
+    )
+
+
+class FamilyIn(_In):
+    family: str
+    synthetic: bool = False
+
+
+class TrialIn(_In):
+    trial_id: int = Field(ge=1)
+
+
+def _registry(ctx: ResearchContext) -> HypothesisRegistry:
+    return HypothesisRegistry(ctx.conn, ctx.store)
+
+
+def _hyp_summary(h: Any) -> dict[str, Any]:
+    return {
+        "hypothesis_id": h.hypothesis_id,
+        "family": h.family,
+        "status": str(h.status),
+        "verdict": str(h.verdict) if h.verdict else None,
+        "title": h.spec.title,
+    }
+
+
+def _data_list(ctx: ResearchContext, a: Empty, who: str) -> dict[str, Any]:
+    out = []
+    for name in ctx.store.list_datasets():
+        card = ctx.store.card(name)
+        out.append(
+            {
+                "dataset": name,
+                "synthetic": card.synthetic,
+                "coverage": card.coverage,
+                "holdout_starts": ctx.store.holdout_start(name).isoformat(),
+                "limitations": card.limitations(),
+            }
+        )
+    return {"datasets": out}
+
+
+def _data_card(ctx: ResearchContext, a: DatasetIn, who: str) -> dict[str, Any]:
+    card = ctx.store.card(a.dataset)
+    return {
+        "card": card.model_dump(mode="json"),
+        "limitations": card.limitations(),
+        "holdout_starts": ctx.store.holdout_start(a.dataset).isoformat(),
+    }
+
+
+def _hyp_validate(ctx: ResearchContext, a: SpecIn, who: str) -> dict[str, Any]:
+    problems = _registry(ctx).problems(a.spec)
+    return {"valid": not problems, "problems": problems}
+
+
+def _hyp_draft(ctx: ResearchContext, a: SpecIn, who: str) -> dict[str, Any]:
+    reg = _registry(ctx)
+    hid = reg.draft(a.spec)
+    return {
+        "hypothesis_id": hid,
+        "status": "draft",
+        "problems": reg.problems(a.spec),
+        "next": "resolve any problems, get the user's agreement, then hypothesis_register with confirm=true",
+    }
+
+
+def _hyp_register(ctx: ResearchContext, a: RegisterIn, who: str) -> dict[str, Any]:
+    h = _registry(ctx).register(a.hypothesis_id, user_confirmed=a.confirm)
+    return {
+        **_hyp_summary(h),
+        "registered_at": h.registered_at,
+        "next": "experiment_estimate_power, then hypothesis_evaluate",
+    }
+
+
+def _hyp_list(ctx: ResearchContext, a: Empty, who: str) -> dict[str, Any]:
+    return {"hypotheses": [_hyp_summary(h) for h in _registry(ctx).list()]}
+
+
+def _hyp_get(ctx: ResearchContext, a: HypothesisIn, who: str) -> dict[str, Any]:
+    h = _registry(ctx).get(a.hypothesis_id)
+    return {
+        **_hyp_summary(h),
+        "spec": h.spec.model_dump(mode="json"),
+        "evaluation": h.evaluation,
+        "holdout": h.holdout,
+        "family_trials": family_count(ctx, h),
+        "disclaimer": NOT_ADVICE,
+    }
+
+
+def _power(ctx: ResearchContext, a: HypothesisIn, who: str) -> dict[str, Any]:
+    return estimate_power(ctx, _registry(ctx).get(a.hypothesis_id).spec)
+
+
+def _run_headline(run: Any) -> dict[str, Any]:
+    s = run.result.summary()
+    keys = (
+        "net_ann_return",
+        "net_ann_volatility",
+        "net_sharpe",
+        "net_max_drawdown",
+        "gross_sharpe",
+        "turnover_ann",
+        "cost_total_ann",
+    )
+    return {
+        "trial_id": run.trial_id,
+        "reused": run.reused,
+        "labels": run.result.labels,
+        "headline": {k: s[k] for k in keys if k in s},
+    }
+
+
+def _backtest(ctx: ResearchContext, a: BacktestIn, who: str) -> dict[str, Any]:
+    run = run_backtest_trial(ctx, a.spec, family=a.family, initiator=who)
+    n = Ledger(ctx.conn).family_trial_count(a.family, synthetic=run.result.synthetic)
+    return {
+        **_run_headline(run),
+        "family": a.family,
+        "family_trials": n,
+        "limitations": ctx.store.card(a.spec.dataset).limitations(),
+        "disclaimer": NOT_ADVICE,
+    }
+
+
+def _variant(ctx: ResearchContext, a: VariantIn, who: str) -> dict[str, Any]:
+    try:
+        run = run_variant(ctx, a.hypothesis_id, a.spec, initiator=who, confirm_over_cap=a.confirm)
+    except SoftCapReached as exc:
+        return {
+            "needs_confirmation": True,
+            "message": str(exc),
+            "next": "discuss with the user whether more variants are research or fishing; retry with confirm=true only if they agree",
+        }
+    h = _registry(ctx).get(a.hypothesis_id)
+    return {
+        **_run_headline(run),
+        "family": h.family,
+        "family_trials": family_count(ctx, h),
+        "disclaimer": NOT_ADVICE,
+    }
+
+
+def _evaluate(ctx: ResearchContext, a: HypothesisIn, who: str) -> dict[str, Any]:
+    ev = evaluate(ctx, a.hypothesis_id, initiator=who)
+    return {
+        "evaluation": ev.model_dump(mode="json"),
+        "verdict": str(ev.verdict),
+        "disclaimer": NOT_ADVICE,
+        "next": "holdout_request (only if promising and the user wants the one-shot check)",
+    }
+
+
+def _holdout_request(ctx: ResearchContext, a: HypothesisIn, who: str) -> dict[str, Any]:
+    h = _registry(ctx).get(a.hypothesis_id)  # raises not_found for an unknown id
+    cur = ctx.conn.execute(
+        "INSERT INTO holdout_request(hypothesis_id, requested_by, requested_at, status) VALUES (?,?,?,'pending')",
+        (h.hypothesis_id, who, utc_now().isoformat()),
+    )
+    return {
+        "request_id": cur.lastrowid,
+        "status": "pending",
+        "hypothesis_id": h.hypothesis_id,
+        "message": "The holdout can be spent once and only by the user. Ask them to run: "
+        f"quantlab holdout approve {cur.lastrowid}",
+    }
+
+
+def _family(ctx: ResearchContext, a: FamilyIn, who: str) -> dict[str, Any]:
+    ledger = Ledger(ctx.conn)
+    trials = ledger.family_trials(a.family, synthetic=a.synthetic)
+    return {
+        "family": a.family,
+        "distinct_trials": ledger.family_trial_count(a.family, synthetic=a.synthetic),
+        "soft_cap": ctx.settings.family_soft_cap,
+        "holdout_evaluations": ledger.holdout_evaluations(family=a.family),
+        "trials": [
+            {
+                "trial_id": t["trial_id"],
+                "status": t["status"],
+                "hypothesis_id": t["hypothesis_id"],
+                "headline": t["headline"],
+            }
+            for t in trials
+        ],
+    }
+
+
+def _run_get(ctx: ResearchContext, a: TrialIn, who: str) -> dict[str, Any]:
+    t = Ledger(ctx.conn).get(a.trial_id)
+    return {
+        k: t[k]
+        for k in (
+            "trial_id",
+            "family",
+            "kind",
+            "scope",
+            "status",
+            "hypothesis_id",
+            "dataset",
+            "snapshot",
+            "spec_hash",
+            "code_version",
+            "seed",
+            "period_start",
+            "period_end",
+            "headline",
+            "error",
+        )
+    }
+
+
+def _report(ctx: ResearchContext, a: HypothesisIn, who: str) -> dict[str, Any]:
+    return {"report_markdown": render_report(ctx, a.hypothesis_id)}
+
+
+def _status(ctx: ResearchContext, a: Empty, who: str) -> dict[str, Any]:
+    ledger = Ledger(ctx.conn)
+    pending = ctx.conn.execute(
+        "SELECT COUNT(*) AS n FROM holdout_request WHERE status='pending'"
+    ).fetchone()["n"]
+    return {
+        "datasets": ctx.store.list_datasets(),
+        "hypotheses": len(_registry(ctx).list()),
+        "unfinished_trials": [t["trial_id"] for t in ledger.stale()],
+        "pending_holdout_requests": int(pending),
+        "family_soft_cap": ctx.settings.family_soft_cap,
+        "private_mode": ctx.settings.private,
+    }
+
+
+def approve_holdout_request(
+    ctx: ResearchContext, request_id: int, *, approve: bool = True
+) -> dict[str, Any]:
+    """Out-of-band approval by the user (CLI only; deliberately not a tool)."""
+    row = ctx.conn.execute(
+        "SELECT * FROM holdout_request WHERE request_id=?", (request_id,)
+    ).fetchone()
+    if row is None:
+        raise KeyError(f"no holdout request {request_id}")
+    if row["status"] != "pending":
+        raise LifecycleError(f"holdout request {request_id} is already {row['status']}")
+    ctx.conn.execute(
+        "UPDATE holdout_request SET status=?, decided_at=? WHERE request_id=?",
+        ("approved" if approve else "rejected", utc_now().isoformat(), request_id),
+    )
+    if not approve:
+        return {"request_id": request_id, "status": "rejected"}
+    ho = evaluate_holdout(
+        ctx, row["hypothesis_id"], user_confirmed=True, initiator=f"approved:{row['requested_by']}"
+    )
+    return {"request_id": request_id, "status": "approved", "holdout": ho.model_dump(mode="json")}
+
+
+def build_registry() -> ToolRegistry:
+    r = ToolRegistry()
+    add = r.register
+    add(
+        Tool(
+            "data_list",
+            "List datasets with coverage, holdout boundary and known limitations. Free.",
+            Empty,
+            _data_list,
+            "read",
+        )
+    )
+    add(
+        Tool(
+            "data_card",
+            "Full data card for a dataset: source, licence, biases, how knowledge times were set. Free.",
+            DatasetIn,
+            _data_card,
+            "read",
+        )
+    )
+    add(
+        Tool(
+            "hypothesis_validate",
+            "Check a hypothesis spec without recording anything. Returns the problems that would block registration. Free.",
+            SpecIn,
+            _hyp_validate,
+            "read",
+        )
+    )
+    add(
+        Tool(
+            "hypothesis_draft",
+            "Record a hypothesis as an editable draft. Nothing runs. Next: hypothesis_register after the user agrees.",
+            SpecIn,
+            _hyp_draft,
+            "write-record",
+        )
+    )
+    add(
+        Tool(
+            "hypothesis_register",
+            "Freeze a draft: its metric, test and success criterion can never be edited afterwards. Requires confirm=true; obtain the user's agreement first.",
+            RegisterIn,
+            _hyp_register,
+            "write-record",
+        )
+    )
+    add(
+        Tool(
+            "hypothesis_list",
+            "List hypotheses with status and verdict. Free.",
+            Empty,
+            _hyp_list,
+            "read",
+        )
+    )
+    add(
+        Tool(
+            "hypothesis_get",
+            "One hypothesis with its spec, evaluation, holdout result and family trial count. Free.",
+            HypothesisIn,
+            _hyp_get,
+            "read",
+        )
+    )
+    add(
+        Tool(
+            "experiment_estimate_power",
+            "Before spending a trial: the smallest effect the registered test could detect. Use it first; if the effect of interest is smaller, say the test will likely be inconclusive. Does not run the strategy.",
+            HypothesisIn,
+            _power,
+            "read",
+        )
+    )
+    add(
+        Tool(
+            "experiment_run_backtest",
+            "Run a backtest spec on exploration data as a recorded trial in a family. Costs one trial if the spec is new in that family.",
+            BacktestIn,
+            _backtest,
+            "spend-trial",
+            "job",
+        )
+    )
+    add(
+        Tool(
+            "experiment_run_variant",
+            "Run a variant of a registered hypothesis. Each distinct variant is a counted trial that raises the bar for the whole family. Past the soft cap it returns needs_confirmation.",
+            VariantIn,
+            _variant,
+            "spend-trial",
+            "job",
+        )
+    )
+    add(
+        Tool(
+            "hypothesis_evaluate",
+            "Run the registered primary test on exploration data, adjusted for the family's trial count, with power and the robustness plan. One-shot per hypothesis. Returns the computed verdict; report it in those exact words.",
+            HypothesisIn,
+            _evaluate,
+            "spend-trial",
+            "job",
+        )
+    )
+    add(
+        Tool(
+            "holdout_request",
+            "File a request for the one-shot holdout evaluation. Never executes it: the user must approve in the quantlab CLI. Only sensible for a promising hypothesis.",
+            HypothesisIn,
+            _holdout_request,
+            "spend-holdout",
+        )
+    )
+    add(
+        Tool(
+            "family_summary",
+            "Trial count, soft cap, holdout use and headline results for a family. Show the count whenever you report a result. Free.",
+            FamilyIn,
+            _family,
+            "read",
+        )
+    )
+    add(
+        Tool(
+            "run_get",
+            "The ledger record of one run: spec hash, snapshot, code version, seed, status, headline. Free.",
+            TrialIn,
+            _run_get,
+            "read",
+        )
+    )
+    add(
+        Tool(
+            "report_render",
+            "Render the fixed-section Markdown report for a hypothesis. Free.",
+            HypothesisIn,
+            _report,
+            "read",
+        )
+    )
+    add(
+        Tool(
+            "system_status",
+            "Datasets, hypotheses, unfinished runs, pending holdout requests, settings. Free.",
+            Empty,
+            _status,
+            "read",
+        )
+    )
+    return r

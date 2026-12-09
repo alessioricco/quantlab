@@ -456,6 +456,53 @@ def trials(family: str | None = typer.Option(None), limit: int = typer.Option(30
     console.print(table)
 
 
+holdout_app = typer.Typer(
+    no_args_is_help=True, help="Holdout requests filed by agents or MCP clients"
+)
+app.add_typer(holdout_app, name="holdout")
+
+
+@holdout_app.command("pending")
+def holdout_pending() -> None:
+    ctx = _ctx()
+    rows = ctx.conn.execute(
+        "SELECT * FROM holdout_request WHERE status='pending' ORDER BY request_id"
+    ).fetchall()
+    for r in rows:
+        console.print(
+            f"request {r['request_id']}: {r['hypothesis_id']} asked by {r['requested_by']} at {r['requested_at'][:19]}"
+        )
+    if not rows:
+        console.print("no pending holdout requests")
+
+
+@holdout_app.command("approve")
+def holdout_approve(
+    request_id: int,
+    yes: bool = typer.Option(False, "--yes"),
+    reject: bool = typer.Option(False, "--reject"),
+) -> None:
+    """Approve (and run) or reject a pending holdout request. Only you can do this."""
+    from quantlab.tools.core import approve_holdout_request
+
+    ctx = _ctx()
+    if (
+        not reject
+        and not yes
+        and not typer.confirm(f"Spend the one-shot holdout for request {request_id}?")
+    ):
+        raise typer.Exit(1)
+    try:
+        out = approve_holdout_request(ctx, request_id, approve=not reject)
+    except (QuantlabError, KeyError) as exc:
+        raise _fail(str(exc)) from None
+    console.print(f"request {request_id}: {out['status']}")
+    if "holdout" in out:
+        console.print(
+            f"verdict: [bold]{out['holdout']['verdict']}[/bold] (estimate {out['holdout']['estimate']:.4f})"
+        )
+
+
 def main() -> None:
     app()
 

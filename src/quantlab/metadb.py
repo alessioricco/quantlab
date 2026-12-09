@@ -132,6 +132,19 @@ MIGRATIONS: list[str] = [
       OR (OLD.frozen_experiment_hash IS NOT NULL AND NEW.frozen_experiment_hash IS NOT OLD.frozen_experiment_hash)
     BEGIN SELECT RAISE(ABORT, 'evaluation and holdout results are recorded once and never rewritten'); END;
     """,
+    # 4: holdout requests made through the tool layer wait for out-of-band user approval
+    """
+    CREATE TABLE holdout_request (
+        request_id    INTEGER PRIMARY KEY AUTOINCREMENT,
+        hypothesis_id TEXT NOT NULL REFERENCES hypothesis(hypothesis_id),
+        requested_by  TEXT NOT NULL,
+        requested_at  TEXT NOT NULL,
+        status        TEXT NOT NULL CHECK (status IN ('pending','approved','rejected')),
+        decided_at    TEXT
+    );
+    CREATE TRIGGER holdout_request_no_delete BEFORE DELETE ON holdout_request
+    BEGIN SELECT RAISE(ABORT, 'holdout requests are never deleted'); END;
+    """,
 ]
 
 
