@@ -532,7 +532,7 @@ def test_spec_defaults_and_hash() -> None:
     ("change", "message"),
     [
         ({"benchmark": "last"}, "is not a baseline"),
-        ({"models": [{"name": "garch11"}], "benchmark": "garch11"}, "is not a baseline"),
+        ({"models": [{"name": "gbm"}], "benchmark": "gbm"}, "is not a baseline"),
         ({"benchmark": "ewma"}, "is not one of the models"),
         (
             {"models": [{"name": "random_walk"}], "benchmark": "random_walk"},

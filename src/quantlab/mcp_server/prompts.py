@@ -171,15 +171,19 @@ one baseline and the minimum difference that would matter, before running anythi
 hypothesis_draft, PAUSE for the user, then hypothesis_register with confirm=true.
 3. experiment_estimate_power: can the data distinguish candidates that differ by the \
 agreed amount?
-4. Run each candidate once with experiment_run_variant on the registered hypothesis \
-(poll job_get if a job_id comes back). Do not tune a candidate between runs; a re-tuned \
-candidate is a new trial. Stop and ask at needs_confirmation.
-5. family_summary: show every candidate's headline with the family's distinct trial \
-count. Then hypothesis_evaluate for the registered primary test, which is adjusted for \
+4. For forecasting models: put every candidate and the baseline benchmark in ONE forecast \
+spec and run experiment_run_forecast_eval once (model_list shows what can be named; poll \
+job_get if a job_id comes back). It scores all of them on the same sample with proper \
+scoring rules, Diebold-Mariano against the benchmark and the model confidence set. Each \
+distinct spec is a counted trial; do not re-run with tweaked settings to improve a result.
+   For trading signals: run each candidate once with experiment_run_variant on the \
+registered hypothesis. Stop and ask at needs_confirmation.
+5. family_summary: show every candidate with the family's distinct trial count. For \
+signals, then hypothesis_evaluate for the registered primary test, which is adjusted for \
 that count.
-6. Report the verdict in the tool's exact words. Say which differences are within noise. \
-If this server does not publish a dedicated forecast-evaluation tool, say so rather than \
-improvising one.
+6. Report in the tools' exact words. Never state a model's skill without its benchmark. \
+Say which differences are within noise (models inside the confidence set are not \
+distinguishable from the best).
 
 {rules}""",
     ),

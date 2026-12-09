@@ -99,3 +99,24 @@ def test_ledger_tables_reject_delete() -> None:
     conn.execute("UPDATE trial SET status='finished'")
     with pytest.raises(sqlite3.IntegrityError, match="cannot be modified"):
         conn.execute("UPDATE trial SET status='failed'")
+
+
+def test_worker_claims_only_kinds_it_can_handle_and_interrupted_jobs_are_closed() -> None:
+    conn = metadb.connect(":memory:")
+    other = queue.enqueue(conn, "someone-elses", {})
+    mine = queue.enqueue(conn, "double", {"x": 3})
+    handlers = {"double": lambda p: {"y": p["x"] * 2}}
+    assert queue.run_one(conn, handlers) == mine  # the older foreign job is left alone
+    assert queue.run_one(conn, handlers) is None
+    assert queue.get(conn, other)["status"] == "queued"
+    assert queue.claim_next(conn, []) is None
+    assert [j["job_id"] for j in queue.list_jobs(conn)] == [mine, other]
+    assert [j["job_id"] for j in queue.list_jobs(conn, kind="double")] == [mine]
+    # A worker dies mid-job: the job is closed as failed, never silently re-run.
+    claimed = queue.claim_next(conn)
+    assert claimed is not None
+    assert claimed["job_id"] == other
+    assert queue.fail_interrupted(conn, kind="double") == 0
+    assert queue.fail_interrupted(conn) == 1
+    assert queue.get(conn, other)["status"] == "failed"
+    assert "interrupted" in queue.get(conn, other)["error"]

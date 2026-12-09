@@ -163,8 +163,8 @@ def test_forecast_evaluation_through_the_tool_layer(tmp_path: Path) -> None:
     assert {"random_walk", "ewma", "garch11", "zero"} <= names
     no_baseline = {
         **spec,
-        "models": [{"name": "garch11"}, {"name": "ewma"}],
-        "benchmark": "garch11",
+        "models": [{"name": "gbm"}, {"name": "ewma"}],
+        "benchmark": "gbm",
     }
     assert (
         REG.call(ctx, "experiment_run_forecast_eval", {"spec": no_baseline, "family": "vol"})[

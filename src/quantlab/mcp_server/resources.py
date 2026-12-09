@@ -2,8 +2,8 @@
 
 ``quantlab://hypothesis/{id}``, ``quantlab://run/{id}``, ``quantlab://run/{id}/report``
 (the hypothesis report for the run's hypothesis, if it has one) and
-``quantlab://dataset/{id}/card``. ``quantlab://card/{id}`` from docs/08-mcp.md waits for
-the knowledge layer.
+``quantlab://dataset/{id}/card``, and ``quantlab://card/{id}`` (a knowledge-library card:
+summary and references, never source text).
 """
 
 from __future__ import annotations
@@ -53,12 +53,21 @@ TEMPLATES: tuple[types.ResourceTemplate, ...] = (
         description="Source, licence, coverage, biases and holdout boundary of a dataset.",
         mime_type=JSON,
     ),
+    types.ResourceTemplate(
+        name="card",
+        title="Strategy card",
+        uri_template="quantlab://card/{id}",
+        description="A card from the knowledge library: a summary and references with tier "
+        "and review status. Never the source text.",
+        mime_type=JSON,
+    ),
 )
 
 _HYPOTHESIS = re.compile(r"quantlab://hypothesis/([A-Za-z0-9][A-Za-z0-9\-]{0,63})")
 _RUN = re.compile(r"quantlab://run/([1-9][0-9]{0,11})")
 _RUN_REPORT = re.compile(r"quantlab://run/([1-9][0-9]{0,11})/report")
 _DATASET = re.compile(r"quantlab://dataset/([A-Za-z0-9][A-Za-z0-9_\-]{0,63})/card")
+_CARD = re.compile(r"quantlab://card/(SC-[0-9]{1,8})")
 
 
 def _must(name: str, out: dict[str, Any], uri: str) -> dict[str, Any]:
@@ -89,6 +98,8 @@ def read(uri: str, call: ToolCall) -> types.ReadResourceResult:
         return _json(uri, "run_get", call("run_get", {"trial_id": int(m[1])}))
     if m := _DATASET.fullmatch(uri):
         return _json(uri, "data_card", call("data_card", {"dataset": m[1]}))
+    if m := _CARD.fullmatch(uri):
+        return _json(uri, "knowledge_get_card", call("knowledge_get_card", {"card_id": m[1]}))
     if m := _RUN_REPORT.fullmatch(uri):
         run = _must("run_get", call("run_get", {"trial_id": int(m[1])}), uri)
         hypothesis_id = run.get("hypothesis_id")

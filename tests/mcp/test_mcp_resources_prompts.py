@@ -20,6 +20,7 @@ TEMPLATES = {
     "quantlab://run/{id}",
     "quantlab://run/{id}/report",
     "quantlab://dataset/{id}/card",
+    "quantlab://card/{id}",
 }
 FIELD_WORDS = {
     "hypothesis_id",
@@ -160,3 +161,18 @@ def test_prompts_are_listed_and_walk_through_published_tools(env: McpEnv) -> Non
 
 def test_verdict_vocabulary_matches_the_domain() -> None:
     assert set(prompts.VERDICTS) == {v.value for v in Verdict}
+
+
+def test_card_resource_returns_a_card_summary_and_refuses_other_ids(env: McpEnv) -> None:
+    async def scenario(c: Client) -> tuple[str, str]:
+        (content,) = (await c.read_resource("quantlab://card/SC-0010")).contents
+        try:
+            await c.read_resource("quantlab://card/../../etc/passwd")
+        except MCPError as exc:
+            return content.text, str(exc)  # type: ignore[union-attr]
+        return content.text, ""  # type: ignore[union-attr]
+
+    text, refusal = env.run(scenario, client="reader")
+    assert "Time series momentum" in text
+    assert "unreviewed" in text
+    assert refusal

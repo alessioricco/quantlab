@@ -137,6 +137,7 @@ class Garch11(Forecaster):
 
     name: ClassVar[str] = "garch11"
     description: ClassVar[str] = "GARCH(1,1), Gaussian QML per instrument, h-bar aggregate."
+    is_baseline = True  # a standard volatility benchmark; see BASELINE_TARGETS
     supported_targets: ClassVar[frozenset[str]] = frozenset({"realised_variance"})
 
     def __post_init__(self) -> None:
@@ -212,6 +213,7 @@ class Har(Forecaster):
 
     name: ClassVar[str] = "har"
     description: ClassVar[str] = "HAR-style regression on 1/5/22-bar mean squared returns."
+    is_baseline = True  # a standard volatility benchmark; see BASELINE_TARGETS
     supported_targets: ClassVar[frozenset[str]] = frozenset({"realised_variance"})
 
     def __post_init__(self) -> None:

@@ -59,6 +59,10 @@ BASELINE_TARGETS: dict[str, tuple[str, ...]] = {
     "ewma": ("realised_variance",),
     "ar1": ("return", "realised_variance"),
     "climatology": ("direction",),
+    # Standard volatility baselines (docs/05-engines.md): a new volatility model should
+    # be able to be judged against GARCH(1,1) or HAR, not only against naive forecasts.
+    "garch11": ("realised_variance",),
+    "har": ("realised_variance",),
 }
 
 
