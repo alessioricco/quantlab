@@ -468,15 +468,21 @@ def _install_audit_hook(scratch: str, read_roots: tuple[str, ...]) -> None:
 
 
 def _apply_limits(limits: dict[str, Any]) -> None:
-    """Resource limits on this process. Memory limits are set where the OS honours them
-    (Linux); elsewhere (macOS) a watchdog thread polls the resident set size."""
+    """Resource limits on this process. At the reduced level on Linux an address-space
+    limit is set; in a container the memory cgroup is the limit; everywhere a watchdog
+    thread polls the resident set size so the failure is reported clearly."""
     import resource
     import threading
     import time
 
     memory = int(limits["memory_bytes"])
     enforced_memory = False
-    for name in ("RLIMIT_AS", "RLIMIT_DATA"):
+    # RLIMIT_AS caps *virtual* address space, which for an interpreter with numpy loaded
+    # is several times its resident memory: set to the memory limit it makes imports fail
+    # ("failed to map segment"). In a container the memory cgroup enforces resident memory,
+    # so no address-space limit is set there; the watchdog below gives the clear message.
+    rlimits = () if limits.get("cgroup_memory") else ("RLIMIT_AS", "RLIMIT_DATA")
+    for name in rlimits:
         res = getattr(resource, name, None)
         if res is None:
             continue

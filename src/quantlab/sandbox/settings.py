@@ -26,9 +26,13 @@ class SandboxLimits:
     max_rows: int = 200
     max_cols: int = 30
 
-    def child_view(self, *, no_new_processes: bool) -> dict[str, Any]:
+    def child_view(self, *, no_new_processes: bool, cgroup_memory: bool = False) -> dict[str, Any]:
+        """Limits as sent to the child. ``cgroup_memory`` is true at the container level,
+        where the container's memory cgroup enforces resident memory; the child then sets
+        no address-space limit of its own (see ``child_client._apply_limits``)."""
         out = asdict(self)
         out["no_new_processes"] = no_new_processes
+        out["cgroup_memory"] = cgroup_memory
         return out
 
     def with_(self, **changes: Any) -> SandboxLimits:

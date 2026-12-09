@@ -199,6 +199,9 @@ def container_command(settings: SandboxSettings, limits: SandboxLimits, name: st
         "run",
         "--rm",
         "-i",
+        # A small init as PID 1: the kernel ignores default-action signals (such as the
+        # CPU-limit SIGXCPU) sent to PID 1, which would hide which limit was hit.
+        "--init",
         "--name",
         name,
         "--network",
@@ -320,7 +323,9 @@ class SandboxSession:
             "mode": self.mode,
             "code": self._source,
             "site_path": site_path,
-            "limits": self.limits.child_view(no_new_processes=self.level == "reduced"),
+            "limits": self.limits.child_view(
+                no_new_processes=self.level == "reduced", cgroup_memory=self.level == "container"
+            ),
             "guards": self._guards,
             "max_text_chars": self.limits.max_text_chars,
             "max_tables": self.limits.max_tables,

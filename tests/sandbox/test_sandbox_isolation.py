@@ -297,6 +297,7 @@ def test_opt_in_is_read_from_the_environment(monkeypatch: pytest.MonkeyPatch) ->
 def test_container_command_has_every_isolation_flag(settings: SandboxSettings) -> None:
     """The exact docker line (checked here even when no daemon is reachable)."""
     cmd = container_command(settings, LIMITS, "quantlab-sbx-test")
+    assert "--init" in cmd  # the child must not be PID 1, or the CPU-limit signal is ignored
     joined = " ".join(cmd)
     for flag in (
         "run --rm -i",

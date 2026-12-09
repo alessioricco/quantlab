@@ -85,3 +85,12 @@ Before execution an AST pass rejects imports outside the allow-list, `open`, `ex
 - The conformance suite tests default parameters on a small complete panel without universe fields. A signal that depends only on the calendar date of the wall clock would pass the determinism check. The trial ledger and the engine's own timing rules still apply to every real run.
 - **Open items before M9 can be accepted:** build the image and run `tests/sandbox` with a running container daemon (the roadmap requires all sandbox tests to pass at the container level); pin the base image by digest after the first pull; wire `custom:<hash>` into signal resolution and the tools into the main registry; show `sandbox_status()` in the `status` tool.
 - Revisit if: a Linux deployment appears (add seccomp and a user namespace to the reduced level, or drop it), custom models are added (same protocol, a `fit`/`predict` interface), or analysis needs figures (return image bytes, never executable content).
+
+## Addendum, 2026-12-09: container level verified
+
+With the Docker daemon running (Docker Desktop 29.10.1, Apple Silicon), the image builds and all 135 tests in `tests/sandbox` pass at both levels, including the 30 container-level tests that had never run. Two defects appeared on the first container run and were fixed:
+
+- **Address-space limit.** The child set `RLIMIT_AS` to the memory limit. On Linux that caps virtual address space, several times the resident memory of an interpreter with numpy loaded, so imports failed ("failed to map segment") and outputs hit a spurious memory error. At the container level the child now sets no address-space limit; the container's memory cgroup is the limit, and the resident-memory watchdog supplies the clear message.
+- **PID 1 ignores the CPU-limit signal.** The sandboxed process was PID 1 in its container, where signals with a default action are ignored, so a CPU-bound loop died at the hard limit by SIGKILL and was reported as a memory kill. `docker run` now uses `--init`.
+
+Still unverified: the reduced level on Linux (its `RLIMIT_AS` path has the same address-space problem in principle and should get headroom before anyone relies on it), the image base tag is not pinned by digest, and no adversarial review of the container configuration has been done beyond these tests.
