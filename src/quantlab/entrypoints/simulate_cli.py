@@ -33,6 +33,7 @@ from quantlab.research.simulation_runner import (
     run_scenario_trial,
     run_sweep_trial,
 )
+from quantlab.tools.custom import custom_signals
 
 console = Console()
 err = Console(stderr=True)
@@ -127,7 +128,8 @@ def register(sim_app: typer.Typer) -> None:
         try:
             spec = BacktestSpec.model_validate(_load_yaml(path))
             scenario = ScenarioSpec.model_validate(_load_yaml(scenario_path))
-            run = run_scenario_trial(ctx, spec, scenario, family=family)
+            with custom_signals(ctx, spec):
+                run = run_scenario_trial(ctx, spec, scenario, family=family)
         except (QuantlabError, ValidationError, KeyError) as exc:
             raise _fail(str(exc)) from None
         r = run.result
@@ -174,7 +176,8 @@ def register(sim_app: typer.Typer) -> None:
         try:
             spec = BacktestSpec.model_validate(_load_yaml(path))
             sweep = SweepSpec(cost_multiples=multiples, capitals=levels)
-            run = run_sweep_trial(ctx, spec, sweep, family=family)
+            with custom_signals(ctx, spec):
+                run = run_sweep_trial(ctx, spec, sweep, family=family)
         except (QuantlabError, ValidationError, KeyError) as exc:
             raise _fail(str(exc)) from None
         r = run.result
@@ -220,15 +223,16 @@ def register(sim_app: typer.Typer) -> None:
         ctx = _ctx()
         try:
             spec = BacktestSpec.model_validate(_load_yaml(path))
-            run = run_monte_carlo_fit(
-                ctx,
-                spec,
-                process,  # type: ignore[arg-type]  # checked against PROCESSES above
-                family=family,
-                horizon=horizon,
-                n_paths=paths,
-                seed=seed,
-            )
+            with custom_signals(ctx, spec):
+                run = run_monte_carlo_fit(
+                    ctx,
+                    spec,
+                    process,  # type: ignore[arg-type]  # checked against PROCESSES above
+                    family=family,
+                    horizon=horizon,
+                    n_paths=paths,
+                    seed=seed,
+                )
         except (QuantlabError, ValidationError, KeyError) as exc:
             raise _fail(str(exc)) from None
         fit = run.result
