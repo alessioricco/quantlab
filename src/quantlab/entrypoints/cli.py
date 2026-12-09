@@ -455,6 +455,71 @@ def backtest(
         console.print(f"  caveat: {line}")
 
 
+@app.command("forecast")
+def forecast(
+    path: Path, family: str = typer.Option(..., help="family the trial is counted in")
+) -> None:
+    """Run a walk-forward forecast evaluation spec as a recorded exploration trial."""
+    from quantlab.domain.forecast import ForecastSpec
+    from quantlab.research.forecast_runner import run_forecast_trial
+
+    ctx = _ctx()
+    try:
+        spec = ForecastSpec.model_validate(_load_yaml(path))
+        run = run_forecast_trial(ctx, spec, family=family)
+    except (QuantlabError, ValidationError, KeyError) as exc:
+        raise _fail(str(exc)) from None
+    res = run.result
+    console.print(
+        f"run T{run.trial_id:06d}{' (existing run returned; not re-counted)' if run.reused else ''}: "
+        f"target {res.target}, horizon {res.horizon}, benchmark {res.benchmark}, {len(res.times)} decisions"
+    )
+    table = Table(
+        title="Skill against the benchmark (positive skill = lower loss than the benchmark)"
+    )
+    for col in (
+        "model",
+        "score",
+        "mean loss",
+        "skill",
+        "DM p (better)",
+        "Clark-West p",
+        "MCS p",
+        "in MCS",
+    ):
+        table.add_column(col)
+    for c in res.comparisons:
+        table.add_row(
+            c.model,
+            c.score,
+            f"{c.mean_loss:.6g}",
+            f"{c.skill:+.4f}",
+            f"{c.dm_p_better:.4f}",
+            "" if c.cw_p != c.cw_p else f"{c.cw_p:.4f}",
+            f"{c.mcs_p:.3f}",
+            "yes" if c.in_mcs else "no",
+        )
+    console.print(table)
+    for label in res.labels:
+        console.print(f"  label: {label}")
+    n = Ledger(ctx.conn).family_trial_count(family, synthetic=res.synthetic)
+    console.print(f"family '{family}' now has {n} distinct trials")
+    for line in ctx.store.card(spec.dataset).limitations():
+        console.print(f"  caveat: {line}")
+
+
+@app.command("models")
+def models_list() -> None:
+    """List the forecasting models that can be named in a forecast spec."""
+    from quantlab.models.registry import list_models
+
+    for m in list_models():
+        kind = "baseline" if m.get("is_baseline") else "model"
+        console.print(
+            f"{m.get('name')}  [{kind}]  targets: {', '.join(sorted(m.get('supported_targets', [])))}  {m.get('description', '')}"
+        )
+
+
 @app.command("trials")
 def trials(family: str | None = typer.Option(None), limit: int = typer.Option(30)) -> None:
     """List recent ledger entries, including failed and unfinished runs."""

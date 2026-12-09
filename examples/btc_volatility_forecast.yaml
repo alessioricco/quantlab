@@ -1,0 +1,15 @@
+# Real-data example: can GARCH or EWMA forecast 5-day realised variance of BTC and ETH
+# better than "last week's variance" (random walk)?
+#   quantlab forecast examples/btc_volatility_forecast.yaml --family crypto-vol-forecast
+dataset: binance_spot_1d
+period: {start: "2019-01-01", end: "2025-01-27"}
+instruments: [BTCUSDT, ETHUSDT]
+target: realised_variance
+horizon: 5
+benchmark: random_walk
+models:
+  - {name: random_walk}
+  - {name: ewma}
+  - {name: garch11}
+  - {name: har}
+scheme: {window: expanding, min_train: 500, refit_every: 21}

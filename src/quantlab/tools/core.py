@@ -13,8 +13,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from quantlab.clock import utc_now
 from quantlab.domain.errors import LifecycleError
+from quantlab.domain.forecast import ForecastSpec
 from quantlab.domain.hypothesis import HypothesisSpec
 from quantlab.domain.specs import BacktestSpec
+from quantlab.models.registry import list_models
 from quantlab.research.context import ResearchContext
 from quantlab.research.evaluate import (
     SoftCapReached,
@@ -24,6 +26,7 @@ from quantlab.research.evaluate import (
     family_count,
     run_variant,
 )
+from quantlab.research.forecast_runner import run_forecast_trial
 from quantlab.research.hypotheses import HypothesisRegistry
 from quantlab.research.ledger import Ledger
 from quantlab.research.report import render_report
@@ -73,6 +76,13 @@ class VariantIn(_In):
     confirm: bool = Field(
         default=False,
         description="true to continue past the family soft cap, after asking the user",
+    )
+
+
+class ForecastIn(_In):
+    spec: ForecastSpec
+    family: str = Field(
+        pattern=r"^[a-z0-9][a-z0-9\-]*$", description="family the trial is counted in"
     )
 
 
@@ -197,6 +207,35 @@ def _backtest(ctx: ResearchContext, a: BacktestIn, who: str) -> dict[str, Any]:
         "family_trials": n,
         "limitations": ctx.store.card(a.spec.dataset).limitations(),
         "disclaimer": NOT_ADVICE,
+    }
+
+
+def _forecast(ctx: ResearchContext, a: ForecastIn, who: str) -> dict[str, Any]:
+    run = run_forecast_trial(ctx, a.spec, family=a.family, initiator=who)
+    res = run.result
+    n = Ledger(ctx.conn).family_trial_count(a.family, synthetic=res.synthetic)
+    return {
+        "trial_id": run.trial_id,
+        "reused": run.reused,
+        "target": res.target,
+        "horizon": res.horizon,
+        "benchmark": res.benchmark,
+        "decisions": len(res.times),
+        "labels": res.labels,
+        "comparisons": [c.as_dict() for c in res.comparisons],
+        "family": a.family,
+        "family_trials": n,
+        "limitations": ctx.store.card(a.spec.dataset).limitations(),
+        "disclaimer": NOT_ADVICE,
+    }
+
+
+def _models(ctx: ResearchContext, a: Empty, who: str) -> dict[str, Any]:
+    return {
+        "models": [
+            {k: (sorted(v) if isinstance(v, (set, frozenset)) else v) for k, v in m.items()}
+            for m in list_models()
+        ]
     }
 
 
@@ -476,6 +515,27 @@ def build_registry() -> ToolRegistry:
             "Datasets, hypotheses, unfinished runs, pending holdout requests, settings. Free.",
             Empty,
             _status,
+            "read",
+        )
+    )
+    add(
+        Tool(
+            "experiment_run_forecast_eval",
+            "Walk-forward evaluation of forecasting models against a baseline benchmark on exploration "
+            "data, with proper scoring rules, Diebold-Mariano and the model confidence set. Costs one "
+            "trial if the spec is new in that family. Never report a model's skill without the benchmark.",
+            ForecastIn,
+            _forecast,
+            "spend-trial",
+            "job",
+        )
+    )
+    add(
+        Tool(
+            "model_list",
+            "Forecasting models that can be named in a forecast spec, with targets and which are baselines. Free.",
+            Empty,
+            _models,
             "read",
         )
     )

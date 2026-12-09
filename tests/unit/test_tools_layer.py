@@ -17,7 +17,7 @@ REG = build_registry()
 def test_every_tool_has_a_closed_schema_and_a_useful_description() -> None:
     schemas = REG.schemas(mcp_only=True)
     assert [s["name"] for s in schemas] == REG.names()
-    assert len(schemas) == 16
+    assert len(schemas) == 18
     for s in schemas:
         assert len(s["description"]) > 30
         assert s["input_schema"].get("additionalProperties") is False
@@ -135,3 +135,43 @@ def test_rejected_request_spends_nothing(tmp_path: Path) -> None:
     req2 = REG.call(ctx, "holdout_request", {"hypothesis_id": hid})
     with pytest.raises(LifecycleError, match="refused"):
         approve_holdout_request(ctx, req2["request_id"])
+
+
+def test_forecast_evaluation_through_the_tool_layer(tmp_path: Path) -> None:
+    from quantlab.data.synthetic import worlds
+
+    ctx = make_ctx(tmp_path)
+    worlds.garch_world(seed=3, n_days=900, n_assets=2).write(ctx.store)
+    boundary = ctx.store.holdout_start("syn_garch").date().isoformat()
+    spec = {
+        "dataset": "syn_garch",
+        "period": {"start": "2000-01-01", "end": boundary},
+        "target": "realised_variance",
+        "horizon": 5,
+        "benchmark": "random_walk",
+        "models": [{"name": "random_walk"}, {"name": "ewma"}],
+        "scheme": {"min_train": 300, "refit_every": 50},
+    }
+    out = REG.call(ctx, "experiment_run_forecast_eval", {"spec": spec, "family": "vol"})
+    assert out["ok"], out
+    assert out["family_trials"] == 1
+    ewma = next(c for c in out["comparisons"] if c["model"] == "ewma" and c["score"] == "qlike")
+    assert ewma["skill"] > 0  # volatility clusters in this world, so smoothing beats "last week"
+    names = {m["id"] for m in REG.call(ctx, "model_list", {})["models"]}
+    assert {"random_walk", "ewma", "garch11", "zero"} <= names
+    no_baseline = {
+        **spec,
+        "models": [{"name": "garch11"}, {"name": "ewma"}],
+        "benchmark": "garch11",
+    }
+    assert (
+        REG.call(ctx, "experiment_run_forecast_eval", {"spec": no_baseline, "family": "vol"})[
+            "error"
+        ]
+        == "invalid_arguments"
+    )
+    peek = {**spec, "period": {"start": "2000-01-01", "end": "2030-01-01"}}
+    assert (
+        REG.call(ctx, "experiment_run_forecast_eval", {"spec": peek, "family": "vol"})["error"]
+        == "LockboxViolation"
+    )
