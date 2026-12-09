@@ -1,0 +1,486 @@
+"""Evaluating a hypothesis: exploration trials, the registered primary test with
+multiple-testing adjustment, power, the robustness plan, and the one-shot holdout.
+
+This module is the lifecycle from ``registered`` to a verdict (docs/03-methodology.md).
+It runs without any language model.
+"""
+
+from __future__ import annotations
+
+import math
+from datetime import datetime, timedelta
+from typing import Any
+
+import numpy as np
+from pydantic import BaseModel
+
+from quantlab.domain.errors import LifecycleError, QuantlabError
+from quantlab.domain.hypothesis import HypothesisSpec
+from quantlab.domain.specs import BacktestSpec, Period
+from quantlab.domain.timeutil import parse_utc
+from quantlab.domain.verdicts import HypothesisStatus, Verdict
+from quantlab.engines.stats import multiple, sharpe
+from quantlab.engines.stats.types import StatsInputError
+from quantlab.research import lockbox, robustness
+from quantlab.research.context import ResearchContext
+from quantlab.research.hypotheses import Hypothesis, HypothesisRegistry
+from quantlab.research.inference import (
+    PrimaryResult,
+    directional,
+    minimum_detectable_effect,
+    primary_test,
+)
+from quantlab.research.ledger import Ledger
+from quantlab.research.runner import TrialRun, load_result, run_backtest_trial
+from quantlab.research.verdict import (
+    ExplorationFacts,
+    HoldoutFacts,
+    exploration_verdict,
+    final_verdict,
+)
+
+
+class SoftCapReached(QuantlabError):
+    """The family has reached its soft cap of distinct trials: stop and discuss whether
+    further variation is research or fishing. Pass ``confirm_over_cap=True`` to continue."""
+
+
+class Evaluation(BaseModel):
+    """The exploration evaluation, stored with the hypothesis and never rewritten."""
+
+    hypothesis_id: str
+    scope: str
+    trial_id: int
+    baseline_trial_id: int | None
+    dataset: str
+    snapshot: str
+    period_start: str
+    period_end: str
+    n_obs: int
+    periods_per_year: float
+    metric: str
+    method: str
+    estimate: float
+    ci_low: float
+    ci_high: float
+    confidence: float
+    statistic: float
+    p_value: float
+    p_adjusted: float
+    adjustment: str
+    n_trials: int
+    n_trials_effective: float | None
+    n_trials_used: int
+    significance: float
+    minimum_effect: float
+    minimum_detectable_effect: float
+    power_adequate: bool
+    rejects: bool
+    exceeds_minimum: bool
+    robustness: list[dict[str, Any]]
+    secondary: dict[str, float]
+    supplementary: dict[str, float]
+    labels: list[str]
+    limitations: list[str]
+    verdict: Verdict
+    reasons: list[str]
+
+
+class HoldoutEvaluation(BaseModel):
+    hypothesis_id: str
+    trial_id: int
+    baseline_trial_id: int | None
+    period_start: str
+    period_end: str
+    n_obs: int
+    method: str
+    estimate: float
+    ci_low: float
+    ci_high: float
+    statistic: float
+    p_value: float
+    significance: float
+    rejects: bool
+    same_sign: bool
+    exceeds_minimum: bool
+    minimum_detectable_effect: float
+    power_adequate: bool
+    inside_exploration_ci: bool
+    weak_confirmation: bool
+    holdout_evaluations_in_family: int
+    holdout_evaluations_on_dataset: int
+    secondary: dict[str, float]
+    verdict: Verdict
+    reasons: list[str]
+
+
+def _registry(ctx: ResearchContext) -> HypothesisRegistry:
+    return HypothesisRegistry(ctx.conn, ctx.store)
+
+
+def _synthetic(ctx: ResearchContext, spec: BacktestSpec) -> bool:
+    return ctx.store.card(spec.dataset, spec.snapshot).synthetic
+
+
+def family_count(ctx: ResearchContext, h: Hypothesis) -> int:
+    return Ledger(ctx.conn).family_trial_count(
+        h.family, synthetic=_synthetic(ctx, h.spec.experiment)
+    )
+
+
+def run_variant(
+    ctx: ResearchContext,
+    hypothesis_id: str,
+    spec: BacktestSpec,
+    *,
+    initiator: str = "user",
+    confirm_over_cap: bool = False,
+) -> TrialRun:
+    """Run an exploratory variant for a registered hypothesis. It is a counted trial."""
+    registry = _registry(ctx)
+    h = registry.get(hypothesis_id)
+    if h.status not in (HypothesisStatus.REGISTERED, HypothesisStatus.EXPLORING):
+        raise LifecycleError(
+            f"{hypothesis_id} is '{h.status}'; exploratory variants run between registration and evaluation "
+            "(register the idea first; after evaluation, amend it as a new hypothesis)"
+        )
+    if spec.dataset != h.spec.experiment.dataset:
+        raise LifecycleError("a variant must use the hypothesis's dataset")
+    snapshot = spec.snapshot or ctx.store.latest_snapshot(spec.dataset)
+    resolved = spec.model_copy(update={"snapshot": snapshot})
+    ledger = Ledger(ctx.conn)
+    is_new = ledger.find_finished(resolved.spec_hash(), snapshot, "exploration") is None
+    count = family_count(ctx, h)
+    if is_new and count >= ctx.settings.family_soft_cap and not confirm_over_cap:
+        raise SoftCapReached(
+            f"family '{h.family}' already has {count} distinct trials (soft cap {ctx.settings.family_soft_cap}). "
+            "Each further variant raises the bar every result in the family must clear."
+        )
+    run = run_backtest_trial(
+        ctx, resolved, family=h.family, hypothesis_id=hypothesis_id, initiator=initiator
+    )
+    registry.mark_exploring(hypothesis_id)
+    return run
+
+
+def _adjust(p: float, n: int, method: str) -> float:
+    return (
+        multiple.bonferroni_adjust(p, n) if method == "bonferroni" else multiple.sidak_adjust(p, n)
+    )
+
+
+def _adjusted_alpha(alpha: float, n: int, method: str) -> float:
+    return alpha / n if method == "bonferroni" else 1.0 - (1.0 - alpha) ** (1.0 / n)
+
+
+def _family_series(ctx: ResearchContext, h: Hypothesis, n_obs: int) -> np.ndarray | None:
+    """Net return series of the family's distinct trials that share the evaluation sample."""
+    cols = []
+    for trial in Ledger(ctx.conn).family_trials(
+        h.family, synthetic=_synthetic(ctx, h.spec.experiment)
+    ):
+        try:
+            net = load_result(ctx, int(trial["trial_id"])).net
+        except FileNotFoundError:
+            continue
+        if net.size == n_obs and float(net.std()) > 0:
+            cols.append(net)
+    return np.column_stack(cols) if len(cols) >= 2 else None
+
+
+def _secondary(result_summary: dict[str, float], wanted: tuple[str, ...]) -> dict[str, float]:
+    return {k: float(result_summary[k]) for k in wanted if k in result_summary}
+
+
+def evaluate(ctx: ResearchContext, hypothesis_id: str, *, initiator: str = "user") -> Evaluation:
+    """Compute the registered primary test on exploration data and the exploration verdict.
+
+    Runs the frozen experiment and its baseline as recorded trials, adjusts the p-value
+    for the family's trial count, estimates the minimum detectable effect, executes the
+    robustness plan, and stores the result. One-shot: an evaluated hypothesis cannot be
+    re-evaluated.
+    """
+    registry = _registry(ctx)
+    h = registry.get(hypothesis_id)
+    if h.status not in (HypothesisStatus.REGISTERED, HypothesisStatus.EXPLORING):
+        raise LifecycleError(
+            f"{hypothesis_id} is '{h.status}'; only a registered hypothesis can be evaluated"
+        )
+    spec = h.spec
+    run = run_backtest_trial(
+        ctx, spec.experiment, family=h.family, hypothesis_id=hypothesis_id, initiator=initiator
+    )
+    registry.mark_exploring(hypothesis_id)
+    base_run = None
+    if spec.baseline is not None:
+        base_run = run_backtest_trial(
+            ctx,
+            spec.baseline,
+            family=h.family,
+            hypothesis_id=hypothesis_id,
+            kind="baseline",
+            initiator=initiator,
+        )
+    strat = run.result.net
+    base = None if base_run is None else base_run.result.net
+    ppy = run.result.periods_per_year
+    card = ctx.store.card(spec.experiment.dataset, run.spec.snapshot)
+
+    n_raw = max(1, family_count(ctx, h))
+    fam = _family_series(ctx, h, strat.size)
+    n_eff = float(multiple.effective_number_of_trials(fam)) if fam is not None else None
+    n_used = n_raw if spec.trial_count == "raw" or n_eff is None else max(1, math.ceil(n_eff))
+    alpha_adj = _adjusted_alpha(spec.significance, n_used, spec.multiple_testing)
+
+    data_problem: str | None = None
+    primary: PrimaryResult | None = None
+    try:
+        primary = primary_test(spec, strat, base, ppy, seed=spec.experiment.seed)
+    except StatsInputError as exc:
+        data_problem = f"the primary test could not be computed ({exc})"
+
+    outcomes: list[robustness.RobustnessOutcome] = []
+    supplementary: dict[str, float] = {}
+    if primary is not None:
+        p_adj = _adjust(primary.p_value, n_used, spec.multiple_testing)
+        mde = minimum_detectable_effect(
+            primary.se, alpha=alpha_adj, power=ctx.settings.target_power
+        )
+        rejects = p_adj <= spec.significance
+        exceeds = directional(primary.estimate, spec.alternative) >= spec.minimum_effect
+        for check in spec.robustness_plan:
+            if check == "subperiods":
+                outcomes.append(robustness.subperiods(spec, strat, base, ppy))
+            elif check == "cost_stress":
+                outcomes.append(
+                    robustness.cost_stress(ctx, spec, hypothesis_id, primary.estimate, initiator)
+                )
+            elif check == "parameter_neighbourhood":
+                outcomes.append(
+                    robustness.parameter_neighbourhood(ctx, spec, hypothesis_id, initiator)
+                )
+            elif check == "exclude_flagged":
+                outcomes.append(robustness.exclude_flagged(ctx, spec, hypothesis_id, initiator))
+        try:
+            supplementary["probabilistic_sharpe"] = sharpe.probabilistic_sharpe_ratio(strat)
+            if fam is not None:
+                per_period = fam.mean(axis=0) / fam.std(axis=0, ddof=1)
+                supplementary["deflated_sharpe"] = sharpe.deflated_sharpe_from_trials(
+                    strat, per_period
+                )
+                bench = base[:, None] if base is not None else 0.0
+                rc = multiple.reality_check(fam - bench, seed=spec.experiment.seed)
+                supplementary["reality_check_p"] = rc.p_value
+        except StatsInputError:
+            pass
+    else:
+        p_adj, mde, rejects, exceeds = 1.0, float("inf"), False, False
+
+    net_of_costs = not spec.experiment.costs.is_zero and spec.experiment.execution.lag_bars >= 1
+    decision = exploration_verdict(
+        ExplorationFacts(
+            rejects=rejects,
+            exceeds_minimum=exceeds,
+            power_adequate=spec.minimum_effect >= mde,
+            net_of_costs=net_of_costs,
+            robustness_failed=tuple(o.name for o in outcomes if not o.passed),
+            data_problem=data_problem,
+        )
+    )
+    verdict = decision.verdict
+    if spec.published_claim and verdict is Verdict.NOT_SUPPORTED:
+        verdict = Verdict.NOT_REPLICATED
+    summary = run.result.summary()
+    evaluation = Evaluation(
+        hypothesis_id=hypothesis_id,
+        scope="exploration",
+        trial_id=run.trial_id,
+        baseline_trial_id=None if base_run is None else base_run.trial_id,
+        dataset=spec.experiment.dataset,
+        snapshot=run.spec.snapshot or "",
+        period_start=spec.experiment.period.start.isoformat(),
+        period_end=spec.experiment.period.end.isoformat(),
+        n_obs=int(strat.size),
+        periods_per_year=ppy,
+        metric=spec.primary_metric,
+        method=primary.method if primary else "n/a",
+        estimate=primary.estimate if primary else float("nan"),
+        ci_low=primary.ci_low if primary else float("nan"),
+        ci_high=primary.ci_high if primary else float("nan"),
+        confidence=0.95,
+        statistic=primary.statistic if primary else float("nan"),
+        p_value=primary.p_value if primary else 1.0,
+        p_adjusted=p_adj,
+        adjustment=spec.multiple_testing,
+        n_trials=n_raw,
+        n_trials_effective=n_eff,
+        n_trials_used=n_used,
+        significance=spec.significance,
+        minimum_effect=spec.minimum_effect,
+        minimum_detectable_effect=mde,
+        power_adequate=spec.minimum_effect >= mde,
+        rejects=rejects,
+        exceeds_minimum=exceeds,
+        robustness=[o.to_dict() for o in outcomes],
+        secondary=_secondary(summary, spec.secondary_metrics),
+        supplementary=supplementary,
+        labels=run.result.labels,
+        limitations=card.limitations(),
+        verdict=verdict,
+        reasons=list(decision.reasons),
+    )
+    registry.record_evaluation(
+        hypothesis_id, evaluation.model_dump(mode="json"), verdict, spec.experiment_hash()
+    )
+    return evaluation
+
+
+def estimate_power(
+    ctx: ResearchContext, spec: HypothesisSpec, *, extra_trials: int = 0
+) -> dict[str, float]:
+    """Before spending a trial: the smallest effect the registered test could detect.
+
+    Uses the baseline's volatility on exploration data as a stand-in for the noise in
+    the test statistic (the strategy itself has not been run), so it reads the baseline,
+    which is recorded as a baseline trial. Returns the minimum detectable effect at the
+    adjusted significance and whether the minimum effect of interest is detectable.
+    """
+    probe = spec.baseline if spec.baseline is not None else spec.experiment
+    kind = "baseline" if spec.baseline is not None else "backtest"
+    run = run_backtest_trial(ctx, probe, family=spec.family, kind=kind, initiator="power-estimate")  # type: ignore[arg-type]
+    r = run.result.net
+    ppy = run.result.periods_per_year
+    n = max(
+        1,
+        Ledger(ctx.conn).family_trial_count(spec.family, synthetic=run.result.synthetic)
+        + extra_trials,
+    )
+    alpha_adj = _adjusted_alpha(spec.significance, n, spec.multiple_testing)
+    if spec.primary_metric == "net_sharpe":
+        se = math.sqrt(ppy / r.size)  # se of an annualised Sharpe near zero
+    else:
+        se = float(r.std(ddof=1)) / math.sqrt(r.size) * ppy  # a long-short of similar risk
+    mde = minimum_detectable_effect(se, alpha=alpha_adj, power=ctx.settings.target_power)
+    return {
+        "minimum_detectable_effect": mde,
+        "minimum_effect": spec.minimum_effect,
+        "n_obs": float(r.size),
+        "family_trials_assumed": float(n),
+        "adjusted_significance": alpha_adj,
+        "likely_inconclusive": float(spec.minimum_effect < mde),
+    }
+
+
+def evaluate_holdout(
+    ctx: ResearchContext, hypothesis_id: str, *, user_confirmed: bool, initiator: str = "user"
+) -> HoldoutEvaluation:
+    """Spend the one-shot holdout evaluation for a promising hypothesis.
+
+    Runs exactly the configuration frozen at the exploration evaluation on the lockbox
+    period. The result is recorded whatever it is.
+    """
+    registry = _registry(ctx)
+    token = lockbox.open_lockbox(ctx, hypothesis_id, user_confirmed=user_confirmed)
+    h = registry.get(hypothesis_id)
+    spec = h.spec
+    assert h.evaluation is not None
+    explo = Evaluation.model_validate(h.evaluation)
+    dataset = spec.experiment.dataset
+    start = ctx.store.holdout_start(dataset)
+    last = parse_utc(ctx.store.card(dataset, explo.snapshot).coverage["last"])
+    period = Period(start=start, end=last + timedelta(seconds=1))
+    # Same snapshot as exploration: the frozen configuration on data that existed then.
+    exp = spec.experiment.model_copy(update={"period": period, "snapshot": explo.snapshot})
+    bl = (
+        None
+        if spec.baseline is None
+        else spec.baseline.model_copy(update={"period": period, "snapshot": explo.snapshot})
+    )
+    with lockbox.holdout_session(ctx, token) as scope:
+        run = run_backtest_trial(
+            ctx, exp, family=h.family, hypothesis_id=hypothesis_id, initiator=initiator, scope=scope
+        )
+        ctx.conn.execute(
+            "UPDATE holdout_token SET trial_id=? WHERE token_id=?", (run.trial_id, token.token_id)
+        )
+        base_run = None
+        if bl is not None:
+            base_run = run_backtest_trial(
+                ctx,
+                bl,
+                family=h.family,
+                hypothesis_id=hypothesis_id,
+                kind="baseline",
+                initiator=initiator,
+                scope=scope,
+            )
+    strat = run.result.net
+    base = None if base_run is None else base_run.result.net
+    ppy = run.result.periods_per_year
+    try:
+        primary = primary_test(spec, strat, base, ppy, seed=spec.experiment.seed)
+        mde = minimum_detectable_effect(
+            primary.se, alpha=spec.significance, power=ctx.settings.target_power
+        )
+        facts = HoldoutFacts(
+            same_sign=directional(primary.estimate, spec.alternative) > 0,
+            exceeds_minimum=directional(primary.estimate, spec.alternative) >= spec.minimum_effect,
+            rejects=primary.p_value <= spec.significance,  # unadjusted: one pre-specified test
+            power_adequate=spec.minimum_effect >= mde,
+            inside_exploration_ci=explo.ci_low <= primary.estimate <= explo.ci_high,
+        )
+        decision = final_verdict(Verdict.PROMISING, facts, published_claim=spec.published_claim)
+        verdict, reasons, weak = (
+            decision.verdict,
+            list(decision.reasons),
+            decision.weak_confirmation,
+        )
+    except StatsInputError as exc:
+        primary, mde = None, float("inf")
+        facts = HoldoutFacts(False, False, False, False, False)
+        verdict, reasons, weak = (
+            Verdict.INCONCLUSIVE,
+            [f"the holdout test could not be computed ({exc})"],
+            False,
+        )
+    exposure = lockbox.exposure(ctx, family=h.family, dataset=dataset)
+    if exposure["family"] > 1:
+        reasons.append(
+            f"{exposure['family']} hypotheses in family '{h.family}' have now used this holdout; "
+            "its evidential value for the family is reduced"
+        )
+    result = HoldoutEvaluation(
+        hypothesis_id=hypothesis_id,
+        trial_id=run.trial_id,
+        baseline_trial_id=None if base_run is None else base_run.trial_id,
+        period_start=start.isoformat(),
+        period_end=_last_time(run).isoformat(),
+        n_obs=int(strat.size),
+        method=primary.method if primary else "n/a",
+        estimate=primary.estimate if primary else float("nan"),
+        ci_low=primary.ci_low if primary else float("nan"),
+        ci_high=primary.ci_high if primary else float("nan"),
+        statistic=primary.statistic if primary else float("nan"),
+        p_value=primary.p_value if primary else 1.0,
+        significance=spec.significance,
+        rejects=facts.rejects,
+        same_sign=facts.same_sign,
+        exceeds_minimum=facts.exceeds_minimum,
+        minimum_detectable_effect=mde,
+        power_adequate=facts.power_adequate,
+        inside_exploration_ci=facts.inside_exploration_ci,
+        weak_confirmation=weak,
+        holdout_evaluations_in_family=exposure["family"],
+        holdout_evaluations_on_dataset=exposure["dataset"],
+        secondary=_secondary(run.result.summary(), spec.secondary_metrics),
+        verdict=verdict,
+        reasons=reasons,
+    )
+    registry.record_holdout(hypothesis_id, result.model_dump(mode="json"), verdict)
+    return result
+
+
+def _last_time(run: TrialRun) -> datetime:
+    from quantlab.domain.timeutil import from_us
+
+    return from_us(int(run.result.times[-1]))

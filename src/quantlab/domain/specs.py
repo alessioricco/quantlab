@@ -18,11 +18,11 @@ ParamValue = float | int | str | bool
 NonNeg = Annotated[float, Field(ge=0)]
 
 
-class _Spec(BaseModel):
+class Spec(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
 
 
-class Period(_Spec):
+class Period(Spec):
     """Inclusive ``[start, end]`` in UTC. Bare dates are taken as midnight UTC."""
 
     start: datetime
@@ -44,7 +44,7 @@ class Period(_Spec):
         return self
 
 
-class UniverseSpec(_Spec):
+class UniverseSpec(Spec):
     """Which instruments are eligible at each decision time (evaluated point-in-time)."""
 
     instruments: tuple[str, ...] | None = None  # None = every instrument in the dataset
@@ -54,13 +54,13 @@ class UniverseSpec(_Spec):
     liquidity_lookback: int = Field(default=60, ge=1)
 
 
-class SignalSpec(_Spec):
+class SignalSpec(Spec):
     name: str
     params: dict[str, ParamValue] = Field(default_factory=dict)
     transform: Literal["none", "rank", "zscore"] = "none"
 
 
-class PortfolioSpec(_Spec):
+class PortfolioSpec(Spec):
     """Turn scores into target weights (fractions of net asset value)."""
 
     rule: Literal[
@@ -72,7 +72,7 @@ class PortfolioSpec(_Spec):
     vol_scale_lookback: int | None = Field(default=None, ge=2)
 
 
-class ExecutionSpec(_Spec):
+class ExecutionSpec(Spec):
     """When and how target weights become positions.
 
     ``lag_bars=1`` (default): a decision made after the close of bar t is executed at the
@@ -87,7 +87,7 @@ class ExecutionSpec(_Spec):
     adv_lookback: int = Field(default=20, ge=1)
 
 
-class CostSpec(_Spec):
+class CostSpec(Spec):
     """Trading and holding costs. Mandatory in every strategy spec; all-zero costs are
     allowed but the result is then labelled gross and cannot support a verdict."""
 
@@ -122,7 +122,7 @@ class CostSpec(_Spec):
         )
 
 
-class BacktestSpec(_Spec):
+class BacktestSpec(Spec):
     kind: Literal["backtest"] = "backtest"
     dataset: str
     snapshot: str | None = None  # resolved to the latest snapshot when the trial is recorded
@@ -144,7 +144,7 @@ class BacktestSpec(_Spec):
         return self.model_copy(update={"period": period})
 
 
-class TrialTicket(_Spec):
+class TrialTicket(Spec):
     """Proof that an execution is recorded in the trial ledger.
 
     Engines refuse to run on real (non-synthetic) data without a ticket whose

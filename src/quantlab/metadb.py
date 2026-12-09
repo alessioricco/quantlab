@@ -119,6 +119,19 @@ MIGRATIONS: list[str] = [
     CREATE TRIGGER holdout_token_no_delete BEFORE DELETE ON holdout_token
     BEGIN SELECT RAISE(ABORT, 'holdout tokens are never deleted'); END;
     """,
+    # 3: registration and evaluation are frozen once written
+    """
+    CREATE TRIGGER hypothesis_spec_frozen BEFORE UPDATE ON hypothesis
+    WHEN OLD.registered_at IS NOT NULL
+     AND (NEW.spec <> OLD.spec OR NEW.spec_hash <> OLD.spec_hash OR NEW.family <> OLD.family
+          OR NEW.registered_at IS NOT OLD.registered_at)
+    BEGIN SELECT RAISE(ABORT, 'a registered hypothesis is frozen; amend it as a new hypothesis'); END;
+    CREATE TRIGGER hypothesis_evaluation_frozen BEFORE UPDATE ON hypothesis
+    WHEN (OLD.evaluation IS NOT NULL AND NEW.evaluation IS NOT OLD.evaluation)
+      OR (OLD.holdout IS NOT NULL AND NEW.holdout IS NOT OLD.holdout)
+      OR (OLD.frozen_experiment_hash IS NOT NULL AND NEW.frozen_experiment_hash IS NOT OLD.frozen_experiment_hash)
+    BEGIN SELECT RAISE(ABORT, 'evaluation and holdout results are recorded once and never rewritten'); END;
+    """,
 ]
 
 

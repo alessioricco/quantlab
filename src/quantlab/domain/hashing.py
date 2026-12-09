@@ -9,12 +9,22 @@ from typing import Any
 from pydantic import BaseModel
 
 
-def canonical_json(obj: Any) -> str:
-    """Deterministic JSON: sorted keys, no whitespace, pydantic models dumped in JSON mode."""
+def _default(obj: Any) -> Any:
     if isinstance(obj, BaseModel):
-        obj = obj.model_dump(mode="json")
+        return obj.model_dump(mode="json")
+    raise TypeError(f"cannot hash object of type {type(obj).__name__}")
+
+
+def canonical_json(obj: Any) -> str:
+    """Deterministic JSON: sorted keys, no whitespace; pydantic models (also nested inside
+    plain containers) are dumped in JSON mode."""
     return json.dumps(
-        obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False
+        obj,
+        sort_keys=True,
+        separators=(",", ":"),
+        ensure_ascii=True,
+        allow_nan=False,
+        default=_default,
     )
 
 
