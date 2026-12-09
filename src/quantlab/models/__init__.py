@@ -1,1 +1,1 @@
-"""quantlab.models: placeholder, built in a later milestone (see docs/10-roadmap.md)."""
+"""Forecaster implementations and their registry (baselines, classical, machine learning)."""

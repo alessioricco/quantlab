@@ -1,0 +1,99 @@
+"""The ``Forecaster`` interface (docs/05-engines.md, "Model interface"), adapted to the
+panel design of ADR 0002.
+
+A forecaster never receives the panel. The walk-forward driver owns the clock and hands
+it a :class:`~quantlab.data.pit.PITView` bound to one decision time:
+
+* ``fit(view, spec, seed)`` is called at a fit decision time ``t_fit``. The view exposes
+  nothing knowable after ``t_fit``, so every training label the model can build ends at
+  or before ``t_fit`` (the label of decision ``s`` covers bars ``s+1 .. s+h``, so the
+  last usable one is ``s = t_fit - h``: the gap equals the horizon by construction).
+  Models take their training rows from :func:`training_window`, which applies the
+  spec's expanding or rolling scheme.
+* ``predict(view, state)`` is called at every decision time ``t >= t_fit`` and returns
+  one forecast per instrument for the target over bars ``t+1 .. t+h``: a point forecast
+  of the h-bar return or realised variance, or the probability that the h-bar return is
+  positive. ``NaN`` means "no forecast". It may use the view (information up to ``t``)
+  to update conditioning information, but parameters come from ``state``.
+
+The split is deliberate: *parameters* are estimated at fit times (every
+``refit_every`` bars), *conditioning information* (the latest returns) is read at every
+decision time.
+
+Fitted states must be plain data (arrays, numbers, dataclasses) so they can be stored.
+A state may cache a filter position between consecutive ``predict`` calls, but the
+forecast for a given view must not depend on the order of calls.
+"""
+
+from __future__ import annotations
+
+from abc import ABC, abstractmethod
+from typing import Any, ClassVar
+
+import numpy as np
+from numpy.typing import NDArray
+
+from quantlab.data.pit import PITView
+from quantlab.domain.errors import QuantlabError
+from quantlab.domain.forecast import ForecastSpec
+from quantlab.engines.forecast.targets import realised_target
+
+FloatArray = NDArray[np.float64]
+
+
+class ForecastError(QuantlabError):
+    """A forecaster broke its contract (wrong shape, impossible value)."""
+
+
+class Forecaster(ABC):
+    """Base class of every forecasting model.
+
+    Class attributes
+    ----------------
+    name:               registry identifier.
+    description:        one line for listings.
+    supported_targets:  targets the model can forecast.
+    is_baseline:        True for the naive comparisons a benchmark may be chosen from.
+    nests:              names of the models this one nests (reduces to them under a
+                        parameter restriction). The driver runs the Clark-West test
+                        instead of relying on Diebold-Mariano when the benchmark is
+                        nested in the model.
+    """
+
+    name: ClassVar[str]
+    description: ClassVar[str] = ""
+    supported_targets: ClassVar[frozenset[str]]
+    is_baseline: ClassVar[bool] = False
+    nests: ClassVar[tuple[str, ...]] = ()
+
+    @abstractmethod
+    def min_history(self, spec: ForecastSpec) -> int:
+        """Bars of history (rows up to and including the decision bar) the model needs
+        before its first fit and forecast."""
+
+    @abstractmethod
+    def fit(self, view: PITView, spec: ForecastSpec, seed: int) -> Any:
+        """Estimate parameters from what is knowable at ``view``'s decision time."""
+
+    @abstractmethod
+    def predict(self, view: PITView, state: Any) -> FloatArray:
+        """One forecast per instrument (shape ``[N]``; NaN = no forecast)."""
+
+
+def training_window(view: PITView, spec: ForecastSpec) -> FloatArray:
+    """Bar returns of the training window ending at the view's decision bar.
+
+    ``expanding``: every row from the start of the panel; ``rolling``: the last
+    ``rolling_size`` rows. Shape ``[L, N]``; the last row is the decision bar itself.
+    """
+    if spec.scheme.window == "rolling":
+        assert spec.scheme.rolling_size is not None
+        return view.returns(spec.scheme.rolling_size)
+    return view.returns(view.index + 1)
+
+
+def training_targets(window: FloatArray, spec: ForecastSpec) -> FloatArray:
+    """Labels a model may train on: row ``s`` of the result is the target of decision
+    row ``s`` of ``window`` and is NaN for the last ``horizon`` rows, whose targets are
+    not yet known at the fit time."""
+    return realised_target(window, spec.target, spec.horizon)
