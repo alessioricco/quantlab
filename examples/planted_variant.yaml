@@ -1,0 +1,8 @@
+# A variant of the experiment in planted_hypothesis.yaml: same signal, weights
+# proportional to rank instead of top and bottom quintiles.
+#   quantlab hypothesis variant <ID> examples/planted_variant.yaml
+dataset: syn_planted
+period: {start: "2000-01-01", end: "2004-08-01"}
+signal: {name: feature, params: {name: signal}}
+portfolio: {rule: rank_weighted}
+costs: {commission_bps: 0.5, half_spread_bps: 1.0}

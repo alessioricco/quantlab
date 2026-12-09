@@ -6,6 +6,8 @@ It does not place trades and does not give investment advice. "Supported" means 
 
 **Status:** the model-free core (data, backtesting, forecasting, statistics, simulation, hypothesis lifecycle, reports) is tested and usable from the command line. The chat agent, knowledge library, MCP server and code sandbox are built and tested without a live language model or a container runtime; [`todo.md`](todo.md) says exactly what each still needs before it should be trusted.
 
+**New here? Follow [`docs/getting-started.md`](docs/getting-started.md)**: install, a ten-minute tour on a market where the truth is known, real data, forecasting, simulation, the knowledge library, MCP, and what is not yet verified.
+
 ## Quick start
 
 ```bash

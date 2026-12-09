@@ -1,0 +1,13 @@
+# Known-truth forecasting example. First create the world:
+#   quantlab data synth garch --seed 3
+# then: quantlab forecast examples/garch_forecast.yaml --family garch-demo
+dataset: syn_garch
+period: {start: "2000-01-01", end: "2009-01-01"}
+target: realised_variance
+horizon: 5
+benchmark: random_walk
+models:
+  - {name: random_walk}
+  - {name: ewma}
+  - {name: garch11}
+scheme: {window: expanding, min_train: 500, refit_every: 63}
