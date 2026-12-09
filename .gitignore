@@ -221,3 +221,10 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# quantlab local state
+.uv-cache/
+.uv-python/
+.quantlab/
+.DS_Store
+.sandbox-env

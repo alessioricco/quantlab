@@ -1,0 +1,151 @@
+"""SQLite metadata store: connection handling and forward-only migrations.
+
+One file (``meta.sqlite``, WAL mode) holds hypotheses, the trial ledger, lockbox state,
+jobs and dataset records. Migrations are ordered SQL scripts applied once each and tracked
+with ``PRAGMA user_version`` (see docs/adr/0001-stack.md for why this replaces Alembic).
+
+Append-only guarantees for the trial ledger are enforced by triggers defined here, so they
+hold for any client of the database, not only for this code base.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from pathlib import Path
+
+MIGRATIONS: list[str] = [
+    # 1: jobs
+    """
+    CREATE TABLE job (
+        job_id      INTEGER PRIMARY KEY AUTOINCREMENT,
+        kind        TEXT NOT NULL,
+        payload     TEXT NOT NULL,
+        status      TEXT NOT NULL CHECK (status IN ('queued','running','done','failed','cancelled')),
+        result      TEXT,
+        error       TEXT,
+        created_at  TEXT NOT NULL,
+        started_at  TEXT,
+        finished_at TEXT
+    );
+    CREATE INDEX job_status ON job(status, job_id);
+    """,
+    # 2: research record
+    """
+    CREATE TABLE hypothesis (
+        hypothesis_id TEXT PRIMARY KEY,
+        family        TEXT NOT NULL,
+        status        TEXT NOT NULL,
+        spec          TEXT NOT NULL,
+        spec_hash     TEXT NOT NULL,
+        parent_id     TEXT REFERENCES hypothesis(hypothesis_id),
+        created_at    TEXT NOT NULL,
+        registered_at TEXT,
+        frozen_experiment_hash TEXT,
+        evaluation    TEXT,
+        holdout       TEXT,
+        verdict       TEXT,
+        abandoned_reason TEXT
+    );
+    CREATE TABLE hypothesis_event (
+        event_id      INTEGER PRIMARY KEY AUTOINCREMENT,
+        hypothesis_id TEXT NOT NULL REFERENCES hypothesis(hypothesis_id),
+        at            TEXT NOT NULL,
+        event         TEXT NOT NULL,
+        detail        TEXT
+    );
+    CREATE TRIGGER hypothesis_no_delete BEFORE DELETE ON hypothesis
+    BEGIN SELECT RAISE(ABORT, 'hypotheses are never deleted; abandon instead'); END;
+    CREATE TRIGGER hypothesis_event_no_delete BEFORE DELETE ON hypothesis_event
+    BEGIN SELECT RAISE(ABORT, 'hypothesis events are append-only'); END;
+    CREATE TRIGGER hypothesis_event_no_update BEFORE UPDATE ON hypothesis_event
+    BEGIN SELECT RAISE(ABORT, 'hypothesis events are append-only'); END;
+
+    CREATE TABLE trial (
+        trial_id      INTEGER PRIMARY KEY AUTOINCREMENT,
+        started_at    TEXT NOT NULL,
+        finished_at   TEXT,
+        hypothesis_id TEXT,
+        family        TEXT NOT NULL,
+        kind          TEXT NOT NULL,
+        spec          TEXT NOT NULL,
+        spec_hash     TEXT NOT NULL,
+        dataset       TEXT NOT NULL,
+        snapshot      TEXT NOT NULL,
+        synthetic     INTEGER NOT NULL CHECK (synthetic IN (0,1)),
+        scope         TEXT NOT NULL CHECK (scope IN ('exploration','holdout')),
+        period_start  TEXT NOT NULL,
+        period_end    TEXT NOT NULL,
+        code_version  TEXT NOT NULL,
+        seed          INTEGER NOT NULL,
+        status        TEXT NOT NULL CHECK (status IN ('started','finished','failed','cancelled')),
+        headline      TEXT,
+        error         TEXT,
+        initiator     TEXT NOT NULL
+    );
+    CREATE INDEX trial_family ON trial(family, synthetic, scope);
+    CREATE INDEX trial_spec ON trial(spec_hash, snapshot, scope, status);
+    CREATE TRIGGER trial_no_delete BEFORE DELETE ON trial
+    BEGIN SELECT RAISE(ABORT, 'the trial ledger is append-only'); END;
+    CREATE TRIGGER trial_terminal_is_final BEFORE UPDATE ON trial
+    WHEN OLD.status <> 'started'
+    BEGIN SELECT RAISE(ABORT, 'a finished trial cannot be modified'); END;
+    CREATE TRIGGER trial_identity_is_final BEFORE UPDATE ON trial
+    WHEN NEW.spec_hash <> OLD.spec_hash OR NEW.family <> OLD.family OR NEW.snapshot <> OLD.snapshot
+      OR NEW.scope <> OLD.scope OR NEW.synthetic <> OLD.synthetic OR NEW.started_at <> OLD.started_at
+      OR NEW.dataset <> OLD.dataset OR NEW.seed <> OLD.seed
+    BEGIN SELECT RAISE(ABORT, 'trial identity fields are immutable'); END;
+
+    CREATE TABLE lockbox_policy (
+        dataset       TEXT PRIMARY KEY,
+        holdout_start TEXT NOT NULL,
+        set_at        TEXT NOT NULL,
+        rule          TEXT NOT NULL
+    );
+    CREATE TABLE lockbox_event (
+        event_id  INTEGER PRIMARY KEY AUTOINCREMENT,
+        at        TEXT NOT NULL,
+        dataset   TEXT,
+        hypothesis_id TEXT,
+        event     TEXT NOT NULL,
+        detail    TEXT
+    );
+    CREATE TRIGGER lockbox_event_no_delete BEFORE DELETE ON lockbox_event
+    BEGIN SELECT RAISE(ABORT, 'lockbox events are append-only'); END;
+    CREATE TRIGGER lockbox_event_no_update BEFORE UPDATE ON lockbox_event
+    BEGIN SELECT RAISE(ABORT, 'lockbox events are append-only'); END;
+    CREATE TABLE holdout_token (
+        token_id      TEXT PRIMARY KEY,
+        hypothesis_id TEXT NOT NULL UNIQUE REFERENCES hypothesis(hypothesis_id),
+        dataset       TEXT NOT NULL,
+        experiment_hash TEXT NOT NULL,
+        issued_at     TEXT NOT NULL,
+        used_at       TEXT,
+        trial_id      INTEGER
+    );
+    CREATE TRIGGER holdout_token_no_delete BEFORE DELETE ON holdout_token
+    BEGIN SELECT RAISE(ABORT, 'holdout tokens are never deleted'); END;
+    """,
+]
+
+
+def connect(path: Path | str) -> sqlite3.Connection:
+    """Open (creating and migrating if needed) the metadata database."""
+    if str(path) != ":memory:":
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(path), isolation_level=None, timeout=30.0)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    if str(path) != ":memory:":
+        conn.execute("PRAGMA journal_mode = WAL")
+    migrate(conn)
+    return conn
+
+
+def migrate(conn: sqlite3.Connection) -> int:
+    """Apply pending migrations. Returns the resulting schema version."""
+    version = int(conn.execute("PRAGMA user_version").fetchone()[0])
+    for i in range(version, len(MIGRATIONS)):
+        conn.executescript(
+            "BEGIN;\n" + MIGRATIONS[i] + f"\nPRAGMA user_version = {i + 1};\nCOMMIT;"
+        )
+    return len(MIGRATIONS)

@@ -1,0 +1,117 @@
+[project]
+name = "quantlab"
+version = "0.1.0"
+description = "Conversational research agent for quantitative finance: disciplined hypothesis testing on market data."
+readme = "README.md"
+requires-python = ">=3.13,<3.14"
+license = { file = "LICENSE" }
+dependencies = [
+    "numpy>=2.1",
+    "scipy>=1.14",
+    "polars>=1.12",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "typer>=0.13",
+    "rich>=13.9",
+    "pyyaml>=6.0",
+    "httpx>=0.27",
+    "scikit-learn>=1.5",
+    "arch>=7.2",
+    "statsmodels>=0.14.4",
+]
+
+[project.optional-dependencies]
+yahoo = ["yfinance>=0.2.50"]
+mcp = ["mcp>=1.2"]
+
+[project.scripts]
+quantlab = "quantlab.entrypoints.cli:app"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-cov>=6.0",
+    "pytest-socket>=0.7",
+    "hypothesis>=6.118",
+    "respx>=0.21",
+    "ruff>=0.8",
+    "pyright>=1.1.389",
+    "import-linter>=2.1",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/quantlab"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B", "SIM", "RUF", "NPY", "DTZ", "PT"]
+ignore = ["E501", "RUF002", "RUF003", "RUF001", "SIM108", "PT011"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["B011", "NPY002"]
+"src/quantlab/entrypoints/**" = ["B008"]
+
+[tool.pyright]
+include = ["src"]
+pythonVersion = "3.13"
+typeCheckingMode = "standard"
+reportMissingTypeStubs = false
+strict = ["src/quantlab/domain"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q --disable-socket --strict-markers -p no:cacheprovider"
+markers = [
+    "slow: statistical calibration/power tests (make test-stats)",
+    "live: needs network (make test-live)",
+    "eval: needs a language model (make test-eval)",
+]
+filterwarnings = ["ignore::DeprecationWarning:arch.*", "ignore::FutureWarning:statsmodels.*"]
+
+[tool.coverage.run]
+branch = true
+source = ["quantlab"]
+
+[tool.importlinter]
+root_package = "quantlab"
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layering: lower layers never import higher ones"
+type = "layers"
+layers = [
+    "quantlab.entrypoints",
+    "quantlab.mcp_server | quantlab.agent",
+    "quantlab.tools",
+    "quantlab.research",
+    "quantlab.models",
+    "quantlab.engines",
+    "quantlab.data",
+    "quantlab.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "Core is model-free: no LLM, agent, knowledge, tools, MCP in the core"
+type = "forbidden"
+source_modules = ["quantlab.domain", "quantlab.data", "quantlab.engines", "quantlab.models", "quantlab.research"]
+forbidden_modules = ["quantlab.llm", "quantlab.agent", "quantlab.knowledge", "quantlab.tools", "quantlab.mcp_server", "mcp", "anthropic", "openai"]
+
+[[tool.importlinter.contracts]]
+name = "Domain is pure: stdlib, numpy and pydantic only"
+type = "forbidden"
+source_modules = ["quantlab.domain"]
+forbidden_modules = ["polars", "scipy", "sklearn", "statsmodels", "arch", "httpx", "sqlite3", "typer", "rich"]
+
+[[tool.importlinter.contracts]]
+name = "Engines do no network or web access"
+type = "forbidden"
+source_modules = ["quantlab.engines", "quantlab.research", "quantlab.domain"]
+forbidden_modules = ["httpx", "requests", "urllib3", "yfinance"]
