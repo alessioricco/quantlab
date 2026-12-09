@@ -10,11 +10,11 @@ quantlab is a research instrument. It does not place trades and does not give in
 |---|---|
 | Data, backtesting, forecasting, statistics, simulation, hypothesis lifecycle, reports, backup | Tested; use it |
 | MCP server | Tested in-process and over stdio; not yet tried with a client of yours |
-| Knowledge library | Tested; cannot read PDFs yet |
+| Knowledge library | Tested; reads PDFs that have a text layer |
 | Chat agent | Never run against a real language model. Treat its behaviour as unverified |
-| Sandbox for custom code | Runs only at the weaker subprocess level. Container isolation has never executed |
+| Sandbox for custom code | Tested at the container level with Docker running |
 
-Sections 1 to 8 need no language model, no API key and no Docker.
+Sections 1 to 9 need no language model, no API key and no Docker. Section 11 needs Docker.
 
 ---
 
@@ -30,7 +30,7 @@ make setup
 make check
 ```
 
-`make check` should end with about `1145 passed, 30 skipped` in roughly a minute and a half. The 30 skips are sandbox tests that need Docker.
+`make check` should end with about `1200 passed` in roughly a minute and a half. If Docker is not running, 30 sandbox tests are skipped.
 
 **Apple Silicon.** If `uv` on your machine is an Intel binary running under Rosetta, it installs an Intel Python and polars prints a warning about missing CPU features. Force a native interpreter before `make setup`:
 
@@ -312,7 +312,39 @@ How to read the table:
 
 A forecast spec needs `target` (`return`, `realised_variance` or `direction`), `horizon`, a list of `models`, and a `benchmark` that must be one of the baselines (`zero`, `historical_mean`, `random_walk`, `ewma`, `ar1`, `climatology`). Other models: `garch11`, `har`, `gbm`.
 
-Forecast runs are counted trials. Forecast *hypotheses* (register, verdict, holdout) are not wired yet; only strategy hypotheses have the full lifecycle.
+Forecast runs are counted trials.
+
+### A forecast hypothesis
+
+A forecasting claim can go through the same lifecycle as a strategy: register, evaluate, one-shot holdout, verdict. [`examples/garch_forecast_hypothesis.yaml`](../examples/garch_forecast_hypothesis.yaml) claims that EWMA beats the random-walk forecast of 5-day variance by at least 15% of its QLIKE loss. In a throwaway home with the GARCH world created as above:
+
+```bash
+uv run quantlab hypothesis draft examples/garch_forecast_hypothesis.yaml
+```
+
+```bash
+uv run quantlab hypothesis power H-2026-0001
+```
+
+```bash
+uv run quantlab hypothesis register H-2026-0001
+```
+
+```bash
+uv run quantlab hypothesis evaluate H-2026-0001
+```
+
+```bash
+uv run quantlab hypothesis holdout H-2026-0001
+```
+
+Expected: skill about 0.52, `promising`, then `supported` on the holdout. What differs from a strategy hypothesis:
+
+- `kind: forecast`; the experiment is a forecast spec with **exactly two models**, the benchmark and the candidate, and the hypothesis names one `model` and one `score`.
+- The metric is `forecast_skill`: one minus the model's mean loss over the benchmark's. `minimum_effect` is in those units.
+- For a variance target use `qlike`; `mse` is refused because its test is unreliable.
+- A variant is a forecast spec file. Each candidate model in each distinct spec you try counts as one trial, because each is a chance to pick a winner.
+- The verdict is about statistical skill, not trading profit.
 
 ## 6. Simulation
 
@@ -332,7 +364,31 @@ uv run quantlab simulate bootstrap examples/planted_variant.yaml --family scratc
 
 The table shows each metric's mean, its Monte Carlo standard error and quantiles. Compare with the `observed_*` lines below it: a block bootstrap weakens any effect that depends on links longer than a block, so bootstrap means of a real effect sit below the observed value.
 
-Scenarios, cost sweeps and parametric Monte Carlo exist as Python functions in `quantlab.engines.simulate` but have no command yet.
+**A stress scenario** (shocks are described in a small file; see [`examples/scenario_vol_shock.yaml`](../examples/scenario_vol_shock.yaml)):
+
+```bash
+uv run quantlab simulate scenario examples/planted_variant.yaml examples/scenario_vol_shock.yaml --family scratch
+```
+
+**Costs and capital**: net results across cost multiples, with the break-even multiple.
+
+```bash
+uv run quantlab simulate sweep examples/planted_variant.yaml --family scratch --cost-multiples 0,1,2,4
+```
+
+**Forward paths** from a process fitted to the strategy's recorded net returns:
+
+```bash
+uv run quantlab simulate montecarlo examples/planted_variant.yaml --family scratch --process iid_normal --horizon 252
+```
+
+**Was the best of a family just luck?** Builds the no-effect distribution from the family's own recorded trials (add `--synthetic` for a family on synthetic data):
+
+```bash
+uv run quantlab simulate family-overfit --family scratch --synthetic
+```
+
+Each of these first runs or reuses the underlying backtest as a recorded trial, so the look is counted once, and stores its result beside that run.
 
 ## 7. Knowledge library
 
@@ -350,7 +406,7 @@ uv run quantlab knowledge search "momentum"
 uv run quantlab knowledge show SC-0010
 ```
 
-Add a source of your own (plain text or HTML; PDFs are stored but cannot be read yet):
+Add a source of your own (plain text, HTML, or a PDF with a text layer; scanned PDFs are stored but not read):
 
 ```bash
 uv run quantlab knowledge ingest-file path/to/notes.txt --kind strategy
@@ -362,7 +418,7 @@ Fetch metadata and abstract from arXiv through its API:
 uv run quantlab knowledge ingest-url --arxiv 1706.03762
 ```
 
-The arXiv fetch was tested against recorded responses only, never against the live service (the build environment could not reach it). It makes a direct connection and ignores proxy settings.
+The arXiv fetch makes a direct connection and ignores proxy settings. It was exercised once against the live service.
 
 `ingest-url` with a web address works only for domains on the allow-list. See and edit the list:
 
@@ -475,25 +531,45 @@ Before trusting it, run the behaviour evaluations and check that the five safety
 make test-eval
 ```
 
-## 11. Custom code sandbox (unverified at the container level)
+## 11. Custom signals in the sandbox
 
-Custom signals written by a model run in a separate process and reach data only through the point-in-time interface. Two isolation levels exist:
+A custom signal is a small Python file that runs in a separate, isolated process and sees data only through the point-in-time view. It never runs inside quantlab itself.
 
-- **Container** (the real security boundary). Never executed: Docker was not running during the build. To try it, start Docker, then:
+With Docker running, build the image once:
 
 ```bash
 uv run python -m quantlab.sandbox.runner build
 ```
 
 ```bash
-uv run pytest tests/sandbox
+uv run quantlab signal status
 ```
 
-  Expect failures to fix; none of that path has run.
+`isolation_level: container` is what you want. Register the example ([`examples/signals/reversal5.py`](../examples/signals/reversal5.py)):
 
-- **Reduced** (a restricted subprocess). Weaker: it stops mistakes and casual misuse, not a determined attacker. It is off unless you set `QUANTLAB_SANDBOX_ALLOW_REDUCED=true`.
+```bash
+uv run quantlab signal register examples/signals/reversal5.py --name reversal5
+```
 
-Custom signals are reachable through the tool layer (chat and MCP) only, not yet through `quantlab backtest`.
+It runs a conformance suite (executes, deterministic, no look-ahead, within budget) and prints a reference such as `custom:3f9a...`. Use it in any spec:
+
+```yaml
+signal: {name: "custom:3f9a..."}
+```
+
+```bash
+uv run quantlab signal list
+```
+
+A signal that fails conformance is recorded and cannot be used; change the code and register again.
+
+**Without Docker** there is a weaker level: a restricted subprocess. It stops mistakes and casual misuse, not a determined attacker, and is off unless you set `QUANTLAB_SANDBOX_ALLOW_REDUCED=true`.
+
+To run the sandbox's own tests, including the container ones:
+
+```bash
+uv run pytest tests/sandbox
+```
 
 ## 12. What the verdicts mean
 
@@ -520,6 +596,7 @@ The tool never says an idea "works" or "is profitable".
 | "existing run returned; not re-counted" | The same spec was already run in that family. This is intended |
 | A run shows `started` in `quantlab trials` forever | It crashed or was killed. The row stays as a record |
 | `make test-live` fails on the MCP HTTP test | The test needs to bind a local port; some sandboxes forbid that |
+| `signal register` says the sandbox is unavailable | Start Docker and build the image (section 11), or opt in to the weaker level |
 | `knowledge ingest-url` fails with a connection error | The fetcher connects directly and ignores `HTTP_PROXY`; it will not work behind a proxy |
 | Yahoo ingest returns nothing for a ticker | Yahoo dropped or renamed it; the data card lists tickers with no data |
 
@@ -527,5 +604,5 @@ The tool never says an idea "works" or "is profitable".
 
 - [`todo.md`](../todo.md): status of every milestone, decisions taken on your behalf, what needs you.
 - [`docs/memory.md`](memory.md): working notes, including the measured limitations of each statistical test.
-- [`docs/adr/`](adr): eight decision records.
+- [`docs/adr/`](adr): nine decision records.
 - [`docs/03-methodology.md`](03-methodology.md): why the rules are what they are.

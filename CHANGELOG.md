@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased (2026-12-09, third session)
+
+- Sandbox verified at the container level; fixed an address-space limit that broke imports under Linux and the CPU-limit signal being ignored for PID 1.
+- Forecast hypotheses with the full lifecycle: skill metric, trial count that includes every candidate model tried, robustness checks, one-shot holdout, reports.
+- `quantlab signal register / list / status`; CLI runs resolve `custom:<hash>` signals.
+- `quantlab simulate scenario / sweep / montecarlo / family-overfit`, with matching tools; simulations are derived from a recorded trial.
+- PDF text extraction in the knowledge library (optional `pdf` extra).
+- MCP: card resource, forecast-aware comparison prompt. Job queue: claim by kind, list, close interrupted jobs.
+- GARCH and HAR can be the benchmark for variance forecasts; Clark-West accepts a differential series.
+- `make test-stats` collects every slow test.
+
 ## 0.1.0 (2026-12-09)
 
 First build. Core milestones M0 to M5 and M10 engines verified by their suites; M6 to M9 built and tested without a live model or a container runtime (see `todo.md` for what remains to accept each).

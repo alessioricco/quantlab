@@ -4,7 +4,7 @@ A research instrument for testing ideas about markets without fooling yourself. 
 
 It does not place trades and does not give investment advice. "Supported" means evidence about the past under stated assumptions.
 
-**Status:** the model-free core (data, backtesting, forecasting, statistics, simulation, hypothesis lifecycle, reports) is tested and usable from the command line. The chat agent, knowledge library, MCP server and code sandbox are built and tested without a live language model or a container runtime; [`todo.md`](todo.md) says exactly what each still needs before it should be trusted.
+**Status:** the model-free core (data, backtesting, forecasting, statistics, simulation, hypothesis lifecycle, reports) is tested and usable from the command line. The knowledge library, MCP server and code sandbox are tested; the chat agent has never run against a real language model; [`todo.md`](todo.md) says exactly what each still needs before it should be trusted.
 
 **New here? Follow [`docs/getting-started.md`](docs/getting-started.md)**: install, a ten-minute tour on a market where the truth is known, real data, forecasting, simulation, the knowledge library, MCP, and what is not yet verified.
 
@@ -79,7 +79,8 @@ Both sources are free and both are biased: the instrument list is chosen today, 
 | `quantlab backtest spec.yaml --family f` | An ad hoc run, still recorded |
 | `quantlab trials` | The ledger, including failed and unfinished runs |
 | `quantlab forecast spec.yaml --family f` / `quantlab models` | Walk-forward comparison of forecasting models against a baseline |
-| `quantlab simulate overfit / bootstrap` | How good would the best of N look if nothing were real; a strategy across alternative histories |
+| `quantlab simulate overfit / bootstrap / scenario / sweep / montecarlo / family-overfit` | How good would the best of N look if nothing were real; a strategy across alternative histories, shocks, costs and simulated futures |
+| `quantlab signal register / list / status` | Custom signals that run only in the sandbox |
 | `quantlab knowledge list / search / show / ingest-file / ingest-url` | Strategy cards from an allow-list of sources |
 | `quantlab mcp` | Serve the same tools to MCP clients (stdio; `--http` on loopback with a token) |
 | `quantlab holdout pending / approve` | Holdout requests filed by an agent or MCP client; only you approve |

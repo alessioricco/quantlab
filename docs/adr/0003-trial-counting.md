@@ -30,3 +30,7 @@ The methodology says the family trial count is "the number of distinct spec hash
 - The count is conservative where it matters (variants) and not punitive for planned checks.
 - Bonferroni on a single pre-chosen hypothesis is conservative when variants are highly correlated; users can register `trial_count: effective`.
 - If a user re-ingests data between a power estimate and an evaluation, both snapshots' runs count. This happened once during the build (H-2026-0001 shows two trials) and was left in the record.
+
+## Addendum, 2026-12-09: forecast hypotheses
+
+A forecast spec evaluates several models at once, so one spec with K candidate models offers K ways to pick a winner. For a forecast hypothesis the trial count is therefore the sum, over the family's distinct counted specs on exploration data, of the number of non-benchmark models in each stored spec (a strategy spec, or a forecast spec holding only its benchmark, counts one). The sum is never below the plain distinct-spec count, which remains what the soft cap uses. A forecast hypothesis itself must contain exactly two models: the benchmark and the one it names. Choice among scoring rules is not counted; registering one score in advance is the control for that.

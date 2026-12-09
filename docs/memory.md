@@ -57,3 +57,13 @@ Each is documented in its module docstring; several are pinned by a test at the 
 - **Knowledge.** The injection screen runs before any model sees a document; it has false positives by design. Summary fields sharing 12 or more consecutive words with the source are blanked. `knowledge_ingest` is the one tool that accepts a URL, and only on the allow-list.
 - **Sandbox.** Custom signals are referenced as `custom:<hash>` and resolved through `signals.use_signals(...)` around a run, with the session opened by the tool layer. A failed conformance result is final for that hash.
 - **Status table** counts trials by the ledger rule (backtest, forecast and ad hoc kinds only).
+
+## Second session additions
+
+- **Container sandbox verified.** Two defects appeared only in the container: an address-space limit equal to the memory limit broke imports on Linux, and a process running as PID 1 ignores the CPU-limit signal. Fixed (no address-space limit under a memory cgroup; `--init`). The command sandbox used for the build cannot reach the Docker socket, so container tests skip there and must be run outside it.
+- **Forecast hypotheses.** The advance power estimate uses the benchmark's own loss dispersion: about right on the GARCH world, about nine times too pessimistic for AR(1) against zero on i.i.d. returns. `refit_frequency` and `window` checks tell you nothing for parameter-free models such as EWMA. Diebold-Mariano is conservative for nested models. With QLIKE and a random-walk benchmark at horizon 1 the benchmark's loss explodes when a day's realised variance is near zero; use a longer horizon.
+- **`make test-stats`** now collects every test marked slow, including the calibration test in `tests/research`.
+- **Simulation runs** are derived from a recorded backtest: the underlying spec is run or reused as a counted trial, and the simulation is stored as an artefact beside it. The family overfitting null uses only trials with identical dates and warns when it had to leave some out (the p-value is then too small).
+- **PDFs** are read with pypdf (text layer only, 200 pages, no OCR); tested on generated files, not yet on a real paper. A PDF cut short by a limit does not yet add a note to its card.
+- **arXiv fetch** was exercised once against the live API and worked. Cards made without an extraction model default to kind `strategy`.
+- **Rich markup.** Square brackets in console output are parsed as markup; print model-derived text with `markup=False` or avoid brackets.

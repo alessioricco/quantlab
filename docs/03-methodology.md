@@ -50,6 +50,8 @@ robustness_plan: [subperiods, universe_variants, parameter_neighbourhood, cost_s
 kill_criteria: Net alpha confidence interval includes zero, or effect confined to one subperiod.
 ```
 
+A hypothesis of `kind: forecast` takes a forecast spec with exactly two models (the benchmark and the candidate), names one `model` and one `score`, and uses `primary_metric: forecast_skill` (one minus the model's mean loss over the benchmark's) with `test: diebold_mariano` or `stationary_bootstrap`. Its minimum effect is in skill units, its robustness checks are `subperiods`, `refit_frequency` and `window`, and its verdict is about statistical skill, not economic value.
+
 Rules:
 
 - One primary metric and one test. Secondary metrics are reported and never promoted to primary after the fact.
