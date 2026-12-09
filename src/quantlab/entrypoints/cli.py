@@ -370,11 +370,17 @@ def hyp_holdout(
 
 @hyp_app.command("report")
 def hyp_report(
-    hypothesis_id: str, out: Path | None = typer.Option(None, help="write Markdown to this file")
+    hypothesis_id: str,
+    out: Path | None = typer.Option(None, help="write to this file (.md, or .html with figures)"),
 ) -> None:
     ctx = _ctx()
     try:
-        text = render_report(ctx, hypothesis_id)
+        if out is not None and out.suffix.lower() in (".html", ".htm"):
+            from quantlab.research.report_html import render_html
+
+            text = render_html(ctx, hypothesis_id)
+        else:
+            text = render_report(ctx, hypothesis_id)
     except KeyError as exc:
         raise _fail(str(exc)) from None
     if out:
@@ -382,6 +388,30 @@ def hyp_report(
         console.print(f"wrote {out}")
     else:
         console.print(text, markup=False)
+
+
+@app.command("backup")
+def backup_cmd(dest: Path) -> None:
+    """Copy the whole research record (database, data snapshots, artefacts) to DEST."""
+    from quantlab.backup import backup
+
+    try:
+        m = backup(get_settings(), dest)
+    except OSError as exc:
+        raise _fail(str(exc)) from None
+    console.print(f"backed up {m['files']} files to {dest}")
+
+
+@app.command("restore")
+def restore_cmd(source: Path) -> None:
+    """Restore a backup into the (empty) quantlab home and verify every snapshot."""
+    from quantlab.backup import restore
+
+    try:
+        m = restore(source, get_settings())
+    except OSError as exc:
+        raise _fail(str(exc)) from None
+    console.print(f"restored {m['files']} files; {m['snapshots_verified']} snapshots verified")
 
 
 # ------------------------------------------------------------------------------ ad hoc runs

@@ -3,7 +3,7 @@
 UV ?= uv
 
 setup:
-	$(UV) sync --extra yahoo
+	$(UV) sync --extra yahoo --extra mcp
 	@echo "setup complete"
 
 fmt:
