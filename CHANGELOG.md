@@ -10,6 +10,7 @@ All notable changes are recorded here, newest first, grouped by what they mean f
 - `quantlab data french --prices` also registers the daily factors as price indices (`french_factor_prices_daily`, MKT_RF, SMB, HML, RMW, CMA, MOM from 1926), treated as known at the close, so strategies can hold them; example `examples/ff_market_vol_timing_replication.yaml` replicates Moreira and Muir (2017) on the market factor.
 
 ### Fixed
+- The `manual` workflow no longer fails when GitHub Pages is not enabled: it still builds the page (kept as an artifact) and skips the deploy with a notice. It also builds, without deploying, on pull requests that touch the manual.
 - `make test-eval` could never reach a model: the eval tests did not enable network sockets.
 
 ### Changed
