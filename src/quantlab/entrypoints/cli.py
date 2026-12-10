@@ -309,6 +309,22 @@ def hyp_draft(path: Path) -> None:
         console.print(f"  must fix before registering: {p}")
 
 
+@hyp_app.command("revise")
+def hyp_revise(hypothesis_id: str, path: Path) -> None:
+    """Replace a draft's spec with the file's (only while it is a draft; the change is
+    recorded). After registration a change of mind is a new, linked hypothesis."""
+    ctx = _ctx()
+    try:
+        spec = HypothesisSpec.model_validate(_load_yaml(path))
+        registry = HypothesisRegistry(ctx.conn, ctx.store)
+        registry.revise_draft(hypothesis_id, spec)
+    except (QuantlabError, ValidationError, KeyError) as exc:
+        raise _fail(str(exc).strip('"')) from None
+    console.print(f"revised {hypothesis_id} (family '{spec.family}')")
+    for p in registry.problems(spec):
+        console.print(f"  must fix before registering: {p}")
+
+
 @hyp_app.command("register")
 def hyp_register(
     hypothesis_id: str, yes: bool = typer.Option(False, "--yes", help="confirm without prompting")

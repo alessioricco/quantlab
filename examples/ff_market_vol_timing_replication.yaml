@@ -9,7 +9,7 @@ title: Volatility timing of the US market earns alpha (Moreira and Muir 2017)
 claim: >
   Holding the US market factor sized by the inverse of its recent realised volatility
   (15% a year target, rebalanced every 21 trading days) earns an annualised alpha of at
-  least 2% over the same rule sized by the long-run average volatility, net of costs.
+  least 4% over the same rule sized by the long-run average volatility, net of costs.
 rationale: >
   Moreira and Muir report that volatility-managed portfolios of the market and of other
   factors earn significantly positive alphas over the unmanaged portfolios, because
@@ -27,7 +27,9 @@ baseline_description: the same vol_target rule fed the expanding average of 21-d
 primary_metric: net_alpha
 test: hac
 significance: 0.05
-minimum_effect: 0.02
+# 4% a year: roughly the size of the market alpha the paper reports (check the paper).
+# The power check on 2026-12-10 found 2% undetectable on this sample (3.5% detectable).
+minimum_effect: 0.04
 robustness_plan: [subperiods, cost_stress]
 kill_criteria: The alpha interval includes zero, or the alpha is confined to one subperiod, or it disappears at twice the costs.
 experiment: &exp

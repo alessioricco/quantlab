@@ -181,3 +181,29 @@ def test_models_list_shows_baselines_and_tunable_hyperparameters(
     assert "zero [baseline]" in out
     assert "gbm [model]" in out
     assert "tunable inside training windows: weekly, monthly" in out
+
+
+def test_a_draft_can_be_revised_and_a_registered_one_cannot(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("QUANTLAB_HOME", str(tmp_path / "home"))
+    runner = CliRunner()
+    assert runner.invoke(app, ["data", "synth", "planted", "--seed", "11"]).exit_code == 0
+    assert runner.invoke(app, ["hypothesis", "draft", str(EXAMPLE)]).exit_code == 0
+    revised = tmp_path / "revised.yaml"
+    revised.write_text(EXAMPLE.read_text().replace("minimum_effect: 0.05", "minimum_effect: 0.04"))
+    res = runner.invoke(app, ["hypothesis", "revise", "H-2026-0001", str(revised)])
+    assert res.exit_code == 0, res.output
+    assert "revised H-2026-0001" in res.output
+    from quantlab.config import Settings
+    from quantlab.research.context import ResearchContext
+    from quantlab.research.hypotheses import HypothesisRegistry
+
+    ctx = ResearchContext.open(Settings(home=tmp_path / "home"))
+    reg = HypothesisRegistry(ctx.conn, ctx.store)
+    assert reg.get("H-2026-0001").spec.minimum_effect == 0.04
+    assert any(e["event"] == "draft_revised" for e in reg.events("H-2026-0001"))
+    assert runner.invoke(app, ["hypothesis", "register", "H-2026-0001", "--yes"]).exit_code == 0
+    refused = runner.invoke(app, ["hypothesis", "revise", "H-2026-0001", str(revised)])
+    assert refused.exit_code == 1
+    assert "only drafts can be revised" in " ".join(refused.output.split())

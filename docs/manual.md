@@ -340,6 +340,7 @@ The validator rejects vague claims. "Momentum works" is not testable; "earns at 
 uv run quantlab hypothesis validate my_idea.yaml
 uv run quantlab hypothesis draft my_idea.yaml
 uv run quantlab hypothesis power H-...        # can the test see the effect?
+uv run quantlab hypothesis revise H-... my_idea.yaml   # change the draft if not
 uv run quantlab hypothesis register H-...     # freezes it
 uv run quantlab hypothesis variant H-... v.yaml   # optional; each one counts
 uv run quantlab hypothesis evaluate H-...     # once
@@ -681,7 +682,7 @@ Every refusal below closes a specific way that researchers, human or AI, fool th
 |---|---|
 | State | `status`, `trials [--family F]`, `version` |
 | Data | `data synth`, `data binance`, `data yahoo`, `data french`, `data list`, `data card` |
-| Hypotheses | `hypothesis validate / draft / power / register / variant / evaluate / holdout / report / list / abandon` |
+| Hypotheses | `hypothesis validate / draft / revise / power / register / variant / evaluate / holdout / report / list / abandon` |
 | Experiments | `backtest spec.yaml --family F`, `forecast spec.yaml --family F`, `models` |
 | Simulation | `simulate overfit / bootstrap / scenario / sweep / montecarlo / family-overfit` |
 | Custom code | `signal register / list / status`, `model register / list` |

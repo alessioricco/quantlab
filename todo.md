@@ -9,7 +9,7 @@ Related: start with [`docs/getting-started.md`](docs/getting-started.md) or the 
 **Agreed order:** (1) the trading bridge (built; first real studies in progress), (2) A: probability forecasts (quantiles, calibration), (3) B: live forecasts per ADR 0010, (4) C: `quantlab ask`, the research desk. Agent prompt fixes in parallel when convenient.
 
 **Decisions waiting for you:**
-- [ ] **H-2026-0005**, the replication of Moreira and Muir (2017) on the US market factor, 1927-2021 (`examples/ff_market_vol_timing_replication.yaml`). Drafted, not registered. The power check: detectable alpha 3.5% a year against the 2% of interest, so it would likely be inconclusive. Raise the minimum effect (about 4% would be detectable), keep 2%, or change the design.
+- [ ] **H-2026-0005**, the replication of Moreira and Muir (2017) on the US market factor, 1927-2021 (`examples/ff_market_vol_timing_replication.yaml`). Revised on your instruction to a minimum effect of 4% a year; power is now adequate (detectable 3.5%). Drafted, not registered: register it (`quantlab hypothesis register H-2026-0005`) when you want to spend the family's first trial, then evaluate.
 - [ ] **H-2026-0004**, GARCH vol targeting on BTC and ETH. Drafted, not registered, and underpowered: 6 years can detect only 15.8% a year against 3%. All 20 crypto pairs: 13.8%. Five broad equity ETFs, 17 years: 11.0%. SPY alone: 12.6%. Keep it as a draft or abandon it (`quantlab hypothesis abandon H-2026-0004`).
 - [ ] H-2026-0003 (GARCH vs random walk, BTC and ETH variance) is *promising*; its one-shot holdout is unspent.
 - [ ] Push and merge `feature/agent-evals` and `feature/forecast-bridge` (through a pull request when `gh` is signed in).
