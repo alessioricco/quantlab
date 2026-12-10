@@ -293,3 +293,18 @@ def log_loss(outcome01: ArrayLike, prob: ArrayLike, eps: float = 1e-12) -> Float
     oa = as_binary("outcome01", outcome01)
     pa = np.clip(as_probability("prob", prob, oa), eps, 1.0 - eps)
     return -(oa * np.log(pa) + (1.0 - oa) * np.log1p(-pa))
+
+
+def cell_losses(score: str, y: ArrayLike, f: ArrayLike) -> FloatArray:
+    """Per-observation loss under a scoring rule named as in a forecast spec."""
+    if score == "mse":
+        return squared_error(y, f)
+    if score == "mae":
+        return absolute_error(y, f)
+    if score == "qlike":
+        return qlike(y, f)
+    if score == "brier":
+        return brier_score(y, f)
+    if score == "log_loss":
+        return log_loss(y, f)
+    raise StatsInputError(f"unknown scoring rule '{score}'")

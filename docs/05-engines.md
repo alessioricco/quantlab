@@ -80,6 +80,8 @@ A forecasting claim is meaningless without the right naive comparison. Provide a
 
 Tuning happens inside each training window by purged cross-validation or a nested walk-forward, never on the evaluation path. Every tuned configuration evaluated on real data is a ledger trial. The spec records the search space and budget; the run records what was chosen at each refit.
 
+Built (`engines/forecast/tuning.py`). A model reference in a forecast spec takes `search: {grid, max_candidates, cv, folds, embargo, score}`. The grid is explicit and its Cartesian product must fit the budget (at most 64; never sampled). `cv` is `purged_kfold` (López de Prado 2018, ch. 7; embargo defaults to the horizon) or `nested_walk_forward`; `score` defaults to the first of the spec's scores usable for tuning the target (QLIKE only, for variance). Only hyperparameters a model declares `tunable` can be searched (HAR: lags; gradient boosting: five of its settings); a model is tunable only if it implements `WindowForecaster` (`fit_rows` / `predict_rows`), so that a fit on a subset of the window's decisions uses only their labels. Ties go to the earlier configuration in grid order; a refit whose window is too short to split uses the first configuration and is reported as unranked. The run stores, for each refit, the configuration chosen and every candidate's cross-validation loss (`results.json`, key `tuning`). A tuned spec is one ledger trial, and a tuned model one selection opportunity; the reason is in ADR 0003's tuning addendum.
+
 ## Models package
 
 Forecaster implementations and their lifecycle.

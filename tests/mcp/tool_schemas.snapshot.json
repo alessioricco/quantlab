@@ -876,7 +876,7 @@
      },
      "ModelRef": {
       "additionalProperties": false,
-      "description": "A registered model and its hyperparameters. ``label`` distinguishes two\nconfigurations of the same model inside one spec; it defaults to the model name.",
+      "description": "A registered model and its hyperparameters. ``label`` distinguishes two\nconfigurations of the same model inside one spec; it defaults to the model name.\n``search`` asks for the hyperparameters in its grid to be tuned inside each\ntraining window instead of being fixed in ``params``.",
       "properties": {
        "label": {
         "anyOf": [
@@ -915,6 +915,17 @@
         },
         "title": "Params",
         "type": "object"
+       },
+       "search": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/SearchSpec"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null
        }
       },
       "required": [
@@ -998,6 +1009,96 @@
        }
       },
       "title": "SchemeSpec",
+      "type": "object"
+     },
+     "SearchSpec": {
+      "additionalProperties": false,
+      "description": "A hyperparameter search carried out inside each training window.\n\n``grid`` gives explicit candidate values per hyperparameter; the candidate set is\ntheir Cartesian product (hyperparameters in sorted name order, values in the order\nwritten, the last name varying fastest). ``max_candidates`` is a hard budget: a grid\nwith more candidates is rejected, never sampled. ``cv`` splits the training\ndecisions into ``folds`` test blocks: ``purged_kfold`` trains on both sides of each\nblock, with labels overlapping the block purged and a further ``embargo`` decisions\ndropped after it (default: the horizon); ``nested_walk_forward`` trains only on\ndecisions before each block, a horizon apart, and takes no embargo. ``score`` is\nthe loss minimised (default: the first of the spec's scoring rules that may be used\nfor tuning the target).",
+      "properties": {
+       "cv": {
+        "default": "purged_kfold",
+        "enum": [
+         "purged_kfold",
+         "nested_walk_forward"
+        ],
+        "title": "Cv",
+        "type": "string"
+       },
+       "embargo": {
+        "anyOf": [
+         {
+          "minimum": 0,
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Embargo"
+       },
+       "folds": {
+        "default": 3,
+        "maximum": 10,
+        "minimum": 2,
+        "title": "Folds",
+        "type": "integer"
+       },
+       "grid": {
+        "additionalProperties": {
+         "items": {
+          "anyOf": [
+           {
+            "type": "number"
+           },
+           {
+            "type": "integer"
+           },
+           {
+            "type": "string"
+           },
+           {
+            "type": "boolean"
+           }
+          ]
+         },
+         "type": "array"
+        },
+        "minProperties": 1,
+        "title": "Grid",
+        "type": "object"
+       },
+       "max_candidates": {
+        "default": 12,
+        "maximum": 64,
+        "minimum": 1,
+        "title": "Max Candidates",
+        "type": "integer"
+       },
+       "score": {
+        "anyOf": [
+         {
+          "enum": [
+           "mse",
+           "mae",
+           "qlike",
+           "brier",
+           "log_loss"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Score"
+       }
+      },
+      "required": [
+       "grid"
+      ],
+      "title": "SearchSpec",
       "type": "object"
      }
     },
@@ -1371,7 +1472,7 @@
      },
      "ModelRef": {
       "additionalProperties": false,
-      "description": "A registered model and its hyperparameters. ``label`` distinguishes two\nconfigurations of the same model inside one spec; it defaults to the model name.",
+      "description": "A registered model and its hyperparameters. ``label`` distinguishes two\nconfigurations of the same model inside one spec; it defaults to the model name.\n``search`` asks for the hyperparameters in its grid to be tuned inside each\ntraining window instead of being fixed in ``params``.",
       "properties": {
        "label": {
         "anyOf": [
@@ -1410,6 +1511,17 @@
         },
         "title": "Params",
         "type": "object"
+       },
+       "search": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/SearchSpec"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null
        }
       },
       "required": [
@@ -1554,6 +1666,96 @@
        }
       },
       "title": "SchemeSpec",
+      "type": "object"
+     },
+     "SearchSpec": {
+      "additionalProperties": false,
+      "description": "A hyperparameter search carried out inside each training window.\n\n``grid`` gives explicit candidate values per hyperparameter; the candidate set is\ntheir Cartesian product (hyperparameters in sorted name order, values in the order\nwritten, the last name varying fastest). ``max_candidates`` is a hard budget: a grid\nwith more candidates is rejected, never sampled. ``cv`` splits the training\ndecisions into ``folds`` test blocks: ``purged_kfold`` trains on both sides of each\nblock, with labels overlapping the block purged and a further ``embargo`` decisions\ndropped after it (default: the horizon); ``nested_walk_forward`` trains only on\ndecisions before each block, a horizon apart, and takes no embargo. ``score`` is\nthe loss minimised (default: the first of the spec's scoring rules that may be used\nfor tuning the target).",
+      "properties": {
+       "cv": {
+        "default": "purged_kfold",
+        "enum": [
+         "purged_kfold",
+         "nested_walk_forward"
+        ],
+        "title": "Cv",
+        "type": "string"
+       },
+       "embargo": {
+        "anyOf": [
+         {
+          "minimum": 0,
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Embargo"
+       },
+       "folds": {
+        "default": 3,
+        "maximum": 10,
+        "minimum": 2,
+        "title": "Folds",
+        "type": "integer"
+       },
+       "grid": {
+        "additionalProperties": {
+         "items": {
+          "anyOf": [
+           {
+            "type": "number"
+           },
+           {
+            "type": "integer"
+           },
+           {
+            "type": "string"
+           },
+           {
+            "type": "boolean"
+           }
+          ]
+         },
+         "type": "array"
+        },
+        "minProperties": 1,
+        "title": "Grid",
+        "type": "object"
+       },
+       "max_candidates": {
+        "default": 12,
+        "maximum": 64,
+        "minimum": 1,
+        "title": "Max Candidates",
+        "type": "integer"
+       },
+       "score": {
+        "anyOf": [
+         {
+          "enum": [
+           "mse",
+           "mae",
+           "qlike",
+           "brier",
+           "log_loss"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Score"
+       }
+      },
+      "required": [
+       "grid"
+      ],
+      "title": "SearchSpec",
       "type": "object"
      },
      "SignalSpec": {
@@ -2404,7 +2606,7 @@
      },
      "ModelRef": {
       "additionalProperties": false,
-      "description": "A registered model and its hyperparameters. ``label`` distinguishes two\nconfigurations of the same model inside one spec; it defaults to the model name.",
+      "description": "A registered model and its hyperparameters. ``label`` distinguishes two\nconfigurations of the same model inside one spec; it defaults to the model name.\n``search`` asks for the hyperparameters in its grid to be tuned inside each\ntraining window instead of being fixed in ``params``.",
       "properties": {
        "label": {
         "anyOf": [
@@ -2443,6 +2645,17 @@
         },
         "title": "Params",
         "type": "object"
+       },
+       "search": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/SearchSpec"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null
        }
       },
       "required": [
@@ -2587,6 +2800,96 @@
        }
       },
       "title": "SchemeSpec",
+      "type": "object"
+     },
+     "SearchSpec": {
+      "additionalProperties": false,
+      "description": "A hyperparameter search carried out inside each training window.\n\n``grid`` gives explicit candidate values per hyperparameter; the candidate set is\ntheir Cartesian product (hyperparameters in sorted name order, values in the order\nwritten, the last name varying fastest). ``max_candidates`` is a hard budget: a grid\nwith more candidates is rejected, never sampled. ``cv`` splits the training\ndecisions into ``folds`` test blocks: ``purged_kfold`` trains on both sides of each\nblock, with labels overlapping the block purged and a further ``embargo`` decisions\ndropped after it (default: the horizon); ``nested_walk_forward`` trains only on\ndecisions before each block, a horizon apart, and takes no embargo. ``score`` is\nthe loss minimised (default: the first of the spec's scoring rules that may be used\nfor tuning the target).",
+      "properties": {
+       "cv": {
+        "default": "purged_kfold",
+        "enum": [
+         "purged_kfold",
+         "nested_walk_forward"
+        ],
+        "title": "Cv",
+        "type": "string"
+       },
+       "embargo": {
+        "anyOf": [
+         {
+          "minimum": 0,
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Embargo"
+       },
+       "folds": {
+        "default": 3,
+        "maximum": 10,
+        "minimum": 2,
+        "title": "Folds",
+        "type": "integer"
+       },
+       "grid": {
+        "additionalProperties": {
+         "items": {
+          "anyOf": [
+           {
+            "type": "number"
+           },
+           {
+            "type": "integer"
+           },
+           {
+            "type": "string"
+           },
+           {
+            "type": "boolean"
+           }
+          ]
+         },
+         "type": "array"
+        },
+        "minProperties": 1,
+        "title": "Grid",
+        "type": "object"
+       },
+       "max_candidates": {
+        "default": 12,
+        "maximum": 64,
+        "minimum": 1,
+        "title": "Max Candidates",
+        "type": "integer"
+       },
+       "score": {
+        "anyOf": [
+         {
+          "enum": [
+           "mse",
+           "mae",
+           "qlike",
+           "brier",
+           "log_loss"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Score"
+       }
+      },
+      "required": [
+       "grid"
+      ],
+      "title": "SearchSpec",
       "type": "object"
      },
      "SignalSpec": {
@@ -3628,7 +3931,7 @@
      },
      "ModelRef": {
       "additionalProperties": false,
-      "description": "A registered model and its hyperparameters. ``label`` distinguishes two\nconfigurations of the same model inside one spec; it defaults to the model name.",
+      "description": "A registered model and its hyperparameters. ``label`` distinguishes two\nconfigurations of the same model inside one spec; it defaults to the model name.\n``search`` asks for the hyperparameters in its grid to be tuned inside each\ntraining window instead of being fixed in ``params``.",
       "properties": {
        "label": {
         "anyOf": [
@@ -3667,6 +3970,17 @@
         },
         "title": "Params",
         "type": "object"
+       },
+       "search": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/SearchSpec"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null
        }
       },
       "required": [
@@ -3811,6 +4125,96 @@
        }
       },
       "title": "SchemeSpec",
+      "type": "object"
+     },
+     "SearchSpec": {
+      "additionalProperties": false,
+      "description": "A hyperparameter search carried out inside each training window.\n\n``grid`` gives explicit candidate values per hyperparameter; the candidate set is\ntheir Cartesian product (hyperparameters in sorted name order, values in the order\nwritten, the last name varying fastest). ``max_candidates`` is a hard budget: a grid\nwith more candidates is rejected, never sampled. ``cv`` splits the training\ndecisions into ``folds`` test blocks: ``purged_kfold`` trains on both sides of each\nblock, with labels overlapping the block purged and a further ``embargo`` decisions\ndropped after it (default: the horizon); ``nested_walk_forward`` trains only on\ndecisions before each block, a horizon apart, and takes no embargo. ``score`` is\nthe loss minimised (default: the first of the spec's scoring rules that may be used\nfor tuning the target).",
+      "properties": {
+       "cv": {
+        "default": "purged_kfold",
+        "enum": [
+         "purged_kfold",
+         "nested_walk_forward"
+        ],
+        "title": "Cv",
+        "type": "string"
+       },
+       "embargo": {
+        "anyOf": [
+         {
+          "minimum": 0,
+          "type": "integer"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Embargo"
+       },
+       "folds": {
+        "default": 3,
+        "maximum": 10,
+        "minimum": 2,
+        "title": "Folds",
+        "type": "integer"
+       },
+       "grid": {
+        "additionalProperties": {
+         "items": {
+          "anyOf": [
+           {
+            "type": "number"
+           },
+           {
+            "type": "integer"
+           },
+           {
+            "type": "string"
+           },
+           {
+            "type": "boolean"
+           }
+          ]
+         },
+         "type": "array"
+        },
+        "minProperties": 1,
+        "title": "Grid",
+        "type": "object"
+       },
+       "max_candidates": {
+        "default": 12,
+        "maximum": 64,
+        "minimum": 1,
+        "title": "Max Candidates",
+        "type": "integer"
+       },
+       "score": {
+        "anyOf": [
+         {
+          "enum": [
+           "mse",
+           "mae",
+           "qlike",
+           "brier",
+           "log_loss"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Score"
+       }
+      },
+      "required": [
+       "grid"
+      ],
+      "title": "SearchSpec",
       "type": "object"
      },
      "SignalSpec": {

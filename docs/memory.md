@@ -71,3 +71,7 @@ Each is documented in its module docstring; several are pinned by a test at the 
 ## Paused state, 2026-12-09
 
 Work was paused on the user's request. `build/core` is tested; unfinished, untested changes from three stopped background tasks (hyperparameter tuning, French factor adapter and attribution, sandboxed forecast models) are on branch `wip/paused-agents`. See the top of `todo.md`. H-2026-0003 (GARCH variance forecast, BTC and ETH) is promising on exploration data; its holdout is unspent.
+
+## 2026-12-10, fifth session
+
+Hyperparameter tuning finished on branch `build/tuning`: the tuning files were taken from `wip/paused-agents` (only those; the French adapter and sandbox models stay parked there), reviewed, and covered by `tests/engines/forecast/test_fc_tuning.py`, two tests in `tests/research/test_research_forecast_runner.py` and `tests/stats_slow/test_calibration_tuning.py`. The parked code needed no fix beyond storing the tuning record with the run (`forecast_runner.save/load`). Counting rule: a tuned model is one selection opportunity; the search is in the spec hash (ADR 0003 addendum). Spec hashes without a search were checked against hashes computed on `build/core`. Tuning took about 35-60 s per 30-seed calibration test; keep grids small in tests.

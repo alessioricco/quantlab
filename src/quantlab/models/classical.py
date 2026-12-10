@@ -62,7 +62,12 @@ from numpy.typing import NDArray
 
 from quantlab.data.pit import PITView
 from quantlab.domain.forecast import ForecastSpec
-from quantlab.engines.forecast.interface import Forecaster, training_targets, training_window
+from quantlab.engines.forecast.interface import (
+    Forecaster,
+    WindowForecaster,
+    training_targets,
+    training_window,
+)
 from quantlab.models.baselines import ols, positive_floor
 
 FloatArray = NDArray[np.float64]
@@ -206,7 +211,7 @@ class _HarState:
 
 
 @dataclass(frozen=True)
-class Har(Forecaster):
+class Har(WindowForecaster):
     weekly: int = 5
     monthly: int = 22
     min_obs: int = 60
@@ -215,6 +220,9 @@ class Har(Forecaster):
     description: ClassVar[str] = "HAR-style regression on 1/5/22-bar mean squared returns."
     is_baseline = True  # a standard volatility benchmark; see BASELINE_TARGETS
     supported_targets: ClassVar[frozenset[str]] = frozenset({"realised_variance"})
+    #: The lag structure may be searched inside each training window when HAR is a
+    #: candidate model; as the benchmark it is always fixed.
+    tunable: ClassVar[tuple[str, ...]] = ("weekly", "monthly")
 
     def __post_init__(self) -> None:
         if not 1 < self.weekly < self.monthly:
@@ -229,9 +237,13 @@ class Har(Forecaster):
     def min_history(self, spec: ForecastSpec) -> int:
         return self.monthly + spec.horizon + self.min_obs
 
-    def fit(self, view: PITView, spec: ForecastSpec, seed: int) -> _HarState:
-        window = training_window(view, spec)
-        y = training_targets(window, spec)
+    def warmup(self, spec: ForecastSpec) -> int:
+        return self.monthly - 1
+
+    def fit_rows(
+        self, window: FloatArray, spec: ForecastSpec, seed: int, rows: NDArray[np.bool_]
+    ) -> _HarState:
+        y = np.where(rows[:, None], training_targets(window, spec), np.nan)
         x = har_features(window, self.lags)
         n, k = window.shape[1], len(self.lags)
         coef = np.full((n, k + 1), np.nan)
@@ -242,6 +254,14 @@ class Har(Forecaster):
             design = np.column_stack([np.ones(int(ok.sum())), x[ok, i, :]])
             coef[i] = ols(design, y[ok, i])
         return _HarState(coef, positive_floor(y))
+
+    def predict_rows(
+        self, window: FloatArray, spec: ForecastSpec, state: _HarState, rows: NDArray[np.bool_]
+    ) -> FloatArray:
+        x = har_features(window, self.lags)  # [L, N, k]; NaN before a complete lookback
+        out = state.coef[:, 0] + (state.coef[:, 1:] * x).sum(axis=-1)
+        out = np.where(np.isfinite(out), np.maximum(out, state.floor), np.nan)
+        return np.where(rows[:, None], out, np.nan)
 
     def predict(self, view: PITView, state: _HarState) -> FloatArray:
         r = view.returns(self.monthly)

@@ -232,3 +232,67 @@ def test_real_data_runs_only_through_the_ledger(tmp_path: Path) -> None:
     panel = load_panel(ctx.store, "real", start=spec.period.start, end=spec.period.end)
     with pytest.raises(LedgerError):
         run_forecast_eval(panel, run.spec, registry.build_all(run.spec))
+
+
+def test_a_tuned_spec_is_one_counted_trial_its_grid_is_in_the_hash_and_choices_are_stored(
+    tmp_path: Path,
+) -> None:
+    """docs/05-engines.md, "Hyperparameters": every tuned configuration run on data is a
+    ledger trial, the spec records the search, and the run records what was chosen at
+    each refit. A tuned model is one selection opportunity (ADR 0003, tuning addendum)."""
+    ctx = make_ctx(tmp_path)
+    ds = planted(ctx, n_days=300, n_assets=3)
+    ledger = Ledger(ctx.conn)
+    gbm = {"max_iter": 10, "min_samples_leaf": 10, "min_rows": 40}
+
+    def tuned(grid: dict[str, list[Any]]) -> ForecastSpec:
+        return make_spec(
+            ctx,
+            ds,
+            models=[{"name": "zero"}, {"name": "gbm", "params": gbm, "search": {"grid": grid}}],
+        )
+
+    run = run_forecast_trial(ctx, tuned({"max_depth": [1, 2, 3]}), family="t")
+    row = ledger.get(run.trial_id)
+    stored_spec = ForecastSpec.model_validate_json(row["spec"])
+    search = stored_spec.models[1].search
+    assert search is not None
+    assert search.grid == {"max_depth": (1, 2, 3)}
+    assert search.score == "mse"
+    assert search.embargo == 1
+    rec = run.result.tuning["gbm"]
+    assert len(rec.chosen) == len(run.result.fit_index)
+    assert np.isfinite(rec.cv_loss).all()
+
+    stored = load_forecast_result(ctx, run.trial_id)
+    back = stored.tuning["gbm"]
+    np.testing.assert_array_equal(back.chosen, rec.chosen)
+    np.testing.assert_array_equal(back.cv_loss, rec.cv_loss)
+    assert back.configs == rec.configs
+    assert repr(stored.summary()) == repr(run.result.summary())
+    meta = json.loads((ctx.artefacts / f"T{run.trial_id:06d}" / "results.json").read_text())
+    assert meta["tuning"]["gbm"]["configs"] == [
+        {"max_depth": 1},
+        {"max_depth": 2},
+        {"max_depth": 3},
+    ]
+
+    # The grid of three configurations is one trial and one selection opportunity.
+    assert ledger.family_trial_count("t", synthetic=True) == 1
+    assert ledger.family_selection_opportunities("t", synthetic=True) == (1, 1)
+    # The same search again is reused; another grid is another counted trial.
+    assert run_forecast_trial(ctx, tuned({"max_depth": [1, 2, 3]}), family="t").reused
+    run_forecast_trial(ctx, tuned({"max_depth": [1, 4]}), family="t")
+    assert ledger.family_trial_count("t", synthetic=True) == 2
+    assert ledger.family_selection_opportunities("t", synthetic=True) == (2, 2)
+
+
+def test_runs_stored_before_tuning_existed_still_load(tmp_path: Path) -> None:
+    ctx = make_ctx(tmp_path)
+    ds = planted(ctx, n_days=300, n_assets=3)
+    run = run_forecast_trial(ctx, make_spec(ctx, ds), family="f")
+    path = ctx.artefacts / f"T{run.trial_id:06d}" / "results.json"
+    meta = json.loads(path.read_text())
+    assert meta.pop("tuning") == {}
+    path.write_text(json.dumps(meta))
+    assert load_forecast_result(ctx, run.trial_id).tuning == {}

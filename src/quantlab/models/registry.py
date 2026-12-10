@@ -1,7 +1,9 @@
 """Model registry: the built-in forecasters by name (docs/05-engines.md, "Registry").
 
 ``build(ref)`` turns a ``ModelRef`` from a spec into a forecaster, rejecting unknown
-names and unknown or invalid hyperparameters. ``list_models()`` describes every model,
+names and unknown or invalid hyperparameters. A reference with a ``search`` becomes a
+``TunedForecaster`` over every configuration of its grid; only the hyperparameters a
+model declares ``tunable`` may be searched, and the naive baselines declare none. ``list_models()`` describes every model,
 with a hash of the module that defines it so a stored run can tell whether the model
 code has changed since.
 """
@@ -15,7 +17,9 @@ from typing import Any
 
 from quantlab.domain.errors import SpecError
 from quantlab.domain.forecast import ForecastSpec, ModelRef
-from quantlab.engines.forecast.interface import Forecaster
+from quantlab.domain.specs import ParamValue
+from quantlab.engines.forecast.interface import Forecaster, WindowForecaster
+from quantlab.engines.forecast.tuning import TunedForecaster
 from quantlab.models.baselines import (
     Ar1,
     Climatology,
@@ -49,6 +53,25 @@ def default_params(cls: type[Forecaster]) -> dict[str, Any]:
     return {f.name: f.default for f in dataclasses.fields(cls)}
 
 
+def _check_value(name: str, key: str, value: ParamValue, defaults: dict[str, Any]) -> None:
+    want = type(defaults[key])
+    if isinstance(value, bool) or not isinstance(value, (int, float) if want is float else want):
+        raise SpecError(
+            f"parameter '{key}' of model '{name}' must be {want.__name__}, got {value!r}"
+        )
+
+
+def _instantiate(cls: type[Forecaster], name: str, params: dict[str, ParamValue]) -> Forecaster:
+    try:
+        return cls(**params)
+    except (TypeError, ValueError) as exc:
+        raise SpecError(f"invalid parameters {params} for model '{name}': {exc}") from exc
+
+
+def tunable_models() -> list[str]:
+    return sorted(name for name, cls in MODELS.items() if cls.tunable)
+
+
 def build(ref: ModelRef) -> Forecaster:
     """Instantiate the model a spec refers to."""
     try:
@@ -62,17 +85,30 @@ def build(ref: ModelRef) -> Forecaster:
             f"model '{ref.name}' has no parameters {unknown}; it takes {sorted(defaults)}"
         )
     for key, value in ref.params.items():
-        want = type(defaults[key])
-        if isinstance(value, bool) or not isinstance(
-            value, (int, float) if want is float else want
-        ):
-            raise SpecError(
-                f"parameter '{key}' of model '{ref.name}' must be {want.__name__}, got {value!r}"
-            )
-    try:
-        return cls(**ref.params)
-    except (TypeError, ValueError) as exc:
-        raise SpecError(f"invalid parameters for model '{ref.name}': {exc}") from exc
+        _check_value(ref.name, key, value, defaults)
+    if ref.search is None:
+        return _instantiate(cls, ref.name, ref.params)
+
+    if not cls.tunable or not issubclass(cls, WindowForecaster):
+        raise SpecError(
+            f"model '{ref.name}' cannot be tuned: it declares no tunable hyperparameters. "
+            f"A search is available for: {tunable_models()}"
+        )
+    not_tunable = sorted(set(ref.search.grid) - set(cls.tunable))
+    if not_tunable:
+        raise SpecError(
+            f"model '{ref.name}' cannot be tuned over {not_tunable}; its tunable "
+            f"hyperparameters are {sorted(cls.tunable)}"
+        )
+    configs = ref.search.candidates()
+    candidates: list[WindowForecaster] = []
+    for config in configs:
+        for key, value in config.items():
+            _check_value(ref.name, key, value, defaults)
+        model = _instantiate(cls, ref.name, {**ref.params, **config})
+        assert isinstance(model, WindowForecaster)
+        candidates.append(model)
+    return TunedForecaster(tuple(candidates), configs, ref.search)
 
 
 def build_all(spec: ForecastSpec) -> dict[str, Forecaster]:
@@ -105,6 +141,7 @@ def list_models() -> list[dict[str, Any]]:
             "is_baseline": cls.is_baseline,
             "nests": list(cls.nests),
             "default_params": default_params(cls),
+            "tunable": list(cls.tunable),
             "module": cls.__module__,
             "code_hash": code_hash(cls),
         }

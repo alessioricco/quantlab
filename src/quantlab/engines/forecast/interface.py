@@ -20,6 +20,11 @@ The split is deliberate: *parameters* are estimated at fit times (every
 ``refit_every`` bars), *conditioning information* (the latest returns) is read at every
 decision time.
 
+A :class:`WindowForecaster` can in addition be fitted on a chosen subset of the
+training decisions and forecast every decision of the training window. That is what
+cross-validation inside a training window needs (``quantlab.engines.forecast.tuning``);
+it works on the array the view returned, so it can reach nothing the view does not show.
+
 Fitted states must be plain data (arrays, numbers, dataclasses) so they can be stored.
 A state may cache a filter position between consecutive ``predict`` calls, but the
 forecast for a given view must not depend on the order of calls.
@@ -39,6 +44,7 @@ from quantlab.domain.forecast import ForecastSpec
 from quantlab.engines.forecast.targets import realised_target
 
 FloatArray = NDArray[np.float64]
+BoolArray = NDArray[np.bool_]
 
 
 class ForecastError(QuantlabError):
@@ -58,6 +64,8 @@ class Forecaster(ABC):
                         parameter restriction). The driver runs the Clark-West test
                         instead of relying on Diebold-Mariano when the benchmark is
                         nested in the model.
+    tunable:            hyperparameters a spec may search over inside each training
+                        window (empty: the model cannot be tuned).
     """
 
     name: ClassVar[str]
@@ -65,6 +73,7 @@ class Forecaster(ABC):
     supported_targets: ClassVar[frozenset[str]]
     is_baseline: ClassVar[bool] = False
     nests: ClassVar[tuple[str, ...]] = ()
+    tunable: ClassVar[tuple[str, ...]] = ()
 
     @abstractmethod
     def min_history(self, spec: ForecastSpec) -> int:
@@ -78,6 +87,39 @@ class Forecaster(ABC):
     @abstractmethod
     def predict(self, view: PITView, state: Any) -> FloatArray:
         """One forecast per instrument (shape ``[N]``; NaN = no forecast)."""
+
+
+class WindowForecaster(Forecaster):
+    """A forecaster whose estimation is a function of the training window and of which
+    of its decisions may be used as training examples.
+
+    ``fit`` is ``fit_rows`` with every decision allowed, so an implementation has one
+    estimation code path and a model fitted on the whole window is the same whether or
+    not it was reached through a hyperparameter search.
+    """
+
+    def warmup(self, spec: ForecastSpec) -> int:
+        """Leading decisions of a window the model cannot use (incomplete lookback)."""
+        return 0
+
+    @abstractmethod
+    def fit_rows(self, window: FloatArray, spec: ForecastSpec, seed: int, rows: BoolArray) -> Any:
+        """Estimate parameters from ``window`` (``[L, N]`` bar returns, as returned by
+        :func:`training_window`) using as training examples only the decisions ``s``
+        with ``rows[s]`` true. Everything estimated from labels (coefficients, scales,
+        floors) must come from those decisions alone."""
+
+    @abstractmethod
+    def predict_rows(
+        self, window: FloatArray, spec: ForecastSpec, state: Any, rows: BoolArray
+    ) -> FloatArray:
+        """``[L, N]`` forecasts: row ``s`` is the forecast of decision ``s`` made from
+        ``window[: s + 1]`` and ``state``, equal to what ``predict`` returns from a view
+        bound to that bar. Only rows with ``rows[s]`` true are read; others may be NaN."""
+
+    def fit(self, view: PITView, spec: ForecastSpec, seed: int) -> Any:
+        window = training_window(view, spec)
+        return self.fit_rows(window, spec, seed, np.ones(window.shape[0], dtype=np.bool_))
 
 
 def training_window(view: PITView, spec: ForecastSpec) -> FloatArray:

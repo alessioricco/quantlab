@@ -33,6 +33,7 @@ from quantlab.engines.forecast.driver import (
     run_forecast_eval,
 )
 from quantlab.engines.forecast.interface import Forecaster
+from quantlab.engines.forecast.tuning import TuningRecord
 from quantlab.models import registry
 from quantlab.research.context import ResearchContext
 from quantlab.research.ledger import Ledger, TrialKind
@@ -100,6 +101,7 @@ def save_forecast_result(ctx: ResearchContext, trial_id: int, result: ForecastRe
         "comparisons": [c.as_dict() for c in result.comparisons],
         "oos_r2": result.oos_r2,
         "labels": result.labels,
+        "tuning": {model: record.as_dict() for model, record in result.tuning.items()},
         "summary": result.summary(),
     }
     # Python's json writes NaN/Infinity literals and reads them back; kept for round-trips.
@@ -142,6 +144,8 @@ def load_forecast_result(ctx: ResearchContext, trial_id: int) -> ForecastResult:
         comparisons=comparisons,
         oos_r2=meta["oos_r2"],
         labels=meta["labels"],
+        # Runs stored before tuning existed have no "tuning" entry.
+        tuning={m: TuningRecord.from_dict(d) for m, d in meta.get("tuning", {}).items()},
     )
 
 

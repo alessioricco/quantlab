@@ -29,4 +29,4 @@ Status: accepted
 
 - Skill figures are comparable across models within a run, and conservative about cross-sectional dependence.
 - A model that produces forecasts late (long warm-up) shrinks the sample for all models in the spec.
-- Quantile and distribution forecasts, hyperparameter tuning inside training windows, and the economic-value bridge to the backtester are not built.
+- Quantile and distribution forecasts and the economic-value bridge to the backtester are not built. Hyperparameter tuning inside training windows was added on 2026-12-10 (ADR 0003, tuning addendum).

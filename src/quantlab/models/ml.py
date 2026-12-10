@@ -29,12 +29,13 @@ are raised to the smallest positive label in the training window. For ``directio
 0/1 outcome is regressed with squared error (the Brier score, a proper rule, so the fit
 estimates the probability) and the forecast is clipped to ``[0.01, 0.99]``.
 
-Out of scope for this pass: **hyperparameters are fixed in the spec**. Tuning inside
-each training window by purged cross-validation (docs/05-engines.md, "Hyperparameters")
-is not implemented; every hyperparameter configuration tried is therefore a separate
-spec and a separate counted trial. Early stopping is off so that no random validation
-split is drawn; the fit is seeded with the seed the driver passes and runs on a single
-thread.
+Hyperparameters. Fixed in the spec's ``params``, or, for those named in ``tunable``,
+searched over a grid inside each training window (``search`` in the spec;
+``quantlab.engines.forecast.tuning`` does the cross-validation and explains how it is
+counted). The model supports that by fitting on a chosen subset of the training
+decisions (``fit_rows``): the label scale and the variance floor are then computed from
+that subset alone. Early stopping is off so that no random validation split is drawn;
+the fit is seeded with the seed it is passed and runs on a single thread.
 """
 
 from __future__ import annotations
@@ -49,11 +50,12 @@ from threadpoolctl import ThreadpoolController
 
 from quantlab.data.pit import PITView
 from quantlab.domain.forecast import ForecastSpec
-from quantlab.engines.forecast.interface import Forecaster, training_targets, training_window
+from quantlab.engines.forecast.interface import WindowForecaster, training_targets
 from quantlab.engines.forecast.targets import trailing_target
 from quantlab.models.classical import trailing_mean
 
 FloatArray = NDArray[np.float64]
+BoolArray = NDArray[np.bool_]
 RETURN_LAGS = 5
 MEAN_WINDOWS = (5, 22)
 FEATURE_NAMES: tuple[str, ...] = (
@@ -98,7 +100,7 @@ class _GbmState:
 
 
 @dataclass(frozen=True)
-class GradientBoosting(Forecaster):
+class GradientBoosting(WindowForecaster):
     max_iter: int = 100
     learning_rate: float = 0.05
     max_depth: int = 3
@@ -110,6 +112,13 @@ class GradientBoosting(Forecaster):
     description: ClassVar[str] = "Pooled gradient-boosted trees on fixed lag features."
     supported_targets: ClassVar[frozenset[str]] = frozenset(
         {"return", "realised_variance", "direction"}
+    )
+    tunable: ClassVar[tuple[str, ...]] = (
+        "max_iter",
+        "learning_rate",
+        "max_depth",
+        "min_samples_leaf",
+        "l2_regularization",
     )
 
     def __post_init__(self) -> None:
@@ -125,12 +134,17 @@ class GradientBoosting(Forecaster):
     def min_history(self, spec: ForecastSpec) -> int:
         return FEATURE_LOOKBACK + spec.horizon + self.min_rows
 
-    def fit(self, view: PITView, spec: ForecastSpec, seed: int) -> _GbmState:
-        window = training_window(view, spec)
+    def warmup(self, spec: ForecastSpec) -> int:
+        return FEATURE_LOOKBACK
+
+    def fit_rows(
+        self, window: FloatArray, spec: ForecastSpec, seed: int, rows: BoolArray
+    ) -> _GbmState:
         y = training_targets(window, spec)
         x = lag_features(window, spec.target, spec.horizon)
         ok = np.isfinite(y)
         ok[:FEATURE_LOOKBACK] = False  # rows without a complete feature lookback
+        ok &= rows[:, None]
         yy, xx = y[ok], x[ok]
         scale = float(yy.std()) if len(yy) else 0.0
         floor = float("nan")
@@ -152,15 +166,14 @@ class GradientBoosting(Forecaster):
             model.fit(xx, yy / scale)
         return _GbmState(spec.target, spec.horizon, model, scale, floor)
 
-    def predict(self, view: PITView, state: _GbmState) -> FloatArray:
-        need = max(FEATURE_LOOKBACK, state.horizon) + 1
-        r = view.returns(need)
-        n = r.shape[1]
-        if state.model is None or r.shape[0] < need:
-            return np.full(n, np.nan)
-        x = lag_features(r, state.target, state.horizon)[-1]  # [N, F]
+    @staticmethod
+    def _forecast(state: _GbmState, x: FloatArray) -> FloatArray:
+        """Forecasts for feature rows ``[M, F]``; NaN where the model or the current bar
+        is missing."""
+        out = np.full(x.shape[0], np.nan)
+        if state.model is None:
+            return out
         have = np.isfinite(x[:, 0])  # no forecast for an instrument without a current bar
-        out = np.full(n, np.nan)
         if bool(have.any()):
             with _THREADS.limit(limits=1, user_api="openmp"):
                 pred = state.model.predict(x[have])
@@ -170,3 +183,23 @@ class GradientBoosting(Forecaster):
         elif state.target == "direction":
             out = np.where(np.isfinite(out), np.clip(out, 0.01, 0.99), np.nan)
         return out
+
+    def predict_rows(
+        self, window: FloatArray, spec: ForecastSpec, state: _GbmState, rows: BoolArray
+    ) -> FloatArray:
+        out = np.full(window.shape, np.nan)
+        use = rows.copy()
+        use[: max(FEATURE_LOOKBACK, state.horizon)] = False  # as predict: needs the lookback
+        if state.model is None or not bool(use.any()):
+            return out
+        x = lag_features(window, state.target, state.horizon)[use]  # [R, N, F]
+        out[use] = self._forecast(state, x.reshape(-1, x.shape[-1])).reshape(x.shape[:2])
+        return out
+
+    def predict(self, view: PITView, state: _GbmState) -> FloatArray:
+        need = max(FEATURE_LOOKBACK, state.horizon) + 1
+        r = view.returns(need)
+        n = r.shape[1]
+        if state.model is None or r.shape[0] < need:
+            return np.full(n, np.nan)
+        return self._forecast(state, lag_features(r, state.target, state.horizon)[-1])

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased (2026-12-10, fifth session)
+
+- Hyperparameter tuning inside each training window for forecast models: a `search` on a model in a forecast spec (explicit grid, hard budget, purged k-fold with embargo or nested walk-forward, tuning score). Choices and cross-validation losses at every refit are stored with the run. A tuned model counts as one selection opportunity; the search is in the spec hash, so another grid is another trial (ADR 0003, tuning addendum). HAR and gradient boosting are tunable.
+
 ## Unreleased (2026-12-09, third session)
 
 - Sandbox verified at the container level; fixed an address-space limit that broke imports under Linux and the CPU-limit signal being ignored for PID 1.

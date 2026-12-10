@@ -1,6 +1,6 @@
 # quantlab: roadmap, status and next steps
 
-Last updated: 2026-12-09, fourth session, **paused on request**. See "Paused work" and "Weekend test checklist" below.
+Last updated: 2026-12-10, fifth session. Hyperparameter tuning finished on branch `build/tuning` (from `build/core`). See "Paused work" and "Weekend test checklist" below.
 
 Related: start with [`docs/getting-started.md`](docs/getting-started.md); decisions in [`docs/adr/`](docs/adr); working notes in [`docs/memory.md`](docs/memory.md); history in [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -12,7 +12,7 @@ Three background tasks were stopped mid-way. Their unfinished, **unreviewed and 
 
 | Task | What exists on `wip/paused-agents` | To finish |
 |---|---|---|
-| Hyperparameter tuning inside training windows | `engines/forecast/tuning.py` and edits to the forecast driver, interface, scoring, models and `domain/forecast.py`; no tests yet | Tests (known answer, purge and embargo, perturbation, calibration on noise), spec-hash stability for specs without a search, counting rule |
+| ~~Hyperparameter tuning inside training windows~~ | **Done 2026-12-10 on `build/tuning`**: brought over, tested, documented (ADR 0003 tuning addendum). Do not merge the tuning files from `wip/paused-agents` again. | Not done: tuning in HTML reports and CLI output beyond the run summary; an example spec in `examples/` |
 | Factor data and attribution | `data/adapters/french.py` with offline and live tests; an edit to `domain/hypothesis.py` | Attribution in evaluations and reports, `universe_variants` robustness check, simulation-based power, verification of the source's format and terms |
 | Custom forecasting models in the sandbox | `sandbox/models.py`, `sandbox/model_store.py`, edits to the child client, protocol, runner, pre-check and conformance | Conformance for models, registry hook, tools, tests at both isolation levels, image rebuild |
 
@@ -92,6 +92,7 @@ Use the record left by the build: `export QUANTLAB_HOME="$PWD/.quantlab"`.
 - [ ] The "Resolved" table in `docs/11-open-questions.md` and the nine ADRs: decisions were taken on your behalf; reverse any you disagree with.
 - [ ] Defaults in `.env.example`: significance 0.05 after Bonferroni, soft cap of 20 trials per family, holdout of 20% or five years.
 - [ ] Whether to push `build/core`, and whether to keep or discard `wip/paused-agents`.
+- [ ] Merge `build/tuning` into `build/core` if you accept the tuning counting rule: a tuned model counts as **one** selection opportunity whatever the grid size, and another grid is another trial (ADR 0003, tuning addendum). Reverse it if you would rather count every grid point.
 
 ### What I could not verify and you may want to probe
 
@@ -111,7 +112,7 @@ Use the record left by the build: `export QUANTLAB_HOME="$PWD/.quantlab"`.
 | M2 Backtest engine | Accepted | |
 | M3 Statistics library | Accepted | Measured limitations in `docs/memory.md` |
 | M4 Research record | Accepted | |
-| M5 Forecast evaluation and models | Accepted for point and probability forecasts | No hyperparameter tuning; no economic-value bridge; no quantile or distribution forecasts |
+| M5 Forecast evaluation and models | Accepted for point and probability forecasts | Tuning built (HAR, gradient boosting; `build/tuning`); no economic-value bridge; no quantile or distribution forecasts |
 | M6 Agent core and chat | Built, **not accepted** | No real model call has ever been made; no eval pass rate recorded |
 | M7 Knowledge | Built, mostly accepted | No extraction-model baseline; source policy and seed cards await your review |
 | M8 MCP server | Built, mostly accepted | You have not connected a client of your own; `agent_ask` not built |
@@ -119,7 +120,11 @@ Use the record left by the build: `export QUANTLAB_HOME="$PWD/.quantlab"`.
 | M10 Simulation lab | Accepted | Simulation through the agent is untested (the agent itself is) |
 | M11 Hardening | Partly | Not done: research-record browser, budget dashboard, prompt-log inspection, performance pass |
 
-## What the suites printed (2026-12-09, latest)
+## What the suites printed
+
+On `build/tuning`, 2026-12-10: `make check` ruff clean, pyright 0 errors, 4 contracts kept, **1268 passed, 30 skipped** (same container skips); `make test-stats` **93 passed** in 6 min 39 s. The MCP schema snapshot was regenerated: the only change is the optional `search` field on forecast model references.
+
+On `build/core`, 2026-12-09:
 
 - `make check`: ruff clean, pyright 0 errors, 4 import contracts kept, **1203 passed, 30 skipped** in about 90 s. The 30 skips are container tests, which skip when the Docker socket is unreachable (it is inside the build's command sandbox).
 - `pytest tests/sandbox` with Docker reachable: **136 passed**, none skipped.

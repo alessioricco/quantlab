@@ -46,6 +46,13 @@ The statistics are implemented in ``quantlab.engines.stats.forecast_tests`` and
 corrects for the number of specifications tried: that is the trial ledger's job, and
 each spec run on real data is one counted trial.
 
+Hyperparameter tuning. A model with a ``search`` in the spec arrives here as a
+``TunedForecaster`` (``quantlab.engines.forecast.tuning``): its ``fit`` chooses among the
+grid's configurations by cross-validation inside the training window of the view it is
+given, then fits the winner. The driver treats it as any other forecaster, so the
+forecasts it scores never feed back into a choice; it only records what was chosen at
+each refit (``ForecastResult.tuning``). A tuned model is one model in every comparison.
+
 The ledger. Real (non-synthetic) data cannot be evaluated without a recorded trial
 ticket. Determinism: results depend only on the panel, the spec and the forecasters'
 parameters; models are processed in sorted key order and each receives a seed derived
@@ -68,6 +75,7 @@ from quantlab.domain.specs import UNRECORDED, TrialTicket
 from quantlab.engines.forecast import scoring
 from quantlab.engines.forecast.interface import Forecaster, ForecastError
 from quantlab.engines.forecast.targets import realised_target
+from quantlab.engines.forecast.tuning import TunedForecaster, TunedState, TuningRecord
 from quantlab.engines.stats.forecast_tests import (
     clark_west_from_differential,
     diebold_mariano,
@@ -139,6 +147,9 @@ class ForecastResult:
     comparisons: list[Comparison]
     oos_r2: dict[str, float]  # model -> R2_OS vs the benchmark (return targets only)
     labels: list[str] = field(default_factory=list)
+    #: tuned model -> configuration chosen and cross-validation losses at each refit
+    #: (rows follow ``fit_index``). Empty when no model of the spec carries a search.
+    tuning: dict[str, TuningRecord] = field(default_factory=dict)
 
     def comparison(self, model: str, score: str) -> Comparison:
         for c in self.comparisons:
@@ -174,6 +185,8 @@ class ForecastResult:
                 out[f"{base}.cw_p"] = c.cw_p
         for model, r2 in self.oos_r2.items():
             out[f"{model}.oos_r2"] = r2
+        for model, record in self.tuning.items():
+            out.update(record.summary(model))
         return out
 
 
@@ -210,17 +223,10 @@ def _check_forecast(key: str, spec: ForecastSpec, out: Any, n: int, t: int) -> F
 
 
 def _cell_losses(score: str, y: FloatArray, f: FloatArray) -> FloatArray:
-    if score == "mse":
-        return scoring.squared_error(y, f)
-    if score == "mae":
-        return scoring.absolute_error(y, f)
-    if score == "qlike":
-        return scoring.qlike(y, f)
-    if score == "brier":
-        return scoring.brier_score(y, f)
-    if score == "log_loss":
-        return scoring.log_loss(y, f)
-    raise SpecError(f"unknown scoring rule '{score}'")
+    try:
+        return scoring.cell_losses(score, y, f)
+    except StatsInputError as exc:
+        raise SpecError(str(exc)) from exc
 
 
 def _period_mean(cells: FloatArray, mask: NDArray[np.bool_]) -> FloatArray:
@@ -309,18 +315,26 @@ def run_forecast_eval(
     refit = spec.scheme.refit_every
     fit_index = idx[::refit].copy()
     forecasts: dict[str, FloatArray] = {}
+    tuning: dict[str, TuningRecord] = {}
     for key in keys:
         model = forecasters[key]
         seed = derive_seed(spec.seed, key)
         out = np.full((n_t, n), np.nan)
         state: Any = None
+        tuned: list[TunedState] = []
         for j in range(n_t):
             t = int(idx[j])
             view = panel.view(t)
             if j % refit == 0:
                 state = model.fit(view, spec, seed)
+                if isinstance(state, TunedState):
+                    tuned.append(state)
             out[j] = _check_forecast(key, spec, model.predict(view, state), n, t)
         forecasts[key] = out
+        if isinstance(model, TunedForecaster):
+            # A record of choices already made; nothing below feeds back into them.
+            tuning[key] = TuningRecord.collect(model, spec, tuned)
+            labels.extend(tuning[key].labels(key))
 
     # --------------------------------------------------------------------- scoring
     have_y = np.isfinite(realised)
@@ -474,4 +488,5 @@ def run_forecast_eval(
         comparisons=comparisons,
         oos_r2=oos,
         labels=labels,
+        tuning=tuning,
     )
