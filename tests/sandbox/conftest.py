@@ -2,7 +2,8 @@
 
 ``level`` parametrises a test over both isolation levels. A level that cannot be used on
 this machine SKIPS with a visible warning: a skipped container run means container
-isolation was NOT verified here.
+isolation was NOT verified here. With ``QUANTLAB_REQUIRE_CONTAINER=1`` (set by the CI
+sandbox job and the release workflow) an unavailable container level FAILS instead.
 """
 
 from __future__ import annotations
@@ -31,6 +32,8 @@ def level(request: pytest.FixtureRequest, settings: SandboxSettings) -> str:
         ok, detail = probe_container(settings.docker_bin, settings.image)
         if not ok:
             message = f"container isolation NOT verified on this machine: {detail}"
+            if os.environ.get("QUANTLAB_REQUIRE_CONTAINER") == "1":
+                pytest.fail(message)  # the CI sandbox job and the release gate
             warnings.warn(message, stacklevel=1)
             pytest.skip(message)
     elif os.name != "posix":

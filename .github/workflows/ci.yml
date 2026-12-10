@@ -1,10 +1,28 @@
 name: check
-on: [push, pull_request]
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
 jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v5
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
       - run: uv sync --frozen --extra yahoo --extra mcp --extra pdf
       - run: make check
+
+  # The sandbox at both isolation levels on Linux: the image is built and container
+  # tests must run (QUANTLAB_REQUIRE_CONTAINER makes a skipped container test a failure).
+  sandbox:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --frozen --extra yahoo --extra mcp --extra pdf
+      - run: uv run python -m quantlab.sandbox.runner build
+      - run: uv run quantlab signal status
+      - run: uv run pytest tests/sandbox
+        env:
+          QUANTLAB_REQUIRE_CONTAINER: "1"

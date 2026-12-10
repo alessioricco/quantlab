@@ -1,0 +1,70 @@
+name: release
+# Pushing a tag vX.Y.Z publishes a GitHub Release, but only after every gate passes.
+# See docs/releasing.md.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: The tag agrees with pyproject.toml, uv.lock and CHANGELOG.md
+        run: python3 scripts/release.py check "$GITHUB_REF_NAME"
+      - name: The tagged commit is on main
+        run: git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+
+  check:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --frozen --extra yahoo --extra mcp --extra pdf
+      - run: make check
+
+  stats:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --frozen --extra yahoo --extra mcp --extra pdf
+      - run: make test-stats
+
+  sandbox:
+    needs: verify
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv sync --frozen --extra yahoo --extra mcp --extra pdf
+      - run: uv run python -m quantlab.sandbox.runner build
+      - run: uv run pytest tests/sandbox
+        env:
+          QUANTLAB_REQUIRE_CONTAINER: "1"
+
+  publish:
+    needs: [check, stats, sandbox]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+      - run: uv build
+      - run: python3 scripts/release.py notes "${GITHUB_REF_NAME#v}" > notes.md
+      - name: Create the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME" dist/*
+          --title "quantlab ${GITHUB_REF_NAME#v}"
+          --notes-file notes.md
+          --verify-tag

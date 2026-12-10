@@ -29,9 +29,11 @@ This file is the entry point. The design lives in `docs/`.
 | `docs/07-knowledge.md` | Touching source ingestion, strategy cards, or retrieval. |
 | `docs/08-mcp.md` | Touching the MCP server. |
 | `docs/11-open-questions.md` | Before assuming anything about markets, data vendors, hardware, or model providers. |
+| `docs/releasing.md` | Before bumping a version, tagging, or changing CI. |
 
 ## How to work
 
+- **Trunk-based.** `main` is always releasable. Work on short-lived branches and merge through a pull request with CI green. Every user-visible change adds a line under `## [Unreleased]` in `CHANGELOG.md`. Releases are tags; see `docs/releasing.md`.
 - **One milestone at a time**, in order. The order puts the trustworthy engines first and the conversational layer on top, because an eloquent agent over an unsound backtester is worse than no agent.
 - **Test first.** For statistical code especially: write the known-answer test and the calibration test before the implementation. See the testing doc.
 - **Implement statistical methods from their primary sources**, cite the paper in the module docstring, and validate against a reference implementation or a published worked example where one exists. Do not write a test statistic from memory.
