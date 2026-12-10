@@ -430,7 +430,7 @@ How to read it:
 - **MCS**: Hansen's model confidence set at 10%: the models that cannot be distinguished from the best.
 - For variance, read **QLIKE**. Squared error on variance is driven by a handful of extreme days and its test is unreliable.
 
-**Targets:** `return` (point), `realised_variance` (point), `direction` (probability). **Models:** `zero`, `historical_mean`, `random_walk`, `climatology`, `ar1`, `ewma`, `garch11`, `har`, `gbm` (gradient-boosted trees).
+**Targets:** `return` (point), `realised_variance` (point), `direction` (probability), `return_quantiles` (a whole distribution, section 6.4). **Models:** `zero`, `historical_mean`, `random_walk`, `climatology`, `ar1`, `ewma`, `garch11`, `har`, `gbm` (gradient-boosted trees), and for distributions `historical_quantiles`, `gaussian_ewma`, `gaussian_garch`, `fhs_ewma`.
 
 ### 6.2 Hyperparameter tuning, done inside the window
 
@@ -464,6 +464,26 @@ The rules: a tuned model counts as **one** model in the trial count, because the
 A forecast hypothesis has `kind: forecast`, exactly two models (the benchmark and the candidate), one named `model` and `score`, and the metric `forecast_skill`. It goes through the same lifecycle (power, registration, one-shot evaluation, one-shot holdout) with its own robustness checks: `subperiods`, `refit_frequency`, `window`. Every candidate model in every spec you explored counts as a selection opportunity. See [`examples/garch_forecast_hypothesis.yaml`](../examples/garch_forecast_hypothesis.yaml).
 
 ---
+
+### 6.4 Probability forecasts
+
+"What are the chances BTC falls more than 10% in a month?" needs a whole distribution, not one number. Target `return_quantiles` forecasts the quantiles of the h-day return: by default 19 of them, from 5% to 95%. "80% range from A to B" and "10% chance below C" both come straight from them.
+
+```yaml
+target: return_quantiles
+forecast_type: quantile
+horizon: 21
+benchmark: historical_quantiles
+models: [{name: historical_quantiles}, {name: fhs_ewma}, {name: gaussian_garch}]
+scheme: {min_train: 500, refit_every: 21}
+```
+
+- **Models:** `historical_quantiles` (the baseline: past returns, as they came), `gaussian_ewma` and `gaussian_garch` (a normal shape scaled by current volatility), and `fhs_ewma`, filtered historical simulation: past moves standardised by the volatility of their day, rescaled to today's, so the shape comes from the data and the size from now.
+- **Score:** `quantile_score`, twice the average pinball loss over the levels. It approximates the CRPS (a test checks it against the exact normal value) and is proper: a model gets its best expected score only by reporting the distribution it believes.
+- **Calibration**, reported for every model: how often the outcome fell below each quantile; whether the outer interval (90% by default) covered as often as it should (Kupiec's test); and whether the outcomes are spread evenly across the forecast distribution (PIT uniformity). A forecast can get the 90% range right and the shape wrong. On fat-tailed simulated returns, the normal models' ranges covered correctly while the PIT test caught their thin tails every time.
+- With a horizon over one day the outcomes overlap, and the calibration tests are then optimistic; the run says so.
+
+A forecast hypothesis can claim that one distribution forecast beats another (`score: quantile_score`), and goes through the usual lifecycle.
 
 ## 7. The simulation lab
 

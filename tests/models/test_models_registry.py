@@ -13,7 +13,7 @@ from quantlab.data.pit import synthetic_panel
 from quantlab.domain.errors import SpecError
 from quantlab.domain.forecast import BASELINE_TARGETS, ForecastSpec, ModelRef
 from quantlab.engines.forecast.interface import Forecaster
-from quantlab.models import baselines, classical, ml, registry
+from quantlab.models import baselines, classical, distribution, ml, registry
 
 EXPECTED = {
     "zero": baselines,
@@ -25,6 +25,10 @@ EXPECTED = {
     "garch11": classical,
     "har": classical,
     "gbm": ml,
+    "historical_quantiles": distribution,
+    "gaussian_ewma": distribution,
+    "gaussian_garch": distribution,
+    "fhs_ewma": distribution,
 }
 
 
@@ -35,7 +39,9 @@ def make_spec(target: str, models: list[dict[str, Any]], benchmark: str) -> Fore
         target=target,  # type: ignore[arg-type]
         models=models,  # type: ignore[arg-type]
         benchmark=benchmark,
-        forecast_type="probability" if target == "direction" else "point",
+        forecast_type={"direction": "probability", "return_quantiles": "quantile"}.get(
+            target, "point"
+        ),
     )
 
 
@@ -52,14 +58,19 @@ def test_lists_every_model_with_its_declaration_and_code_hash() -> None:
         assert entry["module"] == module.__name__
         source = inspect.getsource(module).encode()
         assert entry["code_hash"] == hashlib.sha256(source).hexdigest()
-        assert set(entry["supported_targets"]) <= {"return", "realised_variance", "direction"}
+        assert set(entry["supported_targets"]) <= {
+            "return",
+            "realised_variance",
+            "direction",
+            "return_quantiles",
+        }
         assert entry["supported_targets"]
         assert set(entry["nests"]) <= set(EXPECTED)
     assert listed["ewma"]["default_params"] == {"lam": 0.94, "lookback": 500, "min_obs": 20}
     assert listed["zero"]["default_params"] == {}
     assert listed["ar1"]["nests"] == ["historical_mean", "zero"]
     assert listed["historical_mean"]["nests"] == ["zero"]
-    assert len({m["code_hash"] for m in listed.values()}) == 3  # one per defining module
+    assert len({m["code_hash"] for m in listed.values()}) == 4  # one per defining module
 
 
 def test_baseline_flags_agree_with_the_table_specs_are_validated_against() -> None:
@@ -127,7 +138,12 @@ def test_conformance_fit_and_predict_on_synthetic_data(name: str) -> None:
     rng = np.random.default_rng(5)
     panel = synthetic_panel(rng.normal(0.0002, 0.01, (400, 3)))
     model = registry.build(ModelRef(name=name))
-    bench = {"return": "zero", "realised_variance": "random_walk", "direction": "climatology"}
+    bench = {
+        "return": "zero",
+        "realised_variance": "random_walk",
+        "direction": "climatology",
+        "return_quantiles": "historical_quantiles",
+    }
     for target in sorted(model.supported_targets):
         spec = make_spec(target, [{"name": bench[target]}], bench[target])
         need = model.min_history(spec)
@@ -135,7 +151,12 @@ def test_conformance_fit_and_predict_on_synthetic_data(name: str) -> None:
         state = model.fit(panel.view(need - 1), spec, 1)
         for t in (need - 1, need + 20):
             out = model.predict(panel.view(t), state)
-            assert out.shape == (3,)
+            if target == "return_quantiles":
+                assert spec.quantile_levels is not None
+                assert out.shape == (3, len(spec.quantile_levels))
+                assert (np.diff(out, axis=1) >= 0).all()  # no crossing quantiles
+            else:
+                assert out.shape == (3,)
             assert np.isfinite(out).all(), (name, target, t)
             if target == "realised_variance":
                 assert (out > 0).all()

@@ -5,6 +5,7 @@ All notable changes are recorded here, newest first, grouped by what they mean f
 ## [Unreleased]
 
 ### Added
+- **Probability forecasts.** Target `return_quantiles` forecasts the quantiles of the h-day return (19 levels by default) and is scored with `quantile_score` (proper; approximates the CRPS). Models `historical_quantiles` (baseline), `gaussian_ewma`, `gaussian_garch` and `fhs_ewma` (filtered historical simulation). Each run reports calibration: hit rate by level, Kupiec coverage of the outer interval, PIT uniformity. Works in forecast hypotheses.
 - `quantlab hypothesis revise <id> <file>` replaces a draft's spec (recorded; refused once registered).
 - **Forecast-to-trading bridge.** Signal `forecast` walks a registered forecasting model forward inside a backtest (its scores equal the forecast engine's forecasts bit for bit), and rule `vol_target` sizes positions by forecast volatility under a leverage cap. Direction forecasts trade through rule `sign` with a dead band. A forecast's economic value is then tested net of costs with the usual hypothesis lifecycle. Example: `examples/btc_vol_target_hypothesis.yaml`.
 - `quantlab data french --prices` also registers the daily factors as price indices (`french_factor_prices_daily`, MKT_RF, SMB, HML, RMW, CMA, MOM from 1926), treated as known at the close, so strategies can hold them; example `examples/ff_market_vol_timing_replication.yaml` replicates Moreira and Muir (2017) on the market factor.

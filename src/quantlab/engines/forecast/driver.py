@@ -73,6 +73,11 @@ from quantlab.domain.errors import LedgerError, SpecError
 from quantlab.domain.forecast import ForecastSpec
 from quantlab.domain.specs import UNRECORDED, TrialTicket
 from quantlab.engines.forecast import scoring
+from quantlab.engines.forecast.calibration import (
+    interval_coverage,
+    pit_uniformity_test,
+    pit_values_quantiles,
+)
 from quantlab.engines.forecast.interface import Forecaster, ForecastError
 from quantlab.engines.forecast.targets import realised_target
 from quantlab.engines.forecast.tuning import TunedForecaster, TunedState, TuningRecord
@@ -144,7 +149,7 @@ class ForecastResult:
     times: NDArray[np.int64]
     decision_index: NDArray[np.int64]  # row of the panel each decision was made at
     fit_index: NDArray[np.int64]  # panel rows at which models were (re)fitted
-    forecasts: dict[str, FloatArray]  # model -> [T, N]
+    forecasts: dict[str, FloatArray]  # model -> [T, N] ([T, N, Q] for return_quantiles)
     realised: FloatArray  # [T, N]
     losses: dict[str, dict[str, FloatArray]]  # score -> model -> [T] (NaN: nothing scored)
     scored_cells: dict[str, int]  # score -> number of cells scored
@@ -155,6 +160,10 @@ class ForecastResult:
     #: tuned model -> configuration chosen and cross-validation losses at each refit
     #: (rows follow ``fit_index``). Empty when no model of the spec carries a search.
     tuning: dict[str, TuningRecord] = field(default_factory=dict)
+    #: return_quantiles only: model -> calibration of its quantile forecasts on the
+    #: scored cells (hit rate per level, coverage of the outer central interval with
+    #: Kupiec's test, PIT uniformity). Pooled over instruments and decision times.
+    quantile_calibration: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def comparison(self, model: str, score: str) -> Comparison:
         for c in self.comparisons:
@@ -173,6 +182,11 @@ class ForecastResult:
             out[f"{score}.scored_cells"] = float(n)
         for model, cov in self.coverage.items():
             out[f"{model}.coverage"] = cov
+        for model, cal in self.quantile_calibration.items():
+            out[f"{model}.interval_coverage"] = float(cal["interval_coverage"])
+            out[f"{model}.interval_nominal"] = float(cal["interval_nominal"])
+            out[f"{model}.interval_kupiec_p"] = float(cal["interval_kupiec_p"])
+            out[f"{model}.pit_uniformity_p"] = float(cal["pit_uniformity_p"])
         for c in self.comparisons:
             base = f"{c.model}.{c.score}"
             out[base] = c.mean_loss
@@ -206,12 +220,34 @@ def required_history(spec: ForecastSpec, forecasters: dict[str, Forecaster]) -> 
     return max([spec.scheme.min_train, *(f.min_history(spec) for f in forecasters.values())])
 
 
+def _shape(spec: ForecastSpec, n: int) -> tuple[int, ...]:
+    """Shape of one decision's forecast: ``(N,)``, or ``(N, Q)`` for quantiles."""
+    if spec.target == "return_quantiles":
+        assert spec.quantile_levels is not None
+        return (n, len(spec.quantile_levels))
+    return (n,)
+
+
 def _check_forecast(key: str, spec: ForecastSpec, out: Any, n: int, t: int) -> FloatArray:
     arr = np.asarray(out, dtype=np.float64)
-    if arr.shape != (n,):
+    want = _shape(spec, n)
+    if arr.shape != want:
         raise ForecastError(
-            f"model '{key}' returned shape {arr.shape} at decision index {t}, expected ({n},)"
+            f"model '{key}' returned shape {arr.shape} at decision index {t}, expected {want}"
         )
+    if spec.target == "return_quantiles":
+        some, every = np.isfinite(arr).any(axis=1), np.isfinite(arr).all(axis=1)
+        if bool((some & ~every).any()) or bool(np.isinf(arr).any()):
+            raise ForecastError(
+                f"model '{key}' returned an incomplete or infinite quantile set at decision "
+                f"index {t}; give every level or none (NaN)"
+            )
+        if bool((np.diff(arr[every], axis=1) < 0.0).any()):
+            raise ForecastError(
+                f"model '{key}' returned crossing quantiles at decision index {t}; quantiles "
+                "must not decrease with the level"
+            )
+        return arr
     if bool(np.isinf(arr).any()):
         raise ForecastError(f"model '{key}' returned an infinite forecast at decision index {t}")
     ok = arr[np.isfinite(arr)]
@@ -227,9 +263,11 @@ def _check_forecast(key: str, spec: ForecastSpec, out: Any, n: int, t: int) -> F
     return arr
 
 
-def _cell_losses(score: str, y: FloatArray, f: FloatArray) -> FloatArray:
+def _cell_losses(
+    score: str, y: FloatArray, f: FloatArray, levels: tuple[float, ...] | None = None
+) -> FloatArray:
     try:
-        return scoring.cell_losses(score, y, f)
+        return scoring.cell_losses(score, y, f, levels=levels)
     except StatsInputError as exc:
         raise SpecError(str(exc)) from exc
 
@@ -324,7 +362,7 @@ def run_forecast_eval(
     for key in keys:
         model = forecasters[key]
         seed = derive_seed(spec.seed, key)
-        out = np.full((n_t, n), np.nan)
+        out = np.full((n_t, *_shape(spec, n)), np.nan)
         state: Any = None
         tuned: list[TunedState] = []
         for j in range(n_t):
@@ -350,6 +388,8 @@ def run_forecast_eval(
         raise SpecError("no realised target is available in the evaluation sample")
     for key in keys:
         ok = np.isfinite(forecasts[key])
+        if ok.ndim == 3:  # quantiles: a cell is forecast when every level is
+            ok = ok.all(axis=-1)
         coverage[key] = float((ok & have_y).sum() / n_y)
         have_f &= ok
     common = have_y & have_f
@@ -378,7 +418,9 @@ def run_forecast_eval(
         losses[score] = {}
         for key in keys:
             cells = np.full((n_t, n), np.nan)
-            cells[mask] = _cell_losses(score, realised[mask], forecasts[key][mask])
+            cells[mask] = _cell_losses(
+                score, realised[mask], forecasts[key][mask], spec.quantile_levels
+            )
             losses[score][key] = _period_mean(cells, mask)
 
     # ----------------------------------------------------------------- comparisons
@@ -472,6 +514,18 @@ def run_forecast_eval(
             except StatsInputError:
                 oos[key] = _NAN
 
+    quantile_calibration: dict[str, dict[str, Any]] = {}
+    if spec.target == "return_quantiles":
+        assert spec.quantile_levels is not None
+        levels = np.asarray(spec.quantile_levels)
+        y = realised[common]
+        for key in keys:
+            quantile_calibration[key] = _quantile_calibration(y, forecasts[key][common], levels)
+        labels.append(
+            "quantile calibration is pooled over instruments and decision times"
+            + (f"; overlapping {h}-bar outcomes make its tests optimistic" if h > 1 else "")
+        )
+
     return ForecastResult(
         spec_hash=spec.spec_hash(),
         dataset=panel.dataset,
@@ -497,4 +551,27 @@ def run_forecast_eval(
         oos_r2=oos,
         labels=labels,
         tuning=tuning,
+        quantile_calibration=quantile_calibration,
     )
+
+
+def _quantile_calibration(y: FloatArray, q: FloatArray, levels: FloatArray) -> dict[str, Any]:
+    """Calibration of quantile forecasts ``q`` ([cells, Q]) of outcomes ``y``."""
+    hit = {f"{lv:g}": float(np.mean(y <= q[:, k])) for k, lv in enumerate(levels)}
+    nominal = float(levels[-1] - levels[0])
+    try:
+        cov = interval_coverage(y, q[:, 0], q[:, -1], nominal)
+        cover, kupiec = float(cov.estimate), float(cov.p_value)
+    except StatsInputError:
+        cover, kupiec = _NAN, _NAN
+    try:
+        pit_p = float(pit_uniformity_test(pit_values_quantiles(y, q, levels)).p_value)
+    except StatsInputError:
+        pit_p = _NAN
+    return {
+        "hit_rate": hit,
+        "interval_nominal": nominal,
+        "interval_coverage": cover,
+        "interval_kupiec_p": kupiec,
+        "pit_uniformity_p": pit_p,
+    }

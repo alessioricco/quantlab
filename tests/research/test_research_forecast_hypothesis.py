@@ -721,3 +721,52 @@ def test_calibration_of_the_skill_test_and_interval_under_the_null(
         covered += res.ci_low <= 0.0 <= res.ci_high
     assert 0.02 <= rejected / n_sim <= 0.085
     assert 0.915 <= covered / n_sim <= 0.985
+
+
+def test_a_quantile_forecast_hypothesis_runs_its_whole_lifecycle(tmp_path: Path) -> None:
+    """Distribution forecasts through power, registration, evaluation and storage: on a
+    GARCH world, filtered historical simulation beats the historical quantiles."""
+    from researchkit import forecast_experiment, forecast_hypothesis, garch
+
+    from quantlab.research.forecast_runner import load_forecast_result
+
+    ctx = make_ctx(tmp_path)
+    ds = garch(ctx)
+    exp = forecast_experiment(
+        ctx,
+        ds,
+        target="return_quantiles",
+        forecast_type="quantile",
+        horizon=1,
+        benchmark="historical_quantiles",
+        models=[{"name": "historical_quantiles"}, {"name": "fhs_ewma", "params": {"min_obs": 100}}],
+        scheme={"min_train": 300, "refit_every": 50},
+    )
+    spec = forecast_hypothesis(
+        ctx,
+        ds,
+        experiment=exp,
+        model="fhs_ewma",
+        score="quantile_score",
+        minimum_effect=0.02,
+        title="FHS quantiles beat historical quantiles",
+        claim="Filtered historical simulation has a quantile score at least 2% lower than historical quantiles.",
+    )
+    registry = HypothesisRegistry(ctx.conn, ctx.store)
+    hid = registry.draft(spec)
+    assert registry.problems(spec) == []
+    power = estimate_power(ctx, spec)
+    assert power["minimum_detectable_effect"] > 0
+    registry.register(hid, user_confirmed=True)
+    ev = evaluate(ctx, hid)
+    assert ev.metric == "forecast_skill"
+    # Volatility is forecastable here, so the skill is positive and detected; its size
+    # (about 1% on this world) is below the 2% claimed, and the verdict says so.
+    assert ev.estimate > 0.0, ev.estimate
+    assert ev.rejects
+    assert ev.verdict.value == "not supported"
+    assert any("below the minimum effect" in r for r in ev.reasons)
+    stored = load_forecast_result(ctx, ev.trial_id)
+    cal = stored.quantile_calibration["fhs_ewma"]
+    assert 0.8 < cal["interval_coverage"] < 1.0
+    assert stored.forecasts["fhs_ewma"].ndim == 3

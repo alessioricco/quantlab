@@ -102,6 +102,7 @@ def save_forecast_result(ctx: ResearchContext, trial_id: int, result: ForecastRe
         "oos_r2": result.oos_r2,
         "labels": result.labels,
         "tuning": {model: record.as_dict() for model, record in result.tuning.items()},
+        "quantile_calibration": result.quantile_calibration,
         "summary": result.summary(),
     }
     # Python's json writes NaN/Infinity literals and reads them back; kept for round-trips.
@@ -146,6 +147,7 @@ def load_forecast_result(ctx: ResearchContext, trial_id: int) -> ForecastResult:
         labels=meta["labels"],
         # Runs stored before tuning existed have no "tuning" entry.
         tuning={m: TuningRecord.from_dict(d) for m, d in meta.get("tuning", {}).items()},
+        quantile_calibration=meta.get("quantile_calibration", {}),
     )
 
 

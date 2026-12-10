@@ -399,12 +399,17 @@ FAST_PARAMS: dict[str, dict[str, Any]] = {
     "garch11": {"min_obs": 100},
     "har": {"min_obs": 40},
     "gbm": {"max_iter": 15, "min_rows": 80, "min_samples_leaf": 20},
+    "gaussian_garch": {"min_obs": 100},
+    "fhs_ewma": {"min_obs": 60},
+    "historical_quantiles": {"min_obs": 60},
 }
 PERTURBATION_CASES = [
     ("return", "zero"),
     ("realised_variance", "random_walk"),
     ("direction", "climatology"),
+    ("return_quantiles", "historical_quantiles"),
 ]
+FORECAST_TYPE = {"direction": "probability", "return_quantiles": "quantile"}
 
 
 @pytest.mark.parametrize("window", ["expanding", "rolling"])
@@ -429,7 +434,7 @@ def test_perturbation_after_T_changes_nothing_before_T_for_every_builtin_model(
         models=[{"name": m, "params": FAST_PARAMS.get(m, {})} for m in names],
         benchmark=benchmark,
         scheme=scheme,
-        forecast_type="probability" if target == "direction" else "point",
+        forecast_type=FORECAST_TYPE.get(target, "point"),
         mcs_n_boot=100,
     )
     a = run_forecast_eval(synthetic_panel(ret), spec, registry.build_all(spec))

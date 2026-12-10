@@ -299,3 +299,65 @@ def test_parameter_domain_errors() -> None:
         log_loss(np.array([0.0, 1.0]), np.array([0.5, 0.5]), eps=0.0)
     with pytest.raises(StatsInputError):
         oos_r2(y, y, y)  # benchmark SSE is zero
+
+
+# ------------------------------------------------------------ quantile score (2026-12-10)
+
+
+def test_quantile_score_by_hand_and_against_sklearn() -> None:
+    from quantlab.engines.forecast.scoring import quantile_score
+
+    y = np.array([0.0, 1.0])
+    q = np.array([[-1.0, 0.0, 1.0], [-1.0, 0.0, 1.0]])
+    levels = np.array([0.1, 0.5, 0.9])
+    # y = 0: losses 0.1*1, 0, 0.1*1 -> mean 0.0667, times 2. y = 1: 0.1*2, 0.5*1, 0 -> 0.2333.
+    np.testing.assert_allclose(quantile_score(y, q, levels), [2 * 0.2 / 3, 2 * 0.7 / 3])
+    rng = np.random.default_rng(0)
+    yy = rng.normal(size=200)
+    qq = np.sort(rng.normal(size=(200, 3)), axis=1)
+    ours = quantile_score(yy, qq, levels).mean()
+    ref = 2 * np.mean([mean_pinball_loss(yy, qq[:, j], alpha=a) for j, a in enumerate(levels)])
+    assert ours == pytest.approx(ref, rel=1e-12)
+
+
+def test_quantile_score_approximates_the_normal_crps() -> None:
+    """Laio and Tamea (2007): CRPS is the integral of twice the pinball loss over the
+    levels; a fine even grid of normal quantiles must reproduce the closed form."""
+    from scipy.stats import norm
+
+    from quantlab.engines.forecast.scoring import crps_normal, quantile_score
+
+    levels = np.arange(1, 200) / 200.0
+    rng = np.random.default_rng(1)
+    y = rng.normal(0.3, 1.5, size=500)
+    mu, sigma = np.full(500, 0.1), np.full(500, 1.2)
+    q = mu[:, None] + sigma[:, None] * norm.ppf(levels)[None, :]
+    approx = quantile_score(y, q, levels).mean()
+    exact = crps_normal(y, mu, sigma).mean()
+    assert approx == pytest.approx(exact, rel=0.01)
+
+
+def test_quantile_score_is_lowest_for_the_true_quantiles() -> None:
+    from scipy.stats import norm
+
+    from quantlab.engines.forecast.scoring import quantile_score
+
+    levels = np.array([0.05, 0.25, 0.5, 0.75, 0.95])
+    y = np.random.default_rng(2).standard_normal(20_000)
+    truth = np.tile(norm.ppf(levels), (y.size, 1))
+    best = quantile_score(y, truth, levels).mean()
+    for wrong in (0.7 * truth, 1.4 * truth, truth + 0.2):
+        assert quantile_score(y, wrong, levels).mean() > best
+
+
+def test_quantile_score_refuses_bad_inputs() -> None:
+    from quantlab.engines.forecast.scoring import cell_losses, quantile_score
+    from quantlab.engines.stats.types import StatsInputError
+
+    y, q = np.zeros(2), np.zeros((2, 2))
+    with pytest.raises(StatsInputError, match="shape"):
+        quantile_score(y, np.zeros((2, 3)), [0.1, 0.9])
+    with pytest.raises(StatsInputError, match="strictly between"):
+        quantile_score(y, q, [0.0, 0.9])
+    with pytest.raises(StatsInputError, match="levels"):
+        cell_losses("quantile_score", y, q)

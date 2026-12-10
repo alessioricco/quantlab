@@ -295,8 +295,45 @@ def log_loss(outcome01: ArrayLike, prob: ArrayLike, eps: float = 1e-12) -> Float
     return -(oa * np.log(pa) + (1.0 - oa) * np.log1p(-pa))
 
 
-def cell_losses(score: str, y: ArrayLike, f: ArrayLike) -> FloatArray:
-    """Per-observation loss under a scoring rule named as in a forecast spec."""
+def quantile_score(y: ArrayLike, quantiles: ArrayLike, levels: ArrayLike) -> FloatArray:
+    """Quantile score of a set of quantile forecasts: twice the mean pinball loss over
+    the levels, per observation. ``quantiles`` is ``[n, Q]`` (row ``i`` the forecast
+    quantiles of ``y[i]`` at ``levels``).
+
+    Proper for the set of quantiles (Gneiting and Raftery 2007, section 6). Over an even
+    grid of levels it approximates the CRPS, which is the integral of twice the pinball
+    loss over all levels: Laio, F. and Tamea, S. (2007), "Verification tools for
+    probabilistic forecasts of continuous hydrological variables", Hydrology and Earth
+    System Sciences 11(4), 1267-1277, eq. 6. A test checks the approximation against
+    the closed-form normal CRPS (``crps_normal``)."""
+    ya = as_1d("y", y)
+    lv = as_1d("levels", levels)
+    if bool(np.any((lv <= 0.0) | (lv >= 1.0))):
+        raise StatsInputError("levels must lie strictly between 0 and 1")
+    try:
+        qa = np.asarray(quantiles, dtype=np.float64)
+    except (TypeError, ValueError) as exc:
+        raise StatsInputError("quantiles is not numeric") from exc
+    if qa.shape != (ya.shape[0], lv.shape[0]):
+        raise StatsInputError(
+            f"quantiles must have shape ({ya.shape[0]}, {lv.shape[0]}), got {qa.shape}"
+        )
+    if not bool(np.all(np.isfinite(qa))):
+        raise StatsInputError("quantiles contains NaN or infinite values")
+    diff = ya[:, None] - qa
+    loss = np.maximum(lv * diff, (lv - 1.0) * diff)
+    return np.asarray(2.0 * loss.mean(axis=1), dtype=np.float64)
+
+
+def cell_losses(
+    score: str, y: ArrayLike, f: ArrayLike, *, levels: ArrayLike | None = None
+) -> FloatArray:
+    """Per-observation loss under a scoring rule named as in a forecast spec
+    (``quantile_score`` needs the ``levels``; ``f`` is then ``[n, Q]``)."""
+    if score == "quantile_score":
+        if levels is None:
+            raise StatsInputError("quantile_score needs the quantile levels")
+        return quantile_score(y, f, levels)
     if score == "mse":
         return squared_error(y, f)
     if score == "mae":

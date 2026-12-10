@@ -777,7 +777,8 @@
         "default": "point",
         "enum": [
          "point",
-         "probability"
+         "probability",
+         "quantile"
         ],
         "title": "Forecast Type",
         "type": "string"
@@ -833,6 +834,21 @@
        "period": {
         "$ref": "#/$defs/Period"
        },
+       "quantile_levels": {
+        "anyOf": [
+         {
+          "items": {
+           "type": "number"
+          },
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Quantile Levels"
+       },
        "scheme": {
         "$ref": "#/$defs/SchemeSpec"
        },
@@ -844,7 +860,8 @@
           "mae",
           "qlike",
           "brier",
-          "log_loss"
+          "log_loss",
+          "quantile_score"
          ],
          "type": "string"
         },
@@ -872,7 +889,8 @@
         "enum": [
          "return",
          "realised_variance",
-         "direction"
+         "direction",
+         "return_quantiles"
         ],
         "title": "Target",
         "type": "string"
@@ -1097,7 +1115,8 @@
            "mae",
            "qlike",
            "brier",
-           "log_loss"
+           "log_loss",
+           "quantile_score"
           ],
           "type": "string"
          },
@@ -1373,7 +1392,8 @@
         "default": "point",
         "enum": [
          "point",
-         "probability"
+         "probability",
+         "quantile"
         ],
         "title": "Forecast Type",
         "type": "string"
@@ -1429,6 +1449,21 @@
        "period": {
         "$ref": "#/$defs/Period"
        },
+       "quantile_levels": {
+        "anyOf": [
+         {
+          "items": {
+           "type": "number"
+          },
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Quantile Levels"
+       },
        "scheme": {
         "$ref": "#/$defs/SchemeSpec"
        },
@@ -1440,7 +1475,8 @@
           "mae",
           "qlike",
           "brier",
-          "log_loss"
+          "log_loss",
+          "quantile_score"
          ],
          "type": "string"
         },
@@ -1468,7 +1504,8 @@
         "enum": [
          "return",
          "realised_variance",
-         "direction"
+         "direction",
+         "return_quantiles"
         ],
         "title": "Target",
         "type": "string"
@@ -1768,7 +1805,8 @@
            "mae",
            "qlike",
            "brier",
-           "log_loss"
+           "log_loss",
+           "quantile_score"
           ],
           "type": "string"
          },
@@ -2341,7 +2379,8 @@
         "default": "point",
         "enum": [
          "point",
-         "probability"
+         "probability",
+         "quantile"
         ],
         "title": "Forecast Type",
         "type": "string"
@@ -2397,6 +2436,21 @@
        "period": {
         "$ref": "#/$defs/Period"
        },
+       "quantile_levels": {
+        "anyOf": [
+         {
+          "items": {
+           "type": "number"
+          },
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Quantile Levels"
+       },
        "scheme": {
         "$ref": "#/$defs/SchemeSpec"
        },
@@ -2408,7 +2462,8 @@
           "mae",
           "qlike",
           "brier",
-          "log_loss"
+          "log_loss",
+          "quantile_score"
          ],
          "type": "string"
         },
@@ -2436,7 +2491,8 @@
         "enum": [
          "return",
          "realised_variance",
-         "direction"
+         "direction",
+         "return_quantiles"
         ],
         "title": "Target",
         "type": "string"
@@ -2604,7 +2660,8 @@
            "mae",
            "qlike",
            "brier",
-           "log_loss"
+           "log_loss",
+           "quantile_score"
           ],
           "type": "string"
          },
@@ -2964,7 +3021,8 @@
            "mae",
            "qlike",
            "brier",
-           "log_loss"
+           "log_loss",
+           "quantile_score"
           ],
           "type": "string"
          },
@@ -3728,7 +3786,8 @@
         "default": "point",
         "enum": [
          "point",
-         "probability"
+         "probability",
+         "quantile"
         ],
         "title": "Forecast Type",
         "type": "string"
@@ -3784,6 +3843,21 @@
        "period": {
         "$ref": "#/$defs/Period"
        },
+       "quantile_levels": {
+        "anyOf": [
+         {
+          "items": {
+           "type": "number"
+          },
+          "type": "array"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Quantile Levels"
+       },
        "scheme": {
         "$ref": "#/$defs/SchemeSpec"
        },
@@ -3795,7 +3869,8 @@
           "mae",
           "qlike",
           "brier",
-          "log_loss"
+          "log_loss",
+          "quantile_score"
          ],
          "type": "string"
         },
@@ -3823,7 +3898,8 @@
         "enum": [
          "return",
          "realised_variance",
-         "direction"
+         "direction",
+         "return_quantiles"
         ],
         "title": "Target",
         "type": "string"
@@ -3991,7 +4067,8 @@
            "mae",
            "qlike",
            "brier",
-           "log_loss"
+           "log_loss",
+           "quantile_score"
           ],
           "type": "string"
          },
@@ -4351,7 +4428,8 @@
            "mae",
            "qlike",
            "brier",
-           "log_loss"
+           "log_loss",
+           "quantile_score"
           ],
           "type": "string"
          },

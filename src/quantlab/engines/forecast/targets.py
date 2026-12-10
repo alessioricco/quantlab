@@ -40,7 +40,7 @@ from numpy.typing import NDArray
 from quantlab.domain.errors import SpecError
 
 FloatArray = NDArray[np.float64]
-TARGETS = ("return", "realised_variance", "direction")
+TARGETS = ("return", "realised_variance", "direction", "return_quantiles")
 
 
 def _window_values(ret: FloatArray, target: str, horizon: int) -> FloatArray:
@@ -62,7 +62,7 @@ def _window_values(ret: FloatArray, target: str, horizon: int) -> FloatArray:
         compounded = np.array(win[..., 0], dtype=np.float64)  # exactly the bar return
     else:
         compounded = np.asarray((1.0 + win).prod(axis=-1) - 1.0, dtype=np.float64)
-    if target == "return":
+    if target in ("return", "return_quantiles"):  # a quantile forecast is of the h-bar return
         return compounded
     return np.where(np.isfinite(compounded), (compounded > 0.0).astype(np.float64), np.nan)
 

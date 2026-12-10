@@ -47,6 +47,41 @@ def pit_values_normal(y: ArrayLike, mu: ArrayLike, sigma: ArrayLike) -> FloatArr
     return np.asarray(special.ndtr((ya - ma) / sa), dtype=np.float64)
 
 
+def pit_values_quantiles(y: ArrayLike, quantiles: ArrayLike, levels: ArrayLike) -> FloatArray:
+    """PIT values of quantile forecasts: the forecast CDF at ``y``, piecewise linear
+    through the points ``(quantiles[i, k], levels[k])``.
+
+    Outside the outermost quantiles the tail shape is unknown, so a value below the
+    lowest quantile gets half the lower tail's mass (``levels[0] / 2``) and one above
+    the highest gets ``1 - (1 - levels[-1]) / 2``. With bins whose edges are among the
+    levels (the default 5%-step levels with 10 bins) a uniformity test then counts the
+    same thing as counting outcomes between consecutive forecast quantiles, so the
+    interpolation does not affect it. ``quantiles`` must be non-decreasing in each row.
+    """
+    ya = as_1d("y", y)
+    lv = as_1d("levels", levels)
+    qa = np.asarray(quantiles, dtype=np.float64)
+    if qa.shape != (ya.shape[0], lv.shape[0]):
+        raise StatsInputError(f"quantiles must have shape ({ya.shape[0]}, {lv.shape[0]})")
+    if not bool(np.all(np.isfinite(qa))) or bool(np.any(np.diff(qa, axis=1) < 0.0)):
+        raise StatsInputError("quantiles must be finite and non-decreasing in each row")
+    k = (qa <= ya[:, None]).sum(axis=1)  # number of forecast quantiles at or below y
+    out = np.empty_like(ya)
+    below, above = k == 0, k == lv.shape[0]
+    out[below] = lv[0] / 2.0
+    out[above] = 1.0 - (1.0 - lv[-1]) / 2.0
+    mid = ~(below | above)
+    if bool(mid.any()):
+        i = np.flatnonzero(mid)
+        lo_q, hi_q = qa[i, k[i] - 1], qa[i, k[i]]
+        lo_l, hi_l = lv[k[i] - 1], lv[k[i]]
+        span = hi_q - lo_q
+        with np.errstate(invalid="ignore", divide="ignore"):
+            frac = np.where(span > 0.0, (ya[i] - lo_q) / span, 0.5)
+        out[i] = lo_l + frac * (hi_l - lo_l)
+    return out
+
+
 def pit_uniformity_test(pit: ArrayLike, *, bins: int = 10) -> TestResult:
     """Pearson chi-square test that PIT values are uniform on [0, 1].
 

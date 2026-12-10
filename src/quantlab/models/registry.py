@@ -38,6 +38,7 @@ from quantlab.models.baselines import (
     ZeroReturn,
 )
 from quantlab.models.classical import Garch11, Har
+from quantlab.models.distribution import FhsEwma, GaussianEwma, GaussianGarch, HistoricalQuantiles
 from quantlab.models.ml import GradientBoosting
 
 _CLASSES: tuple[type[Forecaster], ...] = (
@@ -50,6 +51,10 @@ _CLASSES: tuple[type[Forecaster], ...] = (
     Garch11,
     Har,
     GradientBoosting,
+    HistoricalQuantiles,
+    GaussianEwma,
+    GaussianGarch,
+    FhsEwma,
 )
 
 #: name -> factory taking the hyperparameters as keyword arguments.

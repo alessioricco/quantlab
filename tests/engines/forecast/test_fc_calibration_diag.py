@@ -174,3 +174,30 @@ def test_reliability_errors() -> None:
         reliability_curve(np.array([0.0, 1.0]), np.array([0.5, 1.1]))
     with pytest.raises(StatsInputError):
         reliability_curve(np.array([0.0, 1.0]), np.array([0.5, 0.5]), bins=0)
+
+
+# ------------------------------------------------------------ PIT of quantile forecasts
+
+
+def test_pit_of_quantile_forecasts_by_hand_and_calibration() -> None:
+    from scipy.stats import norm
+
+    from quantlab.engines.forecast.calibration import pit_uniformity_test, pit_values_quantiles
+
+    levels = np.array([0.1, 0.5, 0.9])
+    q = np.array([[-1.0, 0.0, 1.0]] * 5)
+    y = np.array([-2.0, -0.5, 0.0, 0.5, 3.0])
+    # Below the lowest: half the 10% tail; between: linear; above: 1 - half the tail.
+    np.testing.assert_allclose(pit_values_quantiles(y, q, levels), [0.05, 0.3, 0.5, 0.7, 0.95])
+    # Correct normal quantiles at 5% steps: PIT uniform (test size near nominal);
+    # quantiles half as wide: U-shaped, rejected.
+    lv = np.arange(1, 20) / 20.0
+    rng = np.random.default_rng(3)
+    p_ok, p_narrow = [], []
+    for _ in range(200):
+        yy = rng.standard_normal(500)
+        true_q = np.tile(norm.ppf(lv), (500, 1))
+        p_ok.append(pit_uniformity_test(pit_values_quantiles(yy, true_q, lv)).p_value)
+        p_narrow.append(pit_uniformity_test(pit_values_quantiles(yy, 0.5 * true_q, lv)).p_value)
+    assert abs(np.mean(np.array(p_ok) < 0.05) - 0.05) < 0.04
+    assert np.mean(np.array(p_narrow) < 0.05) > 0.99

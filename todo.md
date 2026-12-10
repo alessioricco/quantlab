@@ -171,7 +171,7 @@ On `build/core`, 2026-12-09:
 ## Next engineering steps, in order
 
 1. The trading bridge: built (`feature/forecast-bridge`). Next on it: direction trading studies, then broad ETFs, then individual stocks; first decide on H-2026-0005 (see "Now").
-2. A: probability forecasts (quantile and distribution forecasts; pinball loss and CRPS; interval coverage and PIT calibration tests), implemented from their primary sources.
+2. ~~A: probability forecasts~~: built on `feature/probability-forecasts` (target `return_quantiles`, `quantile_score`, four models, calibration diagnostics, lifecycle). Not built: Christoffersen conditional coverage; full density forecasts.
 3. B: live forecasts per ADR 0010 (the `live` scope and ledger kind, the exposure mark, reports).
 4. C: `quantlab ask`, the research desk (clarify, plan from a template, run, report folder, plain answer; its own eval scenarios).
 5. Agent instructions for the failed eval scenarios (`idea`, the soft cap, evaluating when asked, unsourced figures, injected text), then repeated eval rounds.

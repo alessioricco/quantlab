@@ -30,6 +30,7 @@ Scope of this pass
 
 from __future__ import annotations
 
+import itertools
 import math
 from typing import Any, Literal
 
@@ -38,15 +39,21 @@ from pydantic import Field, SerializerFunctionWrapHandler, model_serializer, mod
 from quantlab.domain.hashing import content_hash
 from quantlab.domain.specs import ParamValue, Period, Spec
 
-Target = Literal["return", "realised_variance", "direction"]
-ForecastType = Literal["point", "probability"]
-Score = Literal["mse", "mae", "qlike", "brier", "log_loss"]
+Target = Literal["return", "realised_variance", "direction", "return_quantiles"]
+ForecastType = Literal["point", "probability", "quantile"]
+Score = Literal["mse", "mae", "qlike", "brier", "log_loss", "quantile_score"]
+
+#: Default quantile levels of a ``return_quantiles`` forecast: 5% to 95% in steps of 5%.
+#: Twice the mean pinball loss over an even grid approximates the CRPS (Laio and Tamea
+#: 2007), so the score rewards the whole distribution, not a few of its points.
+DEFAULT_QUANTILE_LEVELS: tuple[float, ...] = tuple(round(0.05 * k, 2) for k in range(1, 20))
 
 #: Scoring rules allowed for each target; the first entries are the default.
 SCORES_BY_TARGET: dict[str, tuple[str, ...]] = {
     "return": ("mse", "mae"),
     "realised_variance": ("mse", "qlike"),
     "direction": ("brier", "log_loss"),
+    "return_quantiles": ("quantile_score",),
 }
 
 #: Scoring rules a hyperparameter search may minimise. Squared error is excluded for a
@@ -56,6 +63,7 @@ TUNING_SCORES_BY_TARGET: dict[str, tuple[str, ...]] = {
     "return": ("mse", "mae"),
     "realised_variance": ("qlike",),
     "direction": ("brier", "log_loss"),
+    "return_quantiles": ("quantile_score",),
 }
 
 #: Upper bound on the budget of one hyperparameter search.
@@ -66,6 +74,7 @@ FORECAST_TYPE_BY_TARGET: dict[str, str] = {
     "return": "point",
     "realised_variance": "point",
     "direction": "probability",
+    "return_quantiles": "quantile",
 }
 
 #: Naive baselines and the targets for which each is an acceptable benchmark. The model
@@ -82,6 +91,8 @@ BASELINE_TARGETS: dict[str, tuple[str, ...]] = {
     # be able to be judged against GARCH(1,1) or HAR, not only against naive forecasts.
     "garch11": ("realised_variance",),
     "har": ("realised_variance",),
+    # Empirical quantiles of past h-bar returns: the naive distribution forecast.
+    "historical_quantiles": ("return_quantiles",),
 }
 
 
@@ -250,6 +261,17 @@ class ForecastSpec(Spec):
     mcs_alpha: float = Field(default=0.10, gt=0, lt=1)
     mcs_n_boot: int = Field(default=1000, ge=100)
     seed: int = 0
+    # return_quantiles only: the levels forecast, strictly increasing in (0, 1); default
+    # DEFAULT_QUANTILE_LEVELS. Omitted from the dump when unset, so other specs keep
+    # their hashes.
+    quantile_levels: tuple[float, ...] | None = None
+
+    @model_serializer(mode="wrap")
+    def _omit_unused_levels(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        out: dict[str, Any] = handler(self)
+        if self.quantile_levels is None:
+            out.pop("quantile_levels", None)
+        return out
 
     @model_validator(mode="after")
     def _consistent(self) -> ForecastSpec:
@@ -271,6 +293,15 @@ class ForecastSpec(Spec):
             raise ValueError(
                 f"baseline '{bench}' is not a benchmark for target '{self.target}'; use one of {ok}"
             )
+        if self.target == "return_quantiles":
+            levels = self.quantile_levels or DEFAULT_QUANTILE_LEVELS
+            if len(levels) < 2 or any(not 0.0 < q < 1.0 for q in levels):
+                raise ValueError("quantile_levels needs at least two levels strictly inside (0, 1)")
+            if any(b <= a for a, b in itertools.pairwise(levels)):
+                raise ValueError("quantile_levels must be strictly increasing")
+            object.__setattr__(self, "quantile_levels", tuple(float(q) for q in levels))
+        elif self.quantile_levels is not None:
+            raise ValueError("quantile_levels applies only to target 'return_quantiles'")
         expected = FORECAST_TYPE_BY_TARGET[self.target]
         if self.forecast_type != expected:
             raise ValueError(
