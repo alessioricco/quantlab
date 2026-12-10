@@ -2092,6 +2092,43 @@
    "description": "Record a hypothesis as an editable draft. Nothing runs. Next: hypothesis_register after the user agrees.",
    "inputSchema": {
     "$defs": {
+     "AttributionSpec": {
+      "additionalProperties": false,
+      "description": "Factor attribution requested for a strategy hypothesis.\n\n``dataset`` is a dataset with a ``macro`` table of factor returns (for example\n``french_factors_daily``); ``factors`` are series of it. The strategy's net returns\nare regressed on them over the dates both share (``quantlab.research.attribution``\nstates the alignment rule). The result is supplementary: it never enters the\nverdict. ``snapshot`` pins the factor dataset's snapshot; ``None`` means the latest\none at evaluation, which the evaluation records.",
+      "properties": {
+       "dataset": {
+        "minLength": 1,
+        "title": "Dataset",
+        "type": "string"
+       },
+       "factors": {
+        "items": {
+         "type": "string"
+        },
+        "minItems": 1,
+        "title": "Factors",
+        "type": "array"
+       },
+       "snapshot": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Snapshot"
+       }
+      },
+      "required": [
+       "dataset",
+       "factors"
+      ],
+      "title": "AttributionSpec",
+      "type": "object"
+     },
      "BacktestSpec": {
       "additionalProperties": false,
       "properties": {
@@ -2398,6 +2435,17 @@
         ],
         "title": "Alternative",
         "type": "string"
+       },
+       "attribution": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/AttributionSpec"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null
        },
        "baseline": {
         "anyOf": [
@@ -3417,6 +3465,43 @@
    "description": "Check a hypothesis spec without recording anything. Returns the problems that would block registration. Free.",
    "inputSchema": {
     "$defs": {
+     "AttributionSpec": {
+      "additionalProperties": false,
+      "description": "Factor attribution requested for a strategy hypothesis.\n\n``dataset`` is a dataset with a ``macro`` table of factor returns (for example\n``french_factors_daily``); ``factors`` are series of it. The strategy's net returns\nare regressed on them over the dates both share (``quantlab.research.attribution``\nstates the alignment rule). The result is supplementary: it never enters the\nverdict. ``snapshot`` pins the factor dataset's snapshot; ``None`` means the latest\none at evaluation, which the evaluation records.",
+      "properties": {
+       "dataset": {
+        "minLength": 1,
+        "title": "Dataset",
+        "type": "string"
+       },
+       "factors": {
+        "items": {
+         "type": "string"
+        },
+        "minItems": 1,
+        "title": "Factors",
+        "type": "array"
+       },
+       "snapshot": {
+        "anyOf": [
+         {
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Snapshot"
+       }
+      },
+      "required": [
+       "dataset",
+       "factors"
+      ],
+      "title": "AttributionSpec",
+      "type": "object"
+     },
      "BacktestSpec": {
       "additionalProperties": false,
       "properties": {
@@ -3723,6 +3808,17 @@
         ],
         "title": "Alternative",
         "type": "string"
+       },
+       "attribution": {
+        "anyOf": [
+         {
+          "$ref": "#/$defs/AttributionSpec"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null
        },
        "baseline": {
         "anyOf": [

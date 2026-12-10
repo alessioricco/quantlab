@@ -269,6 +269,14 @@ Universe filters: `universe: {instruments: [...], min_price: 5, top_n_dollar_vol
 
 > **Prefer `test: stationary_bootstrap`.** The calibration suite found that the `hac` test with its default bandwidth rejects about 7% of the time at a nominal 5% when returns are serially correlated.
 
+**Factor attribution (optional, supplementary).** Ingest the Fama/French US research factors once with `uv run quantlab data french` (daily; `--frequency monthly` for the monthly files), then add to a strategy hypothesis:
+
+```yaml
+attribution: {dataset: french_factors_daily, factors: [MKT_RF, SMB5, HML, RMW, CMA, MOM]}
+```
+
+The evaluation then regresses the strategy's net returns on those factors (alpha and betas with HAC errors) and the report shows it in section 5. It never changes the verdict. The factor data are read only up to their own holdout boundary, so recent years may be left out; the report gives the coverage. The factors are US equity research portfolios in today's vintage: for crypto or non-US strategies the regression describes co-movement, not exposure to priced risks. Added on branch `build/factors` (10 December 2026).
+
 ### 4.4 A backtest without a hypothesis
 
 Useful for getting a feel for a dataset. It is still recorded and counted in the family you name.

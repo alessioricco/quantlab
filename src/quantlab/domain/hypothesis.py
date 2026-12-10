@@ -40,6 +40,12 @@ The fields that exist only for forecast hypotheses (``model``, ``score``) are om
 from the serialised form of a strategy hypothesis, so strategy specs dump, and therefore
 hash, exactly as they did before forecast hypotheses existed. A test pins the hashes of
 ``examples/planted_hypothesis.yaml``.
+
+``attribution`` (strategy only, optional: a factor dataset and the factors to regress
+the strategy's net returns on, reported as supplementary and never part of the verdict)
+follows the same rule: it is omitted from the dump when not set, so hypotheses written
+before it existed keep their hashes. It is not part of ``experiment_hash``: it changes
+what is reported about a run, not the run.
 """
 
 from __future__ import annotations
@@ -120,6 +126,36 @@ Experiment = Annotated[
 ]
 
 
+class AttributionSpec(Spec):
+    """Factor attribution requested for a strategy hypothesis.
+
+    ``dataset`` is a dataset with a ``macro`` table of factor returns (for example
+    ``french_factors_daily``); ``factors`` are series of it. The strategy's net returns
+    are regressed on them over the dates both share (``quantlab.research.attribution``
+    states the alignment rule). The result is supplementary: it never enters the
+    verdict. ``snapshot`` pins the factor dataset's snapshot; ``None`` means the latest
+    one at evaluation, which the evaluation records.
+    """
+
+    dataset: str = Field(min_length=1)
+    factors: tuple[str, ...] = Field(min_length=1)
+    snapshot: str | None = None
+
+    @field_validator("factors")
+    @classmethod
+    def _distinct(cls, v: tuple[str, ...]) -> tuple[str, ...]:
+        if any(not f for f in v):
+            raise ValueError("attribution factor names must be non-empty")
+        if len(set(v)) != len(v):
+            raise ValueError("attribution lists a factor twice")
+        if "RF" in v:
+            raise ValueError(
+                "RF is the risk-free rate, not a factor: net returns are already in excess "
+                "of cash (docs/05-engines.md)"
+            )
+        return v
+
+
 class HypothesisSpec(Spec):
     family: str = Field(pattern=r"^[a-z0-9][a-z0-9\-]*$")
     title: str = Field(min_length=5)
@@ -147,6 +183,8 @@ class HypothesisSpec(Spec):
     kill_criteria: str = Field(min_length=10)
     published_claim: bool = False
     replication_differences: str = ""
+    # Strategy only, optional: factor attribution reported as supplementary.
+    attribution: AttributionSpec | None = None
 
     @field_validator("robustness_plan")
     @classmethod
@@ -173,6 +211,9 @@ class HypothesisSpec(Spec):
         if self.kind == "strategy":
             for name in FORECAST_ONLY_FIELDS:
                 out.pop(name, None)
+        # Absent from the dump when unset, so specs written before it keep their hashes.
+        if self.attribution is None:
+            out.pop("attribution", None)
         return out
 
     @model_validator(mode="after")
@@ -219,6 +260,11 @@ class HypothesisSpec(Spec):
         exp = self.experiment
         if not isinstance(exp, ForecastSpec):
             raise ValueError("a forecast hypothesis needs a forecast-evaluation experiment")
+        if self.attribution is not None:
+            raise ValueError(
+                "factor attribution is for strategy hypotheses: a forecast comparison has no "
+                "return series to attribute"
+            )
         if self.baseline is not None:
             raise ValueError(
                 "a forecast hypothesis has no separate baseline spec: the baseline is the "

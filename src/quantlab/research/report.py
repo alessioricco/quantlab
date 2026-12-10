@@ -212,6 +212,32 @@ def _forecast_result(ctx: ResearchContext, e: dict[str, Any]) -> list[str]:
     return [*out, *_robustness_lines(e)]
 
 
+def _attribution_lines(a: dict[str, Any] | None) -> list[str]:
+    """Factor attribution, supplementary (``quantlab.research.attribution``)."""
+    if not a:
+        return []
+    head = (
+        f"- Factor attribution on `{a['dataset']}` (snapshot {str(a['snapshot'])[:12]}, read as "
+        f"known just before its holdout, {a['read_as_of']}); supplementary, not used for the verdict"
+    )
+    if a.get("problem"):
+        return [head, f"  - Not reported: {a['problem']}"]
+    out = [
+        head,
+        f"  - {a['n_periods']} factor periods, {a['first_date']} to {a['last_date']}; "
+        f"{a['strategy_bars_used']} of {a['strategy_bars_total']} strategy bars used "
+        f"({a['coverage']:.0%})",
+        f"  - Alpha: {_f(a['alpha_ann'])} a year (HAC t {_f(a['alpha_t_hac'], 2)}, "
+        f"p = {_f(a['alpha_p_hac'])}, {a['hac_lags']} lags); R-squared {_f(a['r2'], 3)}",
+    ]
+    out += [
+        f"  - Beta on {name}: {_f(beta, 3)} (HAC t {_f(a['beta_t_hac'][name], 2)})"
+        for name, beta in a["betas"].items()
+    ]
+    out += [f"  - {label}" for label in a.get("labels", [])]
+    return out
+
+
 def _strategy_method(spec: HypothesisSpec) -> list[str]:
     exp = spec.backtest
     c = exp.costs
@@ -244,6 +270,7 @@ def _strategy_result(
         f"- {k}: {_f(v)} (supplementary, not used for the verdict)"
         for k, v in e["supplementary"].items()
     ]
+    out += _attribution_lines(e.get("attribution"))
     if e["baseline_trial_id"] is not None:
         b = ledger.get(e["baseline_trial_id"])["headline"] or {}
         out += [

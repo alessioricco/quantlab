@@ -31,6 +31,7 @@ from quantlab.engines.backtest.engine import load_panel_for
 from quantlab.engines.stats import hac, multiple, sharpe
 from quantlab.engines.stats.types import StatsInputError
 from quantlab.research import lockbox, robustness
+from quantlab.research.attribution import factor_attribution
 from quantlab.research.context import ResearchContext
 from quantlab.research.hypotheses import Hypothesis, HypothesisRegistry
 from quantlab.research.inference import (
@@ -108,6 +109,9 @@ class Evaluation(BaseModel):
     limitations: list[str]
     verdict: Verdict
     reasons: list[str]
+    #: Factor attribution (``quantlab.research.attribution``), when the hypothesis asks
+    #: for it. Supplementary: never used for the verdict. Absent in older evaluations.
+    attribution: dict[str, Any] | None = None
 
 
 class HoldoutEvaluation(BaseModel):
@@ -350,6 +354,10 @@ def evaluate(ctx: ResearchContext, hypothesis_id: str, *, initiator: str = "user
     if spec.published_claim and verdict is Verdict.NOT_SUPPORTED:
         verdict = Verdict.NOT_REPLICATED
     summary = run.result.summary()
+    attributed = None
+    if spec.attribution is not None:
+        # Computed after the verdict's inputs and passed to nothing that decides it.
+        attributed = factor_attribution(ctx, spec.attribution, run.result.times, strat).as_dict()
     evaluation = Evaluation(
         hypothesis_id=hypothesis_id,
         scope="exploration",
@@ -387,6 +395,7 @@ def evaluate(ctx: ResearchContext, hypothesis_id: str, *, initiator: str = "user
         limitations=card.limitations(),
         verdict=verdict,
         reasons=list(decision.reasons),
+        attribution=attributed,
     )
     registry.record_evaluation(
         hypothesis_id, evaluation.model_dump(mode="json"), verdict, spec.experiment_hash()

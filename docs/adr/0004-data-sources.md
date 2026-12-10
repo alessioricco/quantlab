@@ -24,3 +24,12 @@ Open questions 1 to 4 asked which markets and sources matter. The user's instruc
 - Cross-sectional results on either dataset carry a survivorship caveat that reports print. Verdicts on equity cross-sections from Yahoo data should be read as upper bounds.
 - Crypto pairs that were delisted are absent; a universe of "today's large pairs" flatters momentum-type strategies.
 - No paid vendor was chosen; that remains the user's decision.
+
+## Addendum, 2026-12-10: academic factor library
+
+The Kenneth R. French Data Library is added for factor attribution (`data/adapters/french.py`, `quantlab data french`): US research factors MKT_RF, SMB, HML, RMW, CMA, MOM, RF and SMB5 (the five-factor file's SMB), daily or monthly, stored as a `macro` table in decimal returns. Format and URLs were checked against the live site on 2026-12-09 and re-checked by the live contract test on 2026-12-10.
+
+- **Knowledge time is assumed**: the source publishes no release times. An observation of month M is knowable from the first day of month M+3. This is conservative against the one observation available (October data not yet posted on 9 December).
+- **No vintages**: the library republishes the whole history after CRSP revisions and method changes. Values are today's vintage. The data card says so, and the attribution says a regression on them describes exposure to the factors as defined now.
+- **Terms**: the site and files carry a copyright notice and state no licence, terms of use or rule on automated access. The data are downloaded for personal research, cached under the research home and not committed or redistributed.
+- **Lockbox**: a factor dataset gets a holdout boundary like any other, and attribution reads only before it. The cost is that attribution of recent exploration periods may be cut short, and holdout evaluations carry no attribution.

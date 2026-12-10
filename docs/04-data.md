@@ -18,7 +18,7 @@
 | `universe_membership` | universe_id, instrument_id, start, end, knowledge_time | Point-in-time index or screen membership. |
 | `fundamentals` | instrument_id, fiscal_period_end, item, value, knowledge_time (filing or publication time) | The gap between period end and publication is where look-ahead usually hides. |
 | `macro` | series_id, event_time (reference period), value, knowledge_time (release time), vintage | Use vintage data where the source provides it. |
-| `factor_returns` | factor_id, event_time, value, knowledge_time | Published research factors for baselines and attribution. |
+| `factor_returns` | factor_id, event_time, value, knowledge_time | Published research factors for baselines and attribution. As built, factor returns are stored in the `macro` table (`series_id` is the factor) of their own dataset; see `data/adapters/french.py`. |
 | `calendar` | exchange, session date, open, close, early-close flag | Drives bar alignment and execution timing. |
 
 Instruments in scope for the first version: equities and exchange-traded funds, index and commodity futures (as continuous series with documented roll rules, plus the individual contracts where available), spot foreign exchange, and major crypto pairs. Which of these the user cares about is an open question; build the schema for all and adapters only for what is asked.

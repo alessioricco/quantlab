@@ -1,6 +1,6 @@
 # quantlab: roadmap, status and next steps
 
-Last updated: 2026-12-10, fifth session. Hyperparameter tuning finished on branch `build/tuning` (from `build/core`). See "Paused work" and "Weekend test checklist" below.
+Last updated: 2026-12-10, fifth session. Hyperparameter tuning finished on branch `build/tuning` (from `build/core`); factor data and attribution on `build/factors` (from `build/tuning`, so it contains both). See "Paused work" and "Weekend test checklist" below.
 
 Related: start with [`docs/getting-started.md`](docs/getting-started.md); decisions in [`docs/adr/`](docs/adr); working notes in [`docs/memory.md`](docs/memory.md); history in [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -13,7 +13,7 @@ Three background tasks were stopped mid-way. Their unfinished, **unreviewed and 
 | Task | What exists on `wip/paused-agents` | To finish |
 |---|---|---|
 | ~~Hyperparameter tuning inside training windows~~ | **Done 2026-12-10 on `build/tuning`**: brought over, tested, documented (ADR 0003 tuning addendum). Do not merge the tuning files from `wip/paused-agents` again. | Not done: tuning in HTML reports and CLI output beyond the run summary; an example spec in `examples/` |
-| Factor data and attribution | `data/adapters/french.py` with offline and live tests; an edit to `domain/hypothesis.py` | Attribution in evaluations and reports, `universe_variants` robustness check, simulation-based power, verification of the source's format and terms |
+| ~~Factor data and attribution~~ | **Done 2026-12-10 on `build/factors`**: French adapter, `quantlab data french`, `attribution` in strategy hypotheses, shown in reports; live format check passed. | Still parked on `wip/paused-agents`, **not taken**: a `universe_variants` robustness check and `power_method: simulation` (the stopped agent had started them in `domain/hypothesis.py`; unrelated to factors, no engine code yet) |
 | Custom forecasting models in the sandbox | `sandbox/models.py`, `sandbox/model_store.py`, edits to the child client, protocol, runner, pre-check and conformance | Conformance for models, registry hook, tools, tests at both isolation levels, image rebuild |
 
 Because the sandbox child client was edited on that branch, the image must be rebuilt after any merge of it.
@@ -92,7 +92,8 @@ Use the record left by the build: `export QUANTLAB_HOME="$PWD/.quantlab"`.
 - [ ] The "Resolved" table in `docs/11-open-questions.md` and the nine ADRs: decisions were taken on your behalf; reverse any you disagree with.
 - [ ] Defaults in `.env.example`: significance 0.05 after Bonferroni, soft cap of 20 trials per family, holdout of 20% or five years.
 - [ ] Whether to push `build/core`, and whether to keep or discard `wip/paused-agents`.
-- [ ] Merge `build/tuning` into `build/core` if you accept the tuning counting rule: a tuned model counts as **one** selection opportunity whatever the grid size, and another grid is another trial (ADR 0003, tuning addendum). Reverse it if you would rather count every grid point.
+- [ ] Try `quantlab data french`, then add `attribution: {dataset: french_factors_daily, factors: [MKT_RF, SMB5, HML, RMW, CMA, MOM]}` to an ETF strategy hypothesis of your own and read section 5 of its report. Existing hypotheses cannot gain attribution: their evaluations are frozen.
+- [ ] Merge `build/tuning` (or `build/factors`, which contains it) into `build/core` if you accept the tuning counting rule: a tuned model counts as **one** selection opportunity whatever the grid size, and another grid is another trial (ADR 0003, tuning addendum). Reverse it if you would rather count every grid point.
 
 ### What I could not verify and you may want to probe
 
@@ -121,6 +122,8 @@ Use the record left by the build: `export QUANTLAB_HOME="$PWD/.quantlab"`.
 | M11 Hardening | Partly | Not done: research-record browser, budget dashboard, prompt-log inspection, performance pass |
 
 ## What the suites printed
+
+On `build/factors`, 2026-12-10: `make check` **1305 passed, 30 skipped**, ruff, pyright and contracts clean; `pytest -m live tests/live/test_live_french.py` passed against the live site. `make test-stats` not re-run for this branch (no change under stats, backtest, forecast or the point-in-time API). MCP snapshot regenerated: only the optional `attribution` field was added.
 
 On `build/tuning`, 2026-12-10: `make check` ruff clean, pyright 0 errors, 4 contracts kept, **1268 passed, 30 skipped** (same container skips); `make test-stats` **93 passed** in 6 min 39 s. The MCP schema snapshot was regenerated: the only change is the optional `search` field on forecast model references.
 

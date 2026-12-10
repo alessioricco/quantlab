@@ -199,6 +199,36 @@ def data_yahoo(
         console.print(f"  caveat: {line}")
 
 
+@data_app.command("french")
+def data_french(
+    frequency: str = typer.Option("daily", help="daily or monthly"),
+    dataset_id: str | None = typer.Option(None, help="default: french_factors_<frequency>"),
+) -> None:
+    """Download the Fama/French US research factors (Kenneth R. French Data Library) and
+    register a snapshot, for factor attribution of strategy hypotheses."""
+    from quantlab.data.adapters import french
+
+    if frequency not in ("daily", "monthly"):
+        raise typer.BadParameter("frequency must be 'daily' or 'monthly'")
+    ctx = _ctx()
+    m = french.ingest(
+        ctx.store,
+        frequency=frequency,  # type: ignore[arg-type]
+        dataset_id=dataset_id,
+        cache_dir=ctx.settings.home / "raw" / "french",
+    )
+    console.print(
+        f"dataset {m.dataset_id} snapshot {m.snapshot_id}: {m.tables['macro'].rows} factor "
+        f"values; holdout starts {ctx.store.holdout_start(m.dataset_id).date()}"
+    )
+    console.print(
+        "  series: MKT_RF, SMB, HML, RMW, CMA, MOM, RF, SMB5 (SMB5 is the five-factor SMB). "
+        "Name them under 'attribution' in a strategy hypothesis."
+    )
+    for line in ctx.store.card(m.dataset_id).limitations():
+        console.print(f"  caveat: {line}")
+
+
 @data_app.command("list")
 def data_list() -> None:
     ctx = _ctx()

@@ -29,7 +29,7 @@ PIT data ─▶ signal(s) ─▶ portfolio construction ─▶ target weights �
 
 ### Outputs
 
-Per-period gross and net returns, positions, trades, turnover, costs by component; summary metrics (annualised return and volatility, Sharpe and Sortino, maximum drawdown and its duration, hit rate, skewness and kurtosis, turnover, average holding period, exposure statistics); attribution against baseline and against available factor returns (alpha and betas with HAC errors); a capacity estimate (the capital at which impact costs erase half the net return, under the cost model); subperiod tables.
+Per-period gross and net returns, positions, trades, turnover, costs by component; summary metrics (annualised return and volatility, Sharpe and Sortino, maximum drawdown and its duration, hit rate, skewness and kurtosis, turnover, average holding period, exposure statistics); attribution against baseline and against available factor returns (alpha and betas with HAC errors; factor attribution is requested per strategy hypothesis and computed at evaluation, `research/attribution.py`, supplementary only); a capacity estimate (the capital at which impact costs erase half the net return, under the cost model); subperiod tables.
 
 ### Implementation notes
 
