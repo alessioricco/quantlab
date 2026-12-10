@@ -204,6 +204,7 @@ def run_backtest(
     if panel.dataset != spec.dataset:
         raise SpecError(f"panel is for dataset '{panel.dataset}', spec is for '{spec.dataset}'")
     definition, params = signals.resolve(spec.signal)
+    score = definition.scorer(params)  # fresh state for this run if the signal has any
     ex, costs = spec.execution, spec.costs
     t_all, n = panel.n_times, panel.n_instruments
     first = panel.first_index
@@ -268,7 +269,7 @@ def run_backtest(
         # 3. Decide (after the close of t), then execute whatever is due at this close.
         if (t - first) % spec.rebalance_every == 0:
             view = panel.view(t)
-            scores = signals.transform(definition.fn(view, params), spec.signal.transform)
+            scores = signals.transform(score(view, params), spec.signal.transform)
             scores = np.where(_eligible(view, spec), scores, np.nan)
             scheduled[t + ex.lag_bars] = target_weights(scores, spec.portfolio, view)
         if t in scheduled:

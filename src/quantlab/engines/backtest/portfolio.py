@@ -11,11 +11,31 @@ from quantlab.domain.specs import PortfolioSpec
 FloatArray = NDArray[np.float64]
 
 
+def _vol_target(vol: FloatArray, spec: PortfolioSpec) -> FloatArray:
+    """Long ``target_vol / (k * vol_i)`` in each instrument with a positive forecast
+    volatility; scaled down (never up) to ``gross_exposure``, then clipped to
+    ``max_weight``. A non-positive or missing volatility gets no position."""
+    assert spec.target_vol is not None
+    w = np.zeros(vol.shape[0])
+    ok = np.isfinite(vol) & (vol > 0)
+    k = int(ok.sum())
+    if k == 0:
+        return w
+    w[ok] = spec.target_vol / (k * vol[ok])
+    gross = float(w.sum())
+    if gross > spec.gross_exposure:
+        w *= spec.gross_exposure / gross
+    if spec.max_weight is not None:
+        w = np.minimum(w, spec.max_weight)
+    return w
+
+
 def target_weights(scores: FloatArray, spec: PortfolioSpec, view: PITView) -> FloatArray:
     """Target weights for one decision. Instruments with a NaN score get zero.
 
     Weights are scaled so that the sum of absolute weights equals ``gross_exposure``
-    (long-short rules are dollar-neutral). ``max_weight`` then clips each name without
+    (long-short rules are dollar-neutral), except under ``vol_target``, where exposure
+    follows the forecast volatility and ``gross_exposure`` is only a cap. ``max_weight`` then clips each name without
     renormalising, so a binding cap reduces gross exposure rather than concentrating the
     excess elsewhere.
     """
@@ -49,6 +69,8 @@ def target_weights(scores: FloatArray, spec: PortfolioSpec, view: PITView) -> Fl
         w[idx] = x
     elif spec.rule == "sign":
         w[idx] = np.sign(x)
+    elif spec.rule == "vol_target":
+        return _vol_target(scores, spec)
 
     if spec.vol_scale_lookback is not None:
         r = view.returns(spec.vol_scale_lookback)

@@ -7,9 +7,17 @@ An experiment is a document, not code: easy to validate, diff, hash, store and r
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from quantlab.domain.hashing import content_hash
 from quantlab.domain.timeutil import ensure_utc, parse_utc
@@ -61,15 +69,51 @@ class SignalSpec(Spec):
 
 
 class PortfolioSpec(Spec):
-    """Turn scores into target weights (fractions of net asset value)."""
+    """Turn scores into target weights (fractions of net asset value).
+
+    ``vol_target`` reads each score as the instrument's forecast annualised volatility
+    (what the ``forecast`` signal gives for a variance target) and holds
+    ``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an
+    equal share of the risk budget each, ignoring correlations. Exposure is not rescaled
+    up; ``gross_exposure`` is a leverage cap that scales it down when exceeded.
+    ``target_vol`` is omitted from the serialised form when unset, so specs written
+    before it existed keep their hashes.
+    """
 
     rule: Literal[
-        "long_short_quantile", "long_only_quantile", "rank_weighted", "signal_proportional", "sign"
+        "long_short_quantile",
+        "long_only_quantile",
+        "rank_weighted",
+        "signal_proportional",
+        "sign",
+        "vol_target",
     ]
     quantile: float = Field(default=0.2, gt=0, le=0.5)
     gross_exposure: float = Field(default=1.0, gt=0)
     max_weight: float | None = Field(default=None, gt=0)
     vol_scale_lookback: int | None = Field(default=None, ge=2)
+    target_vol: float | None = Field(default=None, gt=0)
+
+    @model_validator(mode="after")
+    def _vol_target(self) -> PortfolioSpec:
+        if self.rule == "vol_target":
+            if self.target_vol is None:
+                raise ValueError("rule 'vol_target' needs target_vol (annualised, e.g. 0.15)")
+            if self.vol_scale_lookback is not None:
+                raise ValueError(
+                    "vol_scale_lookback does not apply to rule 'vol_target': the scores are "
+                    "already the volatility it targets"
+                )
+        elif self.target_vol is not None:
+            raise ValueError("target_vol applies only to rule 'vol_target'")
+        return self
+
+    @model_serializer(mode="wrap")
+    def _omit_unset_target(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+        out: dict[str, Any] = handler(self)
+        if self.target_vol is None:
+            out.pop("target_vol", None)
+        return out
 
 
 class ExecutionSpec(Spec):

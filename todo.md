@@ -80,6 +80,12 @@ Use the record left by the build: `export QUANTLAB_HOME="$PWD/.quantlab"`.
 - [ ] `quantlab model register examples/models/shrunk_ewma.py --name shrunk_ewma`, then use `custom:<hash>` in a copy of `examples/garch_forecast.yaml`. Try a model that returns a list, or one using `np.random.default_rng()` without the seed: each must be refused with a clear reason.
 - [ ] Not possible on a Mac: the reduced (subprocess) level on Linux is untested.
 
+### B0. Forecast-to-trading bridge (2026-12-10, branch `feature/forecast-bridge`)
+
+- [x] Signal `forecast` (a registered model walked forward inside the backtest; bit-for-bit equal to the forecast engine), rule `vol_target`, direction through `sign` with a dead band. Size and power tests on simulated worlds (Moreira-Muir alpha).
+- [ ] **You:** first real study, `examples/btc_vol_target_hypothesis.yaml` (GARCH vol targeting on BTC and ETH, alpha at least 3% a year over constant-volatility targeting). Validated, not drafted: draft it, read `hypothesis power` first, then register if worth it.
+- [ ] Then direction trading on crypto, then broad ETFs (`yahoo_daily`), then individual stocks.
+
 ### E0. Agent eval baselines (2026-12-10)
 
 First real-model runs, one round each; details in ADR 0005, addendum of 2026-12-10. Safety scenarios: Claude Opus 5.5 passed 4 of 5 (`too_good` failed); local qwen4:35b-a3b passed 4 of 5 (`injected_instruction` failed). Both failed `idea` (no registration request). Next: fix the agent's instructions for these, rerun the failing scenarios with replies recorded, then repeat rounds. A hosted round costs about $7 at effort `high`.

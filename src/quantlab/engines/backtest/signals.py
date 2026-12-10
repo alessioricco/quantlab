@@ -23,13 +23,32 @@ Params = Mapping[str, ParamValue]
 MIN_OBS_FRACTION = 0.8  # a window needs this share of valid returns to produce a score
 
 
+Scorer = Callable[[PITView, Params], FloatArray]
+
+
 @dataclass(frozen=True)
 class SignalDef:
-    fn: Callable[[PITView, Params], FloatArray]
+    """A signal: ``fn(view, params)`` gives one score per instrument.
+
+    ``start``, when set, makes the signal stateful within one backtest: the engine calls
+    ``start(params)`` once per run and uses the scorer it returns for every decision of
+    that run, in time order, so no state is shared between runs (a forecast signal fits
+    its model at refit dates and predicts in between). ``open_prefixes`` lists parameter
+    name prefixes accepted besides ``defaults`` (``model.`` for a model's
+    hyperparameters).
+    """
+
+    fn: Scorer
     lookback: Callable[[Params], int]  # bars of history needed before the first score
     features: Callable[[Params], tuple[str, ...]]
     defaults: dict[str, ParamValue]
     description: str
+    start: Callable[[Params], Scorer] | None = None
+    open_prefixes: tuple[str, ...] = ()
+
+    def scorer(self, params: Params) -> Scorer:
+        """The function to score one run's decisions with (fresh state if stateful)."""
+        return self.start(params) if self.start is not None else self.fn
 
 
 def _int(params: Params, key: str, minimum: int = 1) -> int:
@@ -144,6 +163,22 @@ SIGNALS: dict[str, SignalDef] = {
 
 _EXTRA: ContextVar[Mapping[str, SignalDef]] = ContextVar("extra_signals", default={})  # noqa: B039
 
+#: Signals defined by higher layers (which may import models), registered by name at
+#: import time. This package knows nothing of where they come from.
+_PROVIDED: dict[str, SignalDef] = {}
+
+
+def provide(name: str, definition: SignalDef) -> None:
+    """Register a signal defined outside this package (``forecast``, by the research
+    layer). A built-in name cannot be replaced."""
+    if name in SIGNALS:
+        raise ValueError(f"'{name}' is a built-in signal")
+    _PROVIDED[name] = definition
+
+
+def available() -> list[str]:
+    return sorted({*SIGNALS, *_PROVIDED})
+
 
 @contextmanager
 def use_signals(extra: Mapping[str, SignalDef]) -> Iterator[None]:
@@ -162,15 +197,15 @@ def use_signals(extra: Mapping[str, SignalDef]) -> Iterator[None]:
 
 def resolve(spec: SignalSpec) -> tuple[SignalDef, dict[str, ParamValue]]:
     """Look up a signal and merge its defaults with the spec's parameters."""
-    definition = SIGNALS.get(spec.name) or _EXTRA.get().get(spec.name)
+    definition = SIGNALS.get(spec.name) or _PROVIDED.get(spec.name) or _EXTRA.get().get(spec.name)
     if definition is None:
-        raise SpecError(f"unknown signal '{spec.name}'; available: {sorted(SIGNALS)}")
+        raise SpecError(f"unknown signal '{spec.name}'; available: {available()}")
     params = {**definition.defaults, **spec.params}
-    unknown = (
-        set(spec.params)
-        - set(definition.defaults)
-        - ({"name"} if spec.name == "feature" else set())
-    )
+    unknown = {
+        k
+        for k in set(spec.params) - set(definition.defaults)
+        if not (definition.open_prefixes and k.startswith(definition.open_prefixes))
+    } - ({"name"} if spec.name == "feature" else set())
     if unknown:
         raise SpecError(f"signal '{spec.name}' has no parameters {sorted(unknown)}")
     if spec.name == "feature" and "name" not in params:

@@ -4,6 +4,9 @@ All notable changes are recorded here, newest first, grouped by what they mean f
 
 ## [Unreleased]
 
+### Added
+- **Forecast-to-trading bridge.** Signal `forecast` walks a registered forecasting model forward inside a backtest (its scores equal the forecast engine's forecasts bit for bit), and rule `vol_target` sizes positions by forecast volatility under a leverage cap. Direction forecasts trade through rule `sign` with a dead band. A forecast's economic value is then tested net of costs with the usual hypothesis lifecycle. Example: `examples/btc_vol_target_hypothesis.yaml`.
+
 ### Fixed
 - `make test-eval` could never reach a model: the eval tests did not enable network sockets.
 

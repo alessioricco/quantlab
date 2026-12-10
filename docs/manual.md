@@ -328,8 +328,8 @@ The validator rejects vague claims. "Momentum works" is not testable; "earns at 
 
 ### 5.1 Building blocks
 
-- **Signals:** `momentum` (lookback, skip), `reversal` (lookback), `ma_ratio` (fast, slow), `low_volatility` (lookback), `feature` (name, sign), `constant` (the buy-and-hold baseline), or `custom:<hash>` for your own sandboxed code (section 9). Add `transform: rank` or `zscore` if wanted.
-- **Portfolio rules:** `long_short_quantile`, `long_only_quantile`, `rank_weighted`, `signal_proportional`, `sign`. Options: `gross_exposure`, `max_weight`, `vol_scale_lookback`.
+- **Signals:** `momentum` (lookback, skip), `reversal` (lookback), `ma_ratio` (fast, slow), `low_volatility` (lookback), `feature` (name, sign), `constant` (the buy-and-hold baseline), `forecast` (a forecasting model walked forward, section 5.5), or `custom:<hash>` for your own sandboxed code (section 9). Add `transform: rank` or `zscore` if wanted.
+- **Portfolio rules:** `long_short_quantile`, `long_only_quantile`, `rank_weighted`, `signal_proportional`, `sign`, `vol_target` (section 5.5). Options: `gross_exposure`, `max_weight`, `vol_scale_lookback`, `target_vol`.
 - **Costs:** `commission_bps`, `half_spread_bps`, `impact_coeff` (square-root market impact), `borrow_bps_annual`, `financing_bps_annual`.
 - **Execution:** decisions after the close of day *t* trade at the close of *t*+1. `participation_cap` limits each trade to a share of average volume.
 - **Universe:** `instruments`, `min_price`, `top_n_dollar_volume`.
@@ -378,6 +378,25 @@ How it stays honest:
 - The factors are US equity research portfolios in today's revision. For a crypto strategy the regression describes co-movement, not exposure to priced risks.
 
 ---
+
+### 5.5 From forecasts to trades
+
+A model that forecasts better is not necessarily a model that makes money after costs. The `forecast` signal walks a forecasting model forward inside a backtest: fitted on the first decision and every `refit_every` decisions after, from the point-in-time view only, exactly as the forecast engine does it (a test checks the two agree bit for bit). Its output feeds the usual portfolio rules, costs, robustness checks and verdicts.
+
+- **Volatility.** With `target: realised_variance` the signal gives each asset's forecast annualised volatility. Rule `vol_target` holds `target_vol / (k × volatility)` long in each of the `k` assets: less in storms, more in calm, never above the `gross_exposure` cap. Each asset gets an equal share of the risk budget; correlations are ignored.
+- **Direction.** With `target: direction` the signal gives `p − 0.5`, where `p` is the forecast probability of a rise; `deadband` makes it exactly 0 (flat) when `p` is close to a half. Rule `sign` turns that into long, short or flat.
+- **The fair baseline** is the same rule fed a naive forecast (`historical_mean` for volatility, `climatology` for direction), so the only difference between strategy and baseline is the forecast. For volatility the claim to test is the alpha of the managed strategy over the baseline (`primary_metric: net_alpha`), as Moreira and Muir (2017) do.
+
+```yaml
+signal:
+  name: forecast
+  params: {model: garch11, target: realised_variance, horizon: 1, min_train: 500, refit_every: 21}
+portfolio: {rule: vol_target, target_vol: 0.20, gross_exposure: 2.0}
+```
+
+A full example is [`examples/btc_vol_target_hypothesis.yaml`](../examples/btc_vol_target_hypothesis.yaml). Model hyperparameters go in as `model.<name>`, for example `"model.lam": 0.94`; the model, its hyperparameters and the scheme are part of the spec, so each combination tried is a counted trial.
+
+Read the power estimate first. Volatility timing earns in proportion to how much volatility varies: on simulated markets with strong volatility regimes, the alpha was positive in every sample but detected in only about half of ten-year samples (most twenty-year ones). With a moderate GARCH-like dispersion it was rarely detectable in ten years at all.
 
 ## 6. Testing a forecasting model
 

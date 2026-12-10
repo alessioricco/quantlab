@@ -74,7 +74,7 @@ A forecasting claim is meaningless without the right naive comparison. Provide a
 - Use scoring rules that are proper for the forecast type. For volatility, use loss functions robust to noise in the volatility proxy (squared error and QLIKE). For direction, Brier score and log loss, with accuracy only as a secondary description.
 - Report skill relative to the benchmark, with a confidence interval, and the comparison tests listed in the methodology. Overlapping multi-period forecasts need HAC adjustment; the driver handles it from the horizon.
 - Calibration diagnostics are part of every distributional or probability forecast report.
-- **Economic value** (optional, clearly separate): translate forecasts into a simple, pre-specified trading or allocation rule and run it through the backtest engine with costs. Statistical skill and economic value are reported side by side and neither substitutes for the other.
+- **Economic value** (optional, clearly separate): translate forecasts into a simple, pre-specified trading or allocation rule and run it through the backtest engine with costs. Statistical skill and economic value are reported side by side and neither substitutes for the other. Built as the `forecast` signal (`research/forecast_signal.py`: a registered model walked forward inside the backtest, scores equal to the forecast engine's) and rule `vol_target`; direction trades through rule `sign` with a dead band.
 
 ### Hyperparameters
 

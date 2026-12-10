@@ -1,0 +1,44 @@
+# Real-data strategy hypothesis: does a GARCH volatility forecast have economic value for
+# BTC and ETH, net of costs? (The forecast-to-trading bridge; Moreira and Muir 2017.)
+#
+# The strategy holds each coin long, sized so that its forecast volatility is 20% a year
+# (rule vol_target, half the risk budget per coin), with the GARCH(1,1) forecast walked
+# forward point-in-time. The baseline is the same rule fed the expanding average of past
+# variance: nearly constant exposure, same costs. The claim is about the alpha of the
+# managed strategy regressed on the baseline (Moreira-Muir's test).
+#
+#   quantlab hypothesis validate examples/btc_vol_target_hypothesis.yaml
+#   quantlab hypothesis draft examples/btc_vol_target_hypothesis.yaml
+#   quantlab hypothesis power <id>      # read this before spending a trial
+family: crypto-vol-timing
+title: GARCH volatility targeting earns alpha over constant-volatility targeting for BTC and ETH
+claim: >
+  For BTCUSDT and ETHUSDT daily bars, holding each coin long sized by a GARCH(1,1) forecast
+  of its volatility (20% a year target) earns an annualised alpha of at least 3% over the
+  same strategy sized by the long-run average volatility, net of costs.
+rationale: >
+  Crypto volatility clusters strongly and its expected return does not rise in proportion
+  to it, so scaling down in volatile periods should improve risk-adjusted returns
+  (volatility-managed portfolios). Against it: jumps and regime changes that GARCH tracks
+  with a lag, and the extra trading the scaling causes.
+baseline_description: the same vol_target rule fed the expanding average of past variance (nearly constant exposure)
+primary_metric: net_alpha
+test: hac
+significance: 0.05
+minimum_effect: 0.03
+robustness_plan: [subperiods, cost_stress]
+kill_criteria: The alpha interval includes zero, or the alpha is confined to one subperiod, or it disappears at twice the costs.
+experiment: &exp
+  dataset: binance_spot_1d
+  period: {start: "2019-01-01", end: "2025-01-27"}
+  universe: {instruments: [BTCUSDT, ETHUSDT]}
+  signal:
+    name: forecast
+    params: {model: garch11, target: realised_variance, horizon: 1, min_train: 500, refit_every: 21}
+  portfolio: {rule: vol_target, target_vol: 0.20, gross_exposure: 2.0}
+  costs: {commission_bps: 10, half_spread_bps: 2}
+baseline:
+  <<: *exp
+  signal:
+    name: forecast
+    params: {model: historical_mean, target: realised_variance, horizon: 1, min_train: 500, refit_every: 21}

@@ -19,8 +19,9 @@ from typing import Any
 import pytest
 import typer.main
 
+import quantlab.research  # noqa: F401  # pyright: ignore[reportUnusedImport]  (registers "forecast")
 from quantlab.domain.specs import PortfolioSpec
-from quantlab.engines.backtest.signals import SIGNALS
+from quantlab.engines.backtest import signals as signal_registry
 from quantlab.entrypoints.cli import WORLDS, app
 from quantlab.models.registry import MODELS
 
@@ -131,7 +132,7 @@ def _names_after(label: str) -> set[str]:
 def test_lists_of_signals_rules_and_models_match_the_code() -> None:
     signals_line = next(line for line in MANUAL.splitlines() if "**Signals:**" in line)
     listed = set(re.findall(r"`([a-z_0-9]+)`", signals_line.split("or `custom")[0]))
-    assert listed == set(SIGNALS)
+    assert listed == set(signal_registry.available())
     rule = PortfolioSpec.model_fields["rule"].annotation
     rules = set(typing.get_args(rule))
     assert rules

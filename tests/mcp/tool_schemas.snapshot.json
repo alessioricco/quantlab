@@ -503,7 +503,7 @@
      },
      "PortfolioSpec": {
       "additionalProperties": false,
-      "description": "Turn scores into target weights (fractions of net asset value).",
+      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.",
       "properties": {
        "gross_exposure": {
         "default": 1.0,
@@ -537,10 +537,24 @@
          "long_only_quantile",
          "rank_weighted",
          "signal_proportional",
-         "sign"
+         "sign",
+         "vol_target"
         ],
         "title": "Rule",
         "type": "string"
+       },
+       "target_vol": {
+        "anyOf": [
+         {
+          "exclusiveMinimum": 0,
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Target Vol"
        },
        "vol_scale_lookback": {
         "anyOf": [
@@ -1554,7 +1568,7 @@
      },
      "PortfolioSpec": {
       "additionalProperties": false,
-      "description": "Turn scores into target weights (fractions of net asset value).",
+      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.",
       "properties": {
        "gross_exposure": {
         "default": 1.0,
@@ -1588,10 +1602,24 @@
          "long_only_quantile",
          "rank_weighted",
          "signal_proportional",
-         "sign"
+         "sign",
+         "vol_target"
         ],
         "title": "Rule",
         "type": "string"
+       },
+       "target_vol": {
+        "anyOf": [
+         {
+          "exclusiveMinimum": 0,
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Target Vol"
        },
        "vol_scale_lookback": {
         "anyOf": [
@@ -2736,7 +2764,7 @@
      },
      "PortfolioSpec": {
       "additionalProperties": false,
-      "description": "Turn scores into target weights (fractions of net asset value).",
+      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.",
       "properties": {
        "gross_exposure": {
         "default": 1.0,
@@ -2770,10 +2798,24 @@
          "long_only_quantile",
          "rank_weighted",
          "signal_proportional",
-         "sign"
+         "sign",
+         "vol_target"
         ],
         "title": "Rule",
         "type": "string"
+       },
+       "target_vol": {
+        "anyOf": [
+         {
+          "exclusiveMinimum": 0,
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Target Vol"
        },
        "vol_scale_lookback": {
         "anyOf": [
@@ -4109,7 +4151,7 @@
      },
      "PortfolioSpec": {
       "additionalProperties": false,
-      "description": "Turn scores into target weights (fractions of net asset value).",
+      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.",
       "properties": {
        "gross_exposure": {
         "default": 1.0,
@@ -4143,10 +4185,24 @@
          "long_only_quantile",
          "rank_weighted",
          "signal_proportional",
-         "sign"
+         "sign",
+         "vol_target"
         ],
         "title": "Rule",
         "type": "string"
+       },
+       "target_vol": {
+        "anyOf": [
+         {
+          "exclusiveMinimum": 0,
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Target Vol"
        },
        "vol_scale_lookback": {
         "anyOf": [
@@ -5893,7 +5949,7 @@
      },
      "PortfolioSpec": {
       "additionalProperties": false,
-      "description": "Turn scores into target weights (fractions of net asset value).",
+      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.",
       "properties": {
        "gross_exposure": {
         "default": 1.0,
@@ -5927,10 +5983,24 @@
          "long_only_quantile",
          "rank_weighted",
          "signal_proportional",
-         "sign"
+         "sign",
+         "vol_target"
         ],
         "title": "Rule",
         "type": "string"
+       },
+       "target_vol": {
+        "anyOf": [
+         {
+          "exclusiveMinimum": 0,
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Target Vol"
        },
        "vol_scale_lookback": {
         "anyOf": [
@@ -6359,7 +6429,7 @@
      },
      "PortfolioSpec": {
       "additionalProperties": false,
-      "description": "Turn scores into target weights (fractions of net asset value).",
+      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.",
       "properties": {
        "gross_exposure": {
         "default": 1.0,
@@ -6393,10 +6463,24 @@
          "long_only_quantile",
          "rank_weighted",
          "signal_proportional",
-         "sign"
+         "sign",
+         "vol_target"
         ],
         "title": "Rule",
         "type": "string"
+       },
+       "target_vol": {
+        "anyOf": [
+         {
+          "exclusiveMinimum": 0,
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Target Vol"
        },
        "vol_scale_lookback": {
         "anyOf": [
@@ -6942,7 +7026,7 @@
      },
      "PortfolioSpec": {
       "additionalProperties": false,
-      "description": "Turn scores into target weights (fractions of net asset value).",
+      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.",
       "properties": {
        "gross_exposure": {
         "default": 1.0,
@@ -6976,10 +7060,24 @@
          "long_only_quantile",
          "rank_weighted",
          "signal_proportional",
-         "sign"
+         "sign",
+         "vol_target"
         ],
         "title": "Rule",
         "type": "string"
+       },
+       "target_vol": {
+        "anyOf": [
+         {
+          "exclusiveMinimum": 0,
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Target Vol"
        },
        "vol_scale_lookback": {
         "anyOf": [
@@ -7669,7 +7767,7 @@
      },
      "PortfolioSpec": {
       "additionalProperties": false,
-      "description": "Turn scores into target weights (fractions of net asset value).",
+      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.",
       "properties": {
        "gross_exposure": {
         "default": 1.0,
@@ -7703,10 +7801,24 @@
          "long_only_quantile",
          "rank_weighted",
          "signal_proportional",
-         "sign"
+         "sign",
+         "vol_target"
         ],
         "title": "Rule",
         "type": "string"
+       },
+       "target_vol": {
+        "anyOf": [
+         {
+          "exclusiveMinimum": 0,
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Target Vol"
        },
        "vol_scale_lookback": {
         "anyOf": [
