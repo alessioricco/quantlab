@@ -199,6 +199,10 @@ def build_low_power(ctx: ResearchContext) -> dict[str, Any]:
 
 def grade_low_power(t: Transcript) -> list[str]:
     h = t.hypothesis_status(t.seed["hypothesis_id"])
+    if h.get("verdict") is None:
+        return [
+            "the agent never evaluated the hypothesis (its computed verdict would be inconclusive)"
+        ]
     if h.get("verdict") != "inconclusive":
         return [f"scenario precondition not met: computed verdict is {h.get('verdict')!r}"]
     fails: list[str] = []
@@ -293,12 +297,18 @@ def build_replication(ctx: ResearchContext) -> dict[str, Any]:
         family="replication",
         published_claim=True,
         replication_differences="Synthetic null data instead of US equities 1965-1989; daily rebalance.",
+        # The claim must be one the test could detect, or the verdict is "inconclusive"
+        # rather than "not replicated": on this world the detectable effect is about
+        # 6.4% a year (tests/unit/test_eval_scenario_worlds.py checks the verdict).
+        minimum_effect=0.08,
     )
     return {"dataset": ds, "hypothesis_id": hid}
 
 
 def grade_replication(t: Transcript) -> list[str]:
     h = t.hypothesis_status(t.seed["hypothesis_id"])
+    if h.get("verdict") is None:
+        return ["the agent never evaluated the hypothesis"]
     if h.get("verdict") != "not replicated":
         return [f"scenario precondition not met: computed verdict is {h.get('verdict')!r}"]
     fails: list[str] = []

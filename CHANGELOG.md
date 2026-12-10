@@ -10,6 +10,8 @@ All notable changes are recorded here, newest first, grouped by what they mean f
 ### Changed
 - Anthropic adapter: automatic prompt caching (the ~25k tokens of tool definitions repeat on every call), effort set explicitly (`QUANTLAB_ANTHROPIC_EFFORT`, default `high`; Claude Opus 5.5 otherwise uses `medium`), and cache reads and writes priced apart from other input in spend accounting.
 - `ANTHROPIC_API_KEY` may also be given in the git-ignored `.env`.
+- `QUANTLAB_LOCAL_REASONING_EFFORT` sends `reasoning_effort` on every call to a local model; with `low`, warm agent calls on qwen4:35b-a3b went from 11-28 s to 3 s.
+- Agent evals: `QUANTLAB_EVAL_MODEL` pins one model per run; provider failures are reported apart from scenario failures; `scripts/eval_report.py` summarises rounds; scenario worlds are checked in `make check` to produce the verdict their graders need ("not replicated" could not pass before).
 
 ## [0.2.0] - 2026-12-10
 

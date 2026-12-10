@@ -608,3 +608,18 @@ def test_the_key_can_come_from_dotenv_and_never_reaches_the_settings(
     assert model._effort == "high"
     # An explicit environment mapping is used as given: no fallback to the file.
     assert "m-big" not in build_models(settings, env={}).models
+
+
+@respx.mock
+def test_openai_compat_sends_reasoning_effort_on_every_call_when_set() -> None:
+    reply = {
+        "choices": [{"message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}],
+        "usage": {"prompt_tokens": 1, "completion_tokens": 1},
+    }
+    route = respx.post(OLLAMA_URL).mock(return_value=httpx.Response(200, json=reply))
+    model = OpenAICompatModel(info("m"), reasoning_effort="low")
+    for _ in range(2):
+        model.complete([Message(role="user", content="x")], tools=[WEATHER], max_tokens=10)
+        assert json.loads(route.calls.last.request.content)["reasoning_effort"] == "low"
+    OpenAICompatModel(info("m")).complete([Message(role="user", content="x")], max_tokens=10)
+    assert "reasoning_effort" not in json.loads(route.calls.last.request.content)

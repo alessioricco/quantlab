@@ -298,8 +298,12 @@ class OpenAICompatModel:
         client: httpx.Client | None = None,
         max_retries: int = 1,
         sleep: Sleep = no_sleep,
+        reasoning_effort: str | None = None,
     ) -> None:
         self.info = info
+        # Sent on every request when set. Ollama renders the prompt differently with and
+        # without it, so it must not vary between calls or the prompt cache is lost.
+        self._reasoning_effort = reasoning_effort
         self._url = base_url.rstrip("/") + "/chat/completions"
         self._key = api_key or "local"  # local runtimes ignore it but clients must send one
         self._client = client or httpx.Client(timeout=timeout)
@@ -339,6 +343,8 @@ class OpenAICompatModel:
         }
         if seed is not None:
             body["seed"] = seed
+        if self._reasoning_effort is not None:
+            body["reasoning_effort"] = self._reasoning_effort
         if fallback:
             body["response_format"] = self._response_format(fallback_schema(tools or []))
         else:

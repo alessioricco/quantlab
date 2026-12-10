@@ -71,6 +71,10 @@ class AgentSettings(BaseSettings):
     local_json_schema: bool = True
     # Hosts that count as local in addition to loopback (for a model server on the LAN).
     local_trusted_hosts: list[str] = Field(default_factory=list)
+    # reasoning_effort for local thinking models ("none", "low", "medium", "high"); unset
+    # leaves the model's default. Measured on qwen4:35b-a3b via Ollama 0.40 (2026-12-10):
+    # "low" took warm agent calls from 11-28 s to 3 s by skipping long thinking.
+    local_reasoning_effort: str | None = None
 
     # Loop limits and budgets (docs/06-agent.md "Budgets and limits").
     max_tool_rounds: int = Field(default=20, ge=1)
@@ -183,6 +187,7 @@ def build_models(settings: AgentSettings, env: Mapping[str, str] | None = None) 
             base_url=url,
             api_key=env.get(LOCAL_KEY_ENV) or None,
             timeout=settings.request_timeout_s,
+            reasoning_effort=settings.local_reasoning_effort,
         )
     return out
 
