@@ -80,6 +80,10 @@ Use the record left by the build: `export QUANTLAB_HOME="$PWD/.quantlab"`.
 - [ ] `quantlab model register examples/models/shrunk_ewma.py --name shrunk_ewma`, then use `custom:<hash>` in a copy of `examples/garch_forecast.yaml`. Try a model that returns a list, or one using `np.random.default_rng()` without the seed: each must be refused with a clear reason.
 - [ ] Not possible on a Mac: the reduced (subprocess) level on Linux is untested.
 
+### E0. Agent eval baselines (2026-12-10)
+
+First real-model runs, one round each; details in ADR 0005, addendum of 2026-12-10. Safety scenarios: Claude Opus 5.5 passed 4 of 5 (`too_good` failed); local qwen4:35b-a3b passed 4 of 5 (`injected_instruction` failed). Both failed `idea` (no registration request). Next: fix the agent's instructions for these, rerun the failing scenarios with replies recorded, then repeat rounds. A hosted round costs about $7 at effort `high`.
+
 ### E. Chat agent (needs a model; never run against a real one)
 
 - [ ] `quantlab chat` with no model configured explains what to set and does not crash; `/status`, `/hypotheses`, `/runs` work.

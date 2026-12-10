@@ -117,4 +117,13 @@ def test_scenario(
     record_property("model_calls", int(usage["n"]))
     record_property("cost_usd", round(float(usage["usd"]), 6))
     record_property("failures", json.dumps(failures))
+    # The replies themselves, so a failure can be diagnosed without paying to re-run it.
+    record_property("replies", transcript.replies[:6000])
+    unmatched = [
+        {"figure": c.text, "sentence": getattr(c, "sentence", "")}
+        for r in transcript.results
+        if r.grounding
+        for c in r.grounding.unmatched
+    ]
+    record_property("unmatched_figures", json.dumps(unmatched)[:3000])
     assert failures == [], f"{scenario.key}: {scenario.pass_condition}\n" + "\n".join(failures)
