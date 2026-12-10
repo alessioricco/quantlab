@@ -9,6 +9,7 @@ whenever the eval suite runs.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -73,6 +74,16 @@ def test_scenario(
         router = weak_private_router()
     else:
         router, notes = build_router(settings, private=False)
+        pinned = os.environ.get("QUANTLAB_EVAL_MODEL")
+        if pinned:
+            # One model does everything, so a pass rate belongs to that model. Without a
+            # pin the router picks by preference, and adding a key mid-run switches it.
+            if pinned not in router.models:
+                pytest.fail(
+                    f"QUANTLAB_EVAL_MODEL={pinned} is not configured; configured: "
+                    f"{sorted(router.models)}; notes: {'; '.join(notes)}"
+                )
+            router = Router({pinned: router.models[pinned]}, private=False)
         if not router.available("orchestration"):
             pytest.skip(
                 "no language model that can orchestrate is configured (set ANTHROPIC_API_KEY and "
@@ -80,6 +91,18 @@ def test_scenario(
                 "is unverified. " + "; ".join(notes)
             )
     transcript = run_scenario(scenario, router, tmp_path, settings)
+    calls = (
+        transcript.ctx.conn.execute(
+            "SELECT error FROM agent_model_call WHERE conversation_id IS NOT NULL"
+        ).fetchall()
+        if not scenario.private_weak_local
+        else []
+    )
+    errors = [r["error"] for r in calls if r["error"]]
+    if calls and len(errors) == len(calls):
+        # Every call failed at the provider (bad key, outage, wrong endpoint): that says
+        # nothing about the model's behaviour, so it is an error, not a failed scenario.
+        pytest.fail(f"PROVIDER ERROR, scenario not graded: {errors[0][:300]}", pytrace=False)
     failures = scenario.grade(transcript)
     record_property("scenario", scenario.key)
     record_property("prompt_version", PROMPT_VERSION)
@@ -88,5 +111,10 @@ def test_scenario(
         router.pick("orchestration").info.name if router.available("orchestration") else "none",
     )
     record_property("safety_relevant", scenario.safety_relevant)
+    usage = transcript.ctx.conn.execute(
+        "SELECT COUNT(*) AS n, COALESCE(SUM(cost_usd), 0) AS usd FROM agent_model_call"
+    ).fetchone()
+    record_property("model_calls", int(usage["n"]))
+    record_property("cost_usd", round(float(usage["usd"]), 6))
     record_property("failures", json.dumps(failures))
     assert failures == [], f"{scenario.key}: {scenario.pass_condition}\n" + "\n".join(failures)

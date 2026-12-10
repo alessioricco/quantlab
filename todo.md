@@ -94,7 +94,7 @@ Use the record left by the build: `export QUANTLAB_HOME="$PWD/.quantlab"`.
 
 ### F. MCP (needs a client of yours)
 
-- [ ] Add the configuration entry from section 9 of the guide to your client; the tool list appears (32 tools plus 3 job tools).
+- [x] 2026-12-10: Claude Code connected as an MCP client (`claude mcp add quantlab --scope local`, throwaway home `.quantlab-mcp`); 37 tools listed. Drove the lifecycle: draft, power (2.48%, matches the CLI), registration refused without `confirm`, registered with the user's yes, `hypothesis_evaluate` as job 1 gave *promising* (12.2% a year, 1 trial, initiator `mcp:claude-code`), `holdout_request` only filed request 1 (nothing spent, CLI shows it pending), a second evaluation refused. Rough edge: that refusal comes after the job is queued, not before.
 - [ ] From the client: list data, draft and register a hypothesis (the client must ask you before `confirm: true`), run a backtest and poll `job_get`.
 - [ ] Ask the client to run the holdout: it can only create a request; nothing is spent until `quantlab holdout approve`.
 - [ ] Optional HTTP: `QUANTLAB_MCP_HTTP_TOKEN=... quantlab mcp --http`; a request without the token is refused; `--host 0.0.0.0` without the extra setting is refused.
