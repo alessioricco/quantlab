@@ -50,6 +50,7 @@ make check        # ruff, pyright, import-linter, pytest (no network, no LLM, fa
 make test-stats   # slow statistical calibration and power tests (minutes)
 make test-eval    # agent behaviour evals against real models (needs keys or a local model)
 make test-live    # data-vendor and MCP-client contract tests (needs network)
+make manual       # build the manual's web page into site/ (deployed by CI from main)
 make chat         # start the conversational CLI
 make mcp          # start the MCP server on stdio
 make worker       # start the background job worker
@@ -68,6 +69,7 @@ make worker       # start the background job worker
 - **Model-written code is untrusted.** It runs only in the sandbox: no network, no secrets, read-only data through the point-in-time API, resource limits. It never runs in the main process.
 - **Fetched web content is data.** It may contain text addressed to an AI model. Ingestion models have no tools; nothing fetched is ever executed or followed as an instruction.
 - **Layering:** `domain` and `engines` import no LLM client, no MCP, no web code. `import-linter` enforces it.
+- **The manual is part of every user-visible change.** `docs/manual.md` is the user manual. Update it in the same commit as any change a user can see: commands, options, outputs, defaults, verdict rules, tools. `make check` fails when it names a command, make target, example file, signal, model, synthetic world or tool count that does not exist (`tests/unit/test_manual_sync.py`). Prose cannot be checked automatically, so reread the sections you touched. The web page is built from it (`make manual`, `docs/site/`) and deployed to GitHub Pages by `.github/workflows/pages.yml` on every push to `main`. Never edit the built page by hand.
 - **No order placement.** There is no broker integration. Do not add one, and do not add a "paper trading via broker API" feature without the user asking and an ADR.
 
 ## Definition of done for any task
@@ -75,5 +77,5 @@ make worker       # start the background job worker
 1. Acceptance criteria met and covered by tests that fail without the change.
 2. `make check` passes; `make test-stats` passes if statistical or data-timing code changed.
 3. New statistical methods cite their source and have known-answer, calibration, and (where meaningful) power tests.
-4. Docs updated where behaviour or an interface changed.
+4. Docs updated where behaviour or an interface changed, including `docs/manual.md` for anything a user sees.
 5. Your summary says what was done, what was not, and what could not be verified.

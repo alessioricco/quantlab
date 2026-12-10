@@ -1,4 +1,4 @@
-.PHONY: setup check fmt test test-stats test-eval test-live chat mcp worker cov
+.PHONY: setup check fmt test test-stats test-eval test-live chat mcp worker cov manual
 
 UV ?= uv
 
@@ -37,3 +37,6 @@ mcp:
 
 worker:
 	$(UV) run quantlab worker
+
+manual:
+	python3 docs/site/build.py

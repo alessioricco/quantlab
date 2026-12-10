@@ -9,6 +9,8 @@
 - Custom forecasting models in the sandbox (`model/v1`: `fit` / `predict`; state stays in the child), with a conformance suite that runs the walk-forward driver, `quantlab model register / list`, tools `model_register_custom` / `model_list_custom`, and `custom:<hash>` models in forecast specs, hypotheses and power estimates. Example: `examples/models/shrunk_ewma.py`.
 - Sandbox: a child process only ever moves forward in decision time (a second pass gets a fresh process), closing a look-ahead route through module-level state that also affected custom signals. Images are labelled with the client's hash and a stale image is refused. Taken from the parked branch and verified: static wall-clock refusal, a conformance universe, an "ignores the data" warning.
 
+- The manual is published to GitHub Pages (`.github/workflows/pages.yml`, `make manual`) and kept honest by `tests/unit/test_manual_sync.py`. Commands, files, signals, models, worlds and the tool count it names must exist, and AGENTS.md makes updating it part of every user-visible change.
+
 ## Unreleased (2026-12-09, third session)
 
 - Sandbox verified at the container level; fixed an address-space limit that broke imports under Linux and the CPU-limit signal being ignored for PID 1.
