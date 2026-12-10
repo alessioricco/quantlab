@@ -679,20 +679,20 @@ Add `--help` to any command for its options.
 
 ## 15. Glossary
 
-**Baseline.** The simple alternative a claim is measured against. Every hypothesis has one.
-**Data card.** The description attached to every snapshot: source, licence, timing rules, biases.
-**Embargo.** Training rows dropped just after a cross-validation test block, so that features cannot carry information across it.
-**Family.** A group of related attempts. Trials are counted, and p-values adjusted, per family.
-**Holdout.** The most recent part of each dataset, locked at ingest and readable once per promising hypothesis.
-**Knowledge time.** When an observation became knowable, as opposed to the date it refers to.
-**Minimum effect.** The smallest effect worth caring about, stated before testing.
-**Minimum detectable effect.** The smallest effect the registered test could reliably see on the available data.
-**Perturbation test.** Change every input after a date and re-run; nothing computed before that date may change.
-**Point-in-time view.** The only way research code sees data: everything as it was known at the simulated moment.
-**Purging.** Removing training examples whose labels overlap the test period.
-**Snapshot.** An immutable, content-addressed version of a dataset.
-**Trial.** One execution of a distinct spec on real data, recorded in the ledger before it runs.
-**Verdict.** promising, supported, not supported, inconclusive or not replicated. Never "works".
+- **Baseline.** The simple alternative a claim is measured against. Every hypothesis has one.
+- **Data card.** The description attached to every snapshot: source, licence, timing rules, biases.
+- **Embargo.** Training rows dropped just after a cross-validation test block, so that features cannot carry information across it.
+- **Family.** A group of related attempts. Trials are counted, and p-values adjusted, per family.
+- **Holdout.** The most recent part of each dataset, locked at ingest and readable once per promising hypothesis.
+- **Knowledge time.** When an observation became knowable, as opposed to the date it refers to.
+- **Minimum effect.** The smallest effect worth caring about, stated before testing.
+- **Minimum detectable effect.** The smallest effect the registered test could reliably see on the available data.
+- **Perturbation test.** Change every input after a date and re-run; nothing computed before that date may change.
+- **Point-in-time view.** The only way research code sees data: everything as it was known at the simulated moment.
+- **Purging.** Removing training examples whose labels overlap the test period.
+- **Snapshot.** An immutable, content-addressed version of a dataset.
+- **Trial.** One execution of a distinct spec on real data, recorded in the ledger before it runs.
+- **Verdict.** promising, supported, not supported, inconclusive or not replicated. Never "works".
 
 ---
 
