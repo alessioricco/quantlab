@@ -261,6 +261,11 @@ def test_chat_app_starts_and_exits_cleanly_with_nothing_configured(
     assert result.exit_code == 0, result.output
     assert "No language model is configured" in result.output
     assert "Traceback" not in result.output
+    # Shipped as experimental: said at start-up, markup included, and in the help.
+    flat = " ".join(result.output.split())
+    assert "EXPERIMENTAL" in flat
+    assert "[unverified]" in flat
+    assert "experimental" in " ".join(CliRunner().invoke(chat_app, ["--help"]).output.split())
     bad = CliRunner().invoke(chat_app, ["--resume", "C-nope"], input="/quit\n")
     assert bad.exit_code == 1
     assert "No conversation C-nope" in bad.output

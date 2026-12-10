@@ -4,4 +4,10 @@ The core (domain, data, engines, research) is usable without any language model.
 See AGENTS.md and docs/ for the design.
 """
 
-__version__ = "0.1.0"
+from importlib.metadata import PackageNotFoundError, version
+
+try:
+    # pyproject.toml is the only place the version is written; a release tag must match it.
+    __version__ = version("quantlab")
+except PackageNotFoundError:  # running from a source tree that was never installed
+    __version__ = "0+unknown"

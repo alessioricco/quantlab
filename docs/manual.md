@@ -44,7 +44,7 @@ What it is not:
 14. [Command reference](#14-command-reference)
 15. [Glossary](#15-glossary)
 
-Every output quoted in this manual was produced by the commands shown, run on 10 December 2026 against branch `build/core`, in a throwaway research home. Where your numbers differ, yours are the ones that count.
+Every output quoted in this manual was produced by the commands shown, run on 10 December 2026 against quantlab 0.2.0 (`quantlab version` prints yours), in a throwaway research home. Where your numbers differ, yours are the ones that count.
 
 ---
 

@@ -1,28 +1,48 @@
 # Changelog
 
-## Unreleased (2026-12-10, fifth session)
+All notable changes are recorded here, newest first, grouped by what they mean for a user. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/). While the version is 0.x, spec files, the CLI and the MCP tools may still change between minor versions; such changes are listed under **Changed**.
 
-- Hyperparameter tuning inside each training window for forecast models: a `search` on a model in a forecast spec (explicit grid, hard budget, purged k-fold with embargo or nested walk-forward, tuning score). Choices and cross-validation losses at every refit are stored with the run. A tuned model counts as one selection opportunity; the search is in the spec hash, so another grid is another trial (ADR 0003, tuning addendum). HAR and gradient boosting are tunable.
-- Fama/French factor data from the Kenneth R. French Data Library (`quantlab data french`) and factor attribution for strategy hypotheses: `attribution: {dataset, factors}` regresses net returns on the factors with HAC errors at evaluation. Supplementary, never part of the verdict, reads factor data only before the factor dataset's own holdout boundary (ADR 0004 addendum).
-- `docs/manual.md`: the user manual. CLI: malformed `--params` and `hypothesis power` on a missing dataset give a clear error instead of a traceback; `quantlab models` shows `[baseline]` tags (previously swallowed as markup) and tunable hyperparameters.
+## [Unreleased]
 
-- Custom forecasting models in the sandbox (`model/v1`: `fit` / `predict`; state stays in the child), with a conformance suite that runs the walk-forward driver, `quantlab model register / list`, tools `model_register_custom` / `model_list_custom`, and `custom:<hash>` models in forecast specs, hypotheses and power estimates. Example: `examples/models/shrunk_ewma.py`.
-- Sandbox: a child process only ever moves forward in decision time (a second pass gets a fresh process), closing a look-ahead route through module-level state that also affected custom signals. Images are labelled with the client's hash and a stale image is refused. Taken from the parked branch and verified: static wall-clock refusal, a conformance universe, an "ignores the data" warning.
+## [0.2.0] - 2026-12-10
 
-- The manual is published to GitHub Pages (`.github/workflows/pages.yml`, `make manual`) and kept honest by `tests/unit/test_manual_sync.py`. Commands, files, signals, models, worlds and the tool count it names must exist, and AGENTS.md makes updating it part of every user-visible change.
+The first public release. 0.1.0 was recorded below but never published, so this release covers everything since the first build.
 
-## Unreleased (2026-12-09, third session)
+### Added
+- **Hyperparameter tuning inside training windows.** A model in a forecast spec can carry a `search`: an explicit grid with a hard budget, purged k-fold with embargo or a nested walk-forward, and a tuning score. The choice at each refit and every candidate's cross-validation loss are stored with the run. HAR and gradient boosting are tunable.
+- **Forecast hypotheses** with the full lifecycle: a skill metric, a trial count that includes every candidate model tried, robustness checks (`subperiods`, `refit_frequency`, `window`), a one-shot holdout and reports.
+- **Custom forecasting models in the sandbox** (`model/v1`: `fit` and `predict`; the fitted state never leaves the sandbox). A conformance suite runs them through the walk-forward driver. Adds `quantlab model register / list`, the tools `model_register_custom` and `model_list_custom`, and `custom:<hash>` models in forecast specs, hypotheses and power estimates. Example: `examples/models/shrunk_ewma.py`.
+- **Custom signals** from the command line: `quantlab signal register / list / status`, with `custom:<hash>` signals resolved in every run.
+- **Fama/French factor data** (`quantlab data french`) and **factor attribution** for strategy hypotheses (`attribution: {dataset, factors}`). Alpha and betas with HAC errors are reported as supplementary and never enter the verdict.
+- **Simulation:** `quantlab simulate scenario / sweep / montecarlo / family-overfit`, with matching tools.
+- **Knowledge library:** PDF text extraction (optional `pdf` extra).
+- **MCP:** a card resource and a forecast-aware comparison prompt; the job queue can claim by kind, list and close interrupted jobs.
+- **The manual** (`docs/manual.md`), also published as a web page on GitHub Pages and checked against the code by `make check`.
 
-- Sandbox verified at the container level; fixed an address-space limit that broke imports under Linux and the CPU-limit signal being ignored for PID 1.
-- Forecast hypotheses with the full lifecycle: skill metric, trial count that includes every candidate model tried, robustness checks, one-shot holdout, reports.
-- `quantlab signal register / list / status`; CLI runs resolve `custom:<hash>` signals.
-- `quantlab simulate scenario / sweep / montecarlo / family-overfit`, with matching tools; simulations are derived from a recorded trial.
-- PDF text extraction in the knowledge library (optional `pdf` extra).
-- MCP: card resource, forecast-aware comparison prompt. Job queue: claim by kind, list, close interrupted jobs.
+### Changed
 - GARCH and HAR can be the benchmark for variance forecasts; Clark-West accepts a differential series.
+- A tuned model counts as one selection opportunity, and the search is part of the spec hash, so another grid is another trial (ADR 0003, tuning addendum). Specs without a search hash exactly as before.
+- `quantlab version` and `quantlab.__version__` read the version from the package metadata: `pyproject.toml` is its only source.
 - `make test-stats` collects every slow test.
 
-## 0.1.0 (2026-12-09)
+### Fixed
+- **Sandbox, Linux:** the memory watchdog judged a child by its parent's peak memory, which Linux carries across `exec`, so a large host made every reduced-level child fail. Found by the first CI run.
+- **Sandbox, containers:** an address-space limit broke imports, and the CPU-limit signal was ignored because the sandboxed process was PID 1.
+- `quantlab data synth` with malformed `--params`, and `hypothesis power` on a missing dataset or hypothesis, now print an error instead of a traceback.
+- `quantlab models` lost its `[baseline]` tags to terminal markup; it now shows them and the tunable hyperparameters.
+
+### Security
+- **Sandbox: decision time only moves forward in a child.** Custom code could keep module-level state and, on a second pass over the same dates (two configurations of one model, a robustness re-run, a parameter-neighbourhood variant), read data it had cached from later dates. The host now replaces the child whenever time would go backwards. This affected custom signals since they were introduced.
+- Sandbox images are labelled with the hash of the sandbox client; an image built from another client is refused instead of silently used.
+- The wall clock is refused statically in custom code, and the conformance suite warns when code ignores the data.
+
+### Known limitations
+- **The chat agent is experimental.** It has never run against a real language model; its behaviour has only been tested with a scripted stand-in. Run `make test-eval` with a model configured, and check that the five safety scenarios pass, before relying on it.
+- Free data sources (Yahoo, Binance) are not survivorship-free, and publication times are assumed. Factor data are today's revision, with assumed publication times.
+- No MCP client application other than the SDK's own has been connected.
+- Measured quirks of the statistics, such as the HAC test over-rejecting under serial correlation, are listed in `docs/memory.md`.
+
+## [0.1.0] - 2026-12-09 (not published)
 
 First build. Core milestones M0 to M5 and M10 engines verified by their suites; M6 to M9 built and tested without a live model or a container runtime (see `todo.md` for what remains to accept each).
 

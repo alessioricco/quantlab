@@ -4,6 +4,8 @@ A research instrument for testing ideas about markets without fooling yourself. 
 
 It does not place trades and does not give investment advice. "Supported" means evidence about the past under stated assumptions.
 
+**Version 0.2.0**, the first public release ([changelog](CHANGELOG.md), [how releases are made](docs/releasing.md)). The chat agent ships as **experimental**: it has never been evaluated against a real language model.
+
 **Status:** the model-free core (data, backtesting, forecasting, statistics, simulation, hypothesis lifecycle, reports) is tested and usable from the command line. The knowledge library, MCP server and code sandbox are tested; the chat agent has never run against a real language model; [`todo.md`](todo.md) says exactly what each still needs before it should be trusted.
 
 **Read the manual: [`docs/manual.md`](docs/manual.md)**, the story of what quantlab does and why, with real output from every step. It is also published as a web page at <https://alessioricco.github.io/quantlab/>, rebuilt from that file on every push to `main`.

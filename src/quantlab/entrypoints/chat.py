@@ -31,7 +31,15 @@ from quantlab.research.context import ResearchContext
 from quantlab.tools.core import build_registry
 from quantlab.tools.registry import ToolRegistry
 
-chat_app = typer.Typer(add_completion=False, help="Talk to the research agent.")
+EXPERIMENTAL = (
+    "The chat agent is EXPERIMENTAL: it has never been evaluated against a real language "
+    "model. Run `make test-eval` with your model and check the five safety scenarios before "
+    "relying on what it says. Every figure it states should carry a run ID; treat any "
+    "figure marked [unverified] as unchecked."
+)
+chat_app = typer.Typer(
+    add_completion=False, help="Talk to the research agent (experimental, unevaluated)."
+)
 
 HELP = """Commands:
   /hypotheses        list hypotheses with status and verdict
@@ -101,6 +109,7 @@ class ChatSession:
         return self.registry.call(self.ctx, name, args, initiator="user")
 
     def intro(self) -> None:
+        self.console.print(EXPERIMENTAL, style="yellow", markup=False, highlight=False)
         router = self.agent.router
         if not router.models:
             self.console.print(HOW_TO_CONFIGURE)
@@ -322,7 +331,8 @@ def chat(
     resume: str | None = typer.Option(None, "--resume", help="Conversation ID to resume."),
     private: bool = typer.Option(False, "--private", help="Start in private mode (local only)."),
 ) -> None:
-    """Start the conversational CLI."""
+    """Start the conversational CLI. Experimental: the agent has never been evaluated
+    against a real language model (run `make test-eval` first)."""
     settings = get_settings()
     if private:
         settings.private = True

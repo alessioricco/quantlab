@@ -1,6 +1,6 @@
 # Getting started with quantlab
 
-This guide takes you from a fresh checkout to a full research cycle, first on a synthetic market where the answer is known, then on real data. Every command here was run on 9 December 2026 against the code on branch `build/core`.
+This guide takes you from a fresh checkout to a full research cycle, first on a synthetic market where the answer is known, then on real data. Every command here was run on 9 and 10 December 2026, against the code released as quantlab 0.2.0.
 
 quantlab is a research instrument. It does not place trades and does not give investment advice. A verdict is evidence about the past under stated assumptions.
 

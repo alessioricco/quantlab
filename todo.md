@@ -4,6 +4,19 @@ Last updated: 2026-12-10, fifth session. Tuning and factor attribution are merge
 
 Related: start with [`docs/getting-started.md`](docs/getting-started.md); decisions in [`docs/adr/`](docs/adr); working notes in [`docs/memory.md`](docs/memory.md); history in [`CHANGELOG.md`](CHANGELOG.md).
 
+
+## Release 0.2.0 (2026-12-10)
+
+Decided with you: version **0.2.0**, published as a **GitHub Release only**, chat agent shipped as **experimental**. Process and gates: `docs/releasing.md`.
+
+- [x] First CI run on GitHub found a real Linux bug (the sandbox memory watchdog read the parent's peak memory); fixed and reproduced in a Linux container.
+- [x] Version has one source (`pyproject.toml`); `scripts/release.py` refuses a tag that disagrees with it, `uv.lock` or the changelog.
+- [x] Curated changelog with Known limitations; chat marked experimental at start-up and in `--help`.
+- [x] CI: `check` and a `sandbox` job that builds the image and fails if container tests skip. Release workflow: verify, check, test-stats, sandbox, then publish.
+- [ ] **You:** Settings → Pages → Source: GitHub Actions (the manual's site). Optionally protect `main` to require the `check` and `sandbox` jobs.
+- [ ] Merge `release/0.2.0` into `main`, wait for CI, then tag `v0.2.0` and push the tag.
+- Not gated, run by hand: `make test-eval` (needs a model), `make test-live` (vendor network). The MCP live tests passed on 2026-12-10.
+
 ## Paused work (read this first when resuming)
 
 Branch `build/core` is the tested state: `make check` gives 1203 passed, 30 skipped (the skips are container tests that cannot reach Docker from the build's command sandbox). Test this branch.
