@@ -4,6 +4,9 @@ All notable changes are recorded here, newest first, grouped by what they mean f
 
 ## [Unreleased]
 
+### Fixed
+- The `manual` workflow no longer fails when GitHub Pages is not enabled: it still builds the page (kept as an artifact) and skips the deploy with a notice. It also builds, without deploying, on pull requests that touch the manual.
+
 ## [0.2.0] - 2026-12-10
 
 The first public release. 0.1.0 was recorded below but never published, so this release covers everything since the first build.

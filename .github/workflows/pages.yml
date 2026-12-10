@@ -1,9 +1,16 @@
 name: manual
-# Builds the manual's web page from docs/manual.md and publishes it to GitHub Pages.
-# One-time setting: repository Settings > Pages > Build and deployment > Source: GitHub Actions.
+# Builds the manual's web page from docs/manual.md and, when GitHub Pages is enabled for
+# the repository (Settings > Pages > Source: GitHub Actions), publishes it.
+# Without Pages the build still runs (it proves the page builds) and keeps the page as a
+# downloadable artifact; the deploy is skipped instead of failing the pipeline.
 on:
   push:
     branches: [main]
+    paths:
+      - docs/manual.md
+      - docs/site/**
+      - .github/workflows/pages.yml
+  pull_request:
     paths:
       - docs/manual.md
       - docs/site/**
@@ -16,24 +23,50 @@ permissions:
   id-token: write
 
 concurrency:
-  group: pages
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      deploy: ${{ steps.pages.outputs.deploy }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - run: python docs/site/build.py
-      - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v5
+      - name: Is GitHub Pages enabled, and is this a push to main?
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "pull_request" ] || [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "Not main: the page was built and is not deployed."
+          elif gh api "repos/$GITHUB_REPOSITORY/pages" --silent 2>/dev/null; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::GitHub Pages is not enabled (Settings > Pages > Source: GitHub Actions); the page was built and not deployed."
+          fi
+      - if: steps.pages.outputs.deploy == 'true'
+        uses: actions/configure-pages@v6
+      - if: steps.pages.outputs.deploy == 'true'
+        uses: actions/upload-pages-artifact@v5
         with:
           path: site/
+      - if: steps.pages.outputs.deploy != 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: manual-page
+          path: site/
+          retention-days: 7
+
   deploy:
     needs: build
+    if: needs.build.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     environment:
       name: github-pages
