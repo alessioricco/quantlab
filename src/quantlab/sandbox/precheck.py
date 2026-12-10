@@ -16,7 +16,7 @@ import ast
 import re
 from typing import Literal
 
-Interface = Literal["signal", "analysis"]
+Interface = Literal["signal", "analysis", "model"]
 
 MAX_SOURCE_BYTES = 64 * 1024
 ALLOWED_IMPORTS = ("numpy", "math", "statistics", "quantlab_sandbox")
@@ -94,7 +94,22 @@ FORBIDDEN_ATTRS = frozenset(
         "show_config",
         "source",
         "lookfor",
+        # Wall-clock and interpreter-state routes (see WALL_CLOCK below).
+        "today",
+        "utcnow",
+        "datetime64",
+        "modules",
+        "os",
+        "sys",
+        "datetime",
     }
+)
+# The only time custom code may use is the decision time, ``view.clock.now``. These are
+# the spellings numpy resolves against the wall clock when parsing a date.
+WALL_CLOCK_LITERALS = frozenset({"now", "today"})
+WALL_CLOCK = (
+    "reads the wall clock; the only time available is the decision time, `view.clock.now` "
+    "(an attribute, not a call)"
 )
 _DUNDER = re.compile(r"__\w+__")
 
@@ -163,6 +178,8 @@ class _Checker(ast.NodeVisitor):
         self.generic_visit(node)
 
     def visit_Call(self, node: ast.Call) -> None:
+        if isinstance(node.func, ast.Attribute) and node.func.attr == "now":
+            self._add(node, f"calling `.now()` {WALL_CLOCK}")
         if isinstance(node.func, ast.Name) and node.func.id in ("getattr", "hasattr"):
             name = node.args[1] if len(node.args) >= 2 else None
             if not (isinstance(name, ast.Constant) and isinstance(name.value, str)):
@@ -176,6 +193,8 @@ class _Checker(ast.NodeVisitor):
     def visit_Constant(self, node: ast.Constant) -> None:
         if isinstance(node.value, str) and _DUNDER.search(node.value):
             self._add(node, "string literals naming dunder attributes are not allowed")
+        elif isinstance(node.value, str) and node.value.strip().lower() in WALL_CLOCK_LITERALS:
+            self._add(node, f"the date string '{node.value.strip()}' {WALL_CLOCK}")
 
     def _no_async(self, node: ast.AST) -> None:
         self._add(node, "async code is not allowed")
@@ -220,5 +239,17 @@ def check_source(source: str, interface: Interface = "signal") -> list[str]:
             if len(a.posonlyargs) + len(a.args) != 2 or a.vararg or a.kwarg or a.kwonlyargs:
                 problems.append(
                     f"line {fns[-1].lineno}: `signal` must take exactly two arguments (view, params)"
+                )
+    if interface == "model":
+        for name, params in (("fit", "view, spec, seed"), ("predict", "view, state")):
+            fns = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name]
+            want = params.count(",") + 1
+            if not fns:
+                problems.append(f"the code must define a top-level function `{name}({params})`")
+                continue
+            a = fns[-1].args
+            if len(a.posonlyargs) + len(a.args) != want or a.vararg or a.kwarg or a.kwonlyargs:
+                problems.append(
+                    f"line {fns[-1].lineno}: `{name}` must take exactly {want} arguments ({params})"
                 )
     return problems

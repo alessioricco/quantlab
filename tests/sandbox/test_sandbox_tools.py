@@ -38,9 +38,17 @@ def _trials(ctx: ResearchContext) -> list[dict]:
 
 
 def test_tool_schemas_are_closed_and_described() -> None:
-    assert REG.names() == ["sandbox_run_analysis", "signal_list_custom", "signal_register_custom"]
+    assert REG.names() == [
+        "model_list_custom",
+        "model_register_custom",
+        "sandbox_run_analysis",
+        "signal_list_custom",
+        "signal_register_custom",
+    ]
     effects = {s["name"]: s["side_effect"] for s in REG.schemas()}
     assert effects == {
+        "model_list_custom": "read",
+        "model_register_custom": "write-record",
         "sandbox_run_analysis": "spend-trial",
         "signal_list_custom": "read",
         "signal_register_custom": "write-record",

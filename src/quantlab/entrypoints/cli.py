@@ -336,7 +336,8 @@ def hyp_power(hypothesis_id: str) -> None:
     ctx = _ctx()
     try:
         h = HypothesisRegistry(ctx.conn, ctx.store).get(hypothesis_id)
-        out = estimate_power(ctx, h.spec)
+        with custom_signals(ctx, h.spec.experiment, getattr(h.spec, "baseline", None)):
+            out = estimate_power(ctx, h.spec)
     except (QuantlabError, ValidationError, KeyError) as exc:
         raise _fail(str(exc).strip('"')) from None
     units = "skill: share of the benchmark's loss" if h.spec.kind == "forecast" else "annualised"
@@ -533,7 +534,8 @@ def forecast(
     ctx = _ctx()
     try:
         spec = ForecastSpec.model_validate(_load_yaml(path))
-        run = run_forecast_trial(ctx, spec, family=family)
+        with custom_signals(ctx, spec):
+            run = run_forecast_trial(ctx, spec, family=family)
     except (QuantlabError, ValidationError, KeyError) as exc:
         raise _fail(str(exc)) from None
     res = run.result
@@ -746,6 +748,71 @@ def signal_list() -> None:
         )
     if not rows:
         console.print("no custom signals registered")
+
+
+model_app = typer.Typer(
+    no_args_is_help=True,
+    help="Custom forecasting models: code that runs only in the sandbox",
+)
+app.add_typer(model_app, name="model")
+
+
+@model_app.command("register")
+def model_register(
+    path: Path, name: str = typer.Option(..., help="a short label for the model")
+) -> None:
+    """Check a custom forecasting model in the sandbox and store it by content hash.
+
+    The file defines `fit(view, spec, seed)` and `predict(view, state)`; optional TARGETS,
+    DEFAULTS and MIN_HISTORY. It must pass the conformance suite (runs through the
+    walk-forward driver, deterministic, no look-ahead, within budget) before a forecast
+    spec can name it as `custom:<hash>`."""
+    from quantlab.sandbox.errors import SandboxError
+    from quantlab.sandbox.registry import register_custom_model
+
+    ctx = _ctx()
+    try:
+        record, created = register_custom_model(ctx.conn, name, path.read_text())
+    except (SandboxError, OSError) as exc:
+        raise _fail(str(exc)) from None
+    console.print(
+        f"{'registered' if created else 'already registered'}: {record.reference}  "
+        f"(isolation: {record.isolation_level})",
+        markup=False,
+    )
+    summary = record.summary()
+    if record.passed:
+        console.print(
+            f"  targets: {', '.join(summary['targets'])}; defaults: {summary['defaults']}",
+            markup=False,
+        )
+    else:
+        console.print("[red]conformance FAILED[/red]; this model cannot be used:")
+    for check in record.conformance.get("checks", []):
+        mark = "passed" if check.get("passed") else "FAILED"
+        console.print(f"  {check.get('name')}: {mark}: {check.get('detail', '')}", markup=False)
+    for warning in summary["warnings"]:
+        console.print(f"  warning: {warning}", markup=False)
+    if not record.passed:
+        raise typer.Exit(1)
+
+
+@model_app.command("list")
+def model_list() -> None:
+    """Registered custom models, with their conformance result."""
+    from quantlab.sandbox import model_store
+
+    ctx = _ctx()
+    rows = model_store.list_all(ctx.conn)
+    for r in rows:
+        targets = ", ".join(r.conformance.get("targets", []))
+        console.print(
+            f"{r.reference}  {r.name}  {'passed' if r.passed else 'FAILED'}  "
+            f"{r.isolation_level}  targets: {targets or '-'}  {r.created_at[:19]}",
+            markup=False,
+        )
+    if not rows:
+        console.print("no custom models registered")
 
 
 @app.command("trials")

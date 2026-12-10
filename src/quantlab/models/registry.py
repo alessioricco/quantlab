@@ -3,9 +3,15 @@
 ``build(ref)`` turns a ``ModelRef`` from a spec into a forecaster, rejecting unknown
 names and unknown or invalid hyperparameters. A reference with a ``search`` becomes a
 ``TunedForecaster`` over every configuration of its grid; only the hyperparameters a
-model declares ``tunable`` may be searched, and the naive baselines declare none. ``list_models()`` describes every model,
-with a hash of the module that defines it so a stored run can tell whether the model
-code has changed since.
+model declares ``tunable`` may be searched, and the naive baselines declare none.
+``list_models()`` describes every built-in model, with a hash of the module that defines
+it so a stored run can tell whether the model code has changed since.
+
+Custom models (``custom:<hash>``) are not built here. While a run is in progress the
+caller installs a factory for each with :func:`use_models`; the factory returns a proxy
+whose calls go to a sandbox process (``quantlab.sandbox``), so this package never imports
+or executes model-written code, and knows nothing of the sandbox. The hash names the
+code, so it is part of the spec hash like any model name. Custom models cannot be tuned.
 """
 
 from __future__ import annotations
@@ -13,6 +19,9 @@ from __future__ import annotations
 import dataclasses
 import hashlib
 import inspect
+from collections.abc import Callable, Iterator, Mapping
+from contextlib import contextmanager
+from contextvars import ContextVar
 from typing import Any
 
 from quantlab.domain.errors import SpecError
@@ -72,12 +81,41 @@ def tunable_models() -> list[str]:
     return sorted(name for name, cls in MODELS.items() if cls.tunable)
 
 
+#: Builds a custom model with a spec's hyperparameters (validated by the factory).
+ModelFactory = Callable[[Mapping[str, ParamValue]], Forecaster]
+_EXTRA: ContextVar[dict[str, ModelFactory]] = ContextVar("quantlab_extra_models", default={})  # noqa: B039 (never mutated)
+
+
+@contextmanager
+def use_models(extra: Mapping[str, ModelFactory]) -> Iterator[None]:
+    """Make additional (custom) models buildable by name for the duration of the block."""
+    token = _EXTRA.set({**_EXTRA.get(), **extra})
+    try:
+        yield
+    finally:
+        _EXTRA.reset(token)
+
+
 def build(ref: ModelRef) -> Forecaster:
     """Instantiate the model a spec refers to."""
+    factory = _EXTRA.get().get(ref.name)
+    if factory is not None:
+        if ref.search is not None:
+            raise SpecError(
+                f"custom model '{ref.name}' cannot be tuned inside training windows; give its "
+                "hyperparameters in params and try other values as separate, counted specs"
+            )
+        return factory(ref.params)
     try:
         cls = MODELS[ref.name]
     except KeyError:
-        raise SpecError(f"unknown model '{ref.name}'; available: {sorted(MODELS)}") from None
+        hint = (
+            " A custom model must be registered (`quantlab model register`) and passing "
+            "conformance."
+            if ref.name.startswith("custom:")
+            else ""
+        )
+        raise SpecError(f"unknown model '{ref.name}'; available: {sorted(MODELS)}.{hint}") from None
     defaults = default_params(cls)
     unknown = sorted(set(ref.params) - set(defaults))
     if unknown:

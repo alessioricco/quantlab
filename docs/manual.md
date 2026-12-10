@@ -511,7 +511,7 @@ QUANTLAB_HOME=/path/to/new-home uv run quantlab restore /path/to/empty-dir
 
 ## 9. Your own code, safely
 
-Write your own signal as a small Python file. It runs in an isolated process: a Docker container with no network, no secrets, memory and CPU limits, and read-only data through the point-in-time view. It never runs inside quantlab itself.
+Write your own signal or forecasting model as a small Python file. It runs in an isolated process: a Docker container with no network, no secrets, memory and CPU limits, and read-only data through the point-in-time view. It never runs inside quantlab itself.
 
 ```bash
 uv run python -m quantlab.sandbox.runner build     # once, with Docker running
@@ -520,6 +520,41 @@ uv run quantlab signal register examples/signals/reversal5.py --name reversal5
 ```
 
 Registration runs a conformance suite: the code executes, is deterministic, cannot see the future (the perturbation test again) and stays within budget. A passing signal gets a content-hash reference such as `custom:3f9a...`, usable in any spec. A failing one is recorded with the reason and cannot be used.
+
+### Your own forecasting models
+
+The same holds for forecasting models. A model file defines `fit(view, spec, seed)` and `predict(view, state)`, and can declare `TARGETS`, `DEFAULTS` (its hyperparameters) and `MIN_HISTORY`. See [`examples/models/shrunk_ewma.py`](../examples/models/shrunk_ewma.py): EWMA variance shrunk toward the long-run level.
+
+```bash
+uv run quantlab model register examples/models/shrunk_ewma.py --name shrunk_ewma
+```
+
+```text
+registered: custom:342f8b3e957a5c47f6a79be31dd66d0f8ea89c3d0383a8c1ca23cbf5eb907824  (isolation: container)
+  targets: realised_variance; defaults: {'lam': 0.94, 'shrink': 0.2}
+  ...
+  deterministic: passed: two fresh processes agree bit for bit
+  no_lookahead: passed: forecasts up to bar 64 unchanged by later data
+  runtime_budget: passed: 3.09 s of 90 s
+```
+
+Conformance runs your model through the real walk-forward driver, for every target it declares. Then name it in any forecast spec next to the built-ins:
+
+```yaml
+models:
+  - {name: random_walk}
+  - {name: garch11}
+  - {name: "custom:342f8b3e...", label: shrunk_ewma, params: {shrink: 0.3}}
+```
+
+On the GARCH world it held its own against the true model, in a container, over 1,844 decisions:
+
+```text
+│ garch11     │ qlike │ 0.261535    │ +0.5354 │ 0.0000        │ 0.338 │ yes    │
+│ shrunk_ewma │ qlike │ 0.259153    │ +0.5397 │ 0.0000        │ 1.000 │ yes    │
+```
+
+Your model's fitted state never leaves the sandbox; quantlab keeps only a handle and a fingerprint of it. Within one sandbox process, time only moves forward. If a run makes a second pass over the same dates, the process is replaced, so nothing your code remembered from later dates can leak backwards. Custom models cannot be tuned with a `search`. Try other hyperparameters as separate specs, and each is counted.
 
 Without Docker there is a weaker level, a restricted subprocess. It stops mistakes, not a determined attacker, and is off unless you set `QUANTLAB_SANDBOX_ALLOW_REDUCED=true`.
 
@@ -543,7 +578,7 @@ Fetched text is treated as data, never as instructions. A document that addresse
 
 ## 11. Agents: chat and MCP
 
-The same 35 tools (data, hypotheses, experiments, simulations, knowledge, reports, jobs) are available to a conversational agent and to any Model Context Protocol client.
+The same 37 tools (data, hypotheses, experiments, simulations, knowledge, reports, jobs) are available to a conversational agent and to any Model Context Protocol client.
 
 ### The chat agent
 
@@ -630,7 +665,7 @@ Every refusal below closes a specific way that researchers, human or AI, fool th
 | Hypotheses | `hypothesis validate / draft / power / register / variant / evaluate / holdout / report / list / abandon` |
 | Experiments | `backtest spec.yaml --family F`, `forecast spec.yaml --family F`, `models` |
 | Simulation | `simulate overfit / bootstrap / scenario / sweep / montecarlo / family-overfit` |
-| Custom code | `signal register / list / status` |
+| Custom code | `signal register / list / status`, `model register / list` |
 | Holdout requests | `holdout pending / approve` |
 | Knowledge | `knowledge list / search / show / ingest-file / ingest-url / review / retire / quarantine / policy` |
 | Agents | `chat`, `agent budget / log / purge-prompts`, `mcp [--http]` |

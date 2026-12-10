@@ -33,7 +33,10 @@ from quantlab.sandbox.runner import (
 )
 from quantlab.sandbox.settings import SandboxLimits, SandboxSettings
 
-LIMITS = SandboxLimits(cpu_seconds=1, wall_seconds=8.0, memory_bytes=300 * 1024 * 1024)
+# 3 s of CPU: enough for a container start and the numpy import on a busy machine (1 s
+# was seen to kill a child before its first line under load), short enough for the
+# CPU-limit test below to stay quick.
+LIMITS = SandboxLimits(cpu_seconds=3, wall_seconds=8.0, memory_bytes=300 * 1024 * 1024)
 # The real `os` module, reached through numpy without importing anything.
 OS = "import numpy as np\nos_ = np.lib._datasource.os\nbuiltins_ = os_.sys.modules['builtins']\n"
 
@@ -146,7 +149,7 @@ def test_environment_holds_no_secret(
 def test_cpu_bound_infinite_loop_is_killed_with_a_clear_error(
     panel: Panel, settings: SandboxSettings, level: str
 ) -> None:
-    with pytest.raises(SandboxLimitExceeded, match=r"CPU limit of 1 s") as err:
+    with pytest.raises(SandboxLimitExceeded, match=r"CPU limit of 3 s") as err:
         run("while True:\n    pass", panel, settings, level)
     assert err.value.limit == "cpu"
 

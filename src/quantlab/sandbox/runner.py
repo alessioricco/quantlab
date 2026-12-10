@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import contextlib
 import functools
+import hashlib
 import os
 import shutil
 import signal as signal_module
@@ -35,6 +36,7 @@ from typing import IO, Any, Literal
 import numpy as np
 
 from quantlab.data.pit import PITView
+from quantlab.domain.timeutil import to_us
 from quantlab.sandbox import protocol
 from quantlab.sandbox.errors import (
     SandboxCodeError,
@@ -48,7 +50,7 @@ from quantlab.sandbox.precheck import Interface, check_source
 from quantlab.sandbox.settings import SandboxLimits, SandboxSettings
 
 IsolationLevel = Literal["container", "reduced"]
-Mode = Literal["signal", "analysis"]
+Mode = Literal["signal", "analysis", "model"]
 
 CHILD_PATH = Path(__file__).with_name("child_client.py")
 IMAGE_DIR = Path(__file__).with_name("image")
@@ -88,10 +90,20 @@ class SandboxStatus:
         }
 
 
+CLIENT_LABEL = "quantlab.client_sha256"
+
+
+def client_digest() -> str:
+    """SHA-256 of the child client this host would run. The image built from it carries it
+    as a label, so an image baked from an older client is detected, not silently used."""
+    return hashlib.sha256(CHILD_PATH.read_bytes()).hexdigest()
+
+
 @functools.lru_cache(maxsize=8)
 def probe_container(docker_bin: str, image: str) -> tuple[bool, str]:
-    """Is the container level usable: a reachable daemon and a built image? Cached for the
-    life of the process; ``probe_container.cache_clear()`` re-checks."""
+    """Is the container level usable: a reachable daemon and a built image whose client is
+    the host's? Cached for the life of the process; ``probe_container.cache_clear()``
+    re-checks."""
     exe = shutil.which(docker_bin)
     if exe is None:
         return False, f"'{docker_bin}' is not installed"
@@ -110,13 +122,29 @@ def probe_container(docker_bin: str, image: str) -> tuple[bool, str]:
         return False, f"container daemon not reachable: {lines[-1][:300] if lines else 'no output'}"
     try:
         inspect = subprocess.run(
-            [exe, "image", "inspect", image], capture_output=True, timeout=10, check=False
+            [
+                exe,
+                "image",
+                "inspect",
+                "--format",
+                f'{{{{ index .Config.Labels "{CLIENT_LABEL}" }}}}',
+                image,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
         )
     except (OSError, subprocess.SubprocessError) as exc:
         return False, f"'{docker_bin} image inspect' failed: {exc}"
     if inspect.returncode != 0:
         return False, (
             f"image '{image}' is not built; run `uv run python -m quantlab.sandbox.runner build`"
+        )
+    if inspect.stdout.strip() != client_digest():
+        return False, (
+            f"image '{image}' was built from a different sandbox client than this checkout's; "
+            "rebuild it with `uv run python -m quantlab.sandbox.runner build`"
         )
     return True, f"docker {info.stdout.strip()}, image {image}"
 
@@ -181,6 +209,8 @@ def build_image(settings: SandboxSettings | None = None) -> None:
             str(IMAGE_DIR / "Dockerfile"),
             "--build-arg",
             f"NUMPY_VERSION={np.__version__}",
+            "--label",
+            f"{CLIENT_LABEL}={client_digest()}",
             "-t",
             settings.image,
             str(CHILD_PATH.parent),
@@ -241,6 +271,16 @@ class SandboxSession:
     ``request`` sends a message and serves the child's data requests from ``view`` until
     the child answers. Any failure (limit, crash, protocol violation) kills the child and
     raises; the session is then dead.
+
+    Time only moves forward inside one child. Custom code may keep module-level state
+    between calls, so a child that had served decision time *t2* could otherwise answer a
+    later request for an earlier time *t1* with data it cached from after *t1*: a second
+    pass over the same period (another configuration of the same custom model, a
+    robustness re-run, a parameter-neighbourhood variant) would see the future. When a
+    request's decision time is earlier than the last one this child served, the child is
+    replaced by a fresh process before the request is sent (``restarts`` counts this).
+    Fitted model states held in the old child are gone with it; a walk-forward pass always
+    fits before it predicts.
     """
 
     def __init__(
@@ -253,6 +293,7 @@ class SandboxSession:
         limits: SandboxLimits | None = None,
         precheck: bool = True,
         inprocess_guards: bool = True,
+        max_states: int = 32,
     ) -> None:
         self.settings = settings or SandboxSettings()
         self.level: IsolationLevel = resolve_level(self.settings, level)
@@ -261,21 +302,24 @@ class SandboxSession:
                 "the in-process guards can only be switched off at the container level"
             )
         if precheck:
-            interface: Interface = "signal" if mode == "signal" else "analysis"
+            interface: Interface = mode
             problems = check_source(source, interface)
             if problems:
                 raise SandboxRejected(problems)
         self.mode: Mode = mode
         self.limits = limits or (
-            self.settings.signal_limits() if mode == "signal" else self.settings.limits()
+            self.settings.limits() if mode == "analysis" else self.settings.signal_limits()
         )
         self._source = source
         self._guards = inprocess_guards
+        self._max_states = max_states  # fitted states a model session keeps in the child
         self._proc: subprocess.Popen[bytes] | None = None
         self._scratch: str | None = None
         self._errlog: IO[bytes] | None = None
         self._container: str | None = None
         self._timed_out = False
+        self._last_clock_us: int | None = None
+        self.restarts = 0
         self.ready: dict[str, Any] = {}
 
     # ------------------------------------------------------------------ lifecycle
@@ -327,6 +371,7 @@ class SandboxSession:
                 no_new_processes=self.level == "reduced", cgroup_memory=self.level == "container"
             ),
             "guards": self._guards,
+            "max_states": self._max_states,
             "max_text_chars": self.limits.max_text_chars,
             "max_tables": self.limits.max_tables,
             "max_rows": self.limits.max_rows,
@@ -387,11 +432,31 @@ class SandboxSession:
         """Send ``msg`` and return the child's result, serving its data requests from
         ``view`` meanwhile. ``deadline`` (``time.monotonic()`` based) can only shorten the
         per-request wall limit."""
-        limit = time.monotonic() + self.limits.wall_seconds
         if deadline is not None and deadline <= time.monotonic():
             self.close()
             raise SandboxLimitExceeded("budget", "the runtime budget was used up")
+        if view is not None:
+            now = to_us(view.clock.now)
+            if self._last_clock_us is not None and now < self._last_clock_us:
+                self._restart()
+            self._last_clock_us = now
+        limit = time.monotonic() + self.limits.wall_seconds
         return self._exchange(msg, view, limit if deadline is None else min(limit, deadline))
+
+    def _restart(self) -> None:
+        """Replace the child with a fresh process running the same code (see the class
+        docstring). The new child must declare exactly what the old one did."""
+        before = self.ready
+        self.close()
+        self._last_clock_us = None
+        self.start()
+        self.restarts += 1
+        if self.ready != before:
+            self.close()
+            raise SandboxProtocolError(
+                "the custom code declared something different when restarted; its top-level "
+                "definitions must not depend on anything but the code itself"
+            )
 
     def _exchange(
         self, msg: dict[str, Any], view: PITView | None, deadline: float

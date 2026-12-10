@@ -94,3 +94,27 @@ With the Docker daemon running (Docker Desktop 29.10.1, Apple Silicon), the imag
 - **PID 1 ignores the CPU-limit signal.** The sandboxed process was PID 1 in its container, where signals with a default action are ignored, so a CPU-bound loop died at the hard limit by SIGKILL and was reported as a memory kill. `docker run` now uses `--init`.
 
 Still unverified: the reduced level on Linux (its `RLIMIT_AS` path has the same address-space problem in principle and should get headroom before anyone relies on it), the image base tag is not pinned by digest, and no adversarial review of the container configuration has been done beyond these tests.
+
+## Addendum, 2026-12-10: custom forecasting models, forward-only time, stale images
+
+**Custom forecasting models** (interface `model/v1`) use the same child, protocol and point-in-time client as signals. The code defines `fit(view, spec, seed) -> state` and `predict(view, state) -> float64[N]`, optionally `TARGETS`, `DEFAULTS` and `MIN_HISTORY` / `min_history(spec)`. Decisions:
+
+- **Fitted state never crosses the pipe.** It stays in the child under a handle the host chose; the host keeps the handle and a SHA-256 digest of a canonical encoding of the state. The child refuses a state that is not plain data (numbers, strings, numeric arrays, lists, dicts). The host never unpickles or interprets anything built by untrusted code, and a handle from one session is refused by another.
+- **Conformance runs the real walk-forward driver** on a synthetic panel for every declared target (`sandbox/model_conformance.py`). Checks: static, loads, executes, output contract, not all NaN, deterministic (fresh process, later wall-clock second), no look-ahead (perturbation with refits on both sides of the cut), runtime budget (`QUANTLAB_SANDBOX_MODEL_CONFORMANCE_BUDGET_SECONDS`, 90 s by default). A model that ignores the data passes with a warning.
+- **Storage** is a separate append-only table, `custom_model`, hashed with the interface tag, so a signal and a model with the same text never resolve to each other.
+- **Use in runs**: `tools/custom.py` opens one session per referenced model for the length of a run and installs a factory through `models.registry.use_models`. The model registry never imports sandbox code. Custom models cannot be tuned with a `search`; their hyperparameters are checked against `DEFAULTS`.
+- `quantlab model register / list` and the tools `model_register_custom` / `model_list_custom`.
+
+**Forward-only time per child (applies to signals, models and analysis).** Custom code may keep module-level state between calls. A child that has served decision time *t2* could therefore answer a later request for *t1 < t2* with data it cached after *t1*. That happens whenever a session makes a second pass over the same period: two configurations of one custom model in a spec, a robustness re-run, a parameter-neighbourhood variant of a custom signal. The conformance suite cannot see this, because each of its passes is honest. `SandboxSession.request` now replaces the child with a fresh process whenever a request's decision time is earlier than the last one served. The new child must declare exactly what the old one did. Tests show a caching signal and a caching model gaining nothing from a second pass, at both levels. This closed a gap that had existed for custom signals since M9.
+
+**Stale images.** The child client is baked into the image under a fixed tag, so an image built from an older client would silently run an old protocol. The build now labels the image with the SHA-256 of `child_client.py`, and the probe reports a mismatched image as unavailable with the rebuild command.
+
+The parked branch's other hardening was taken with it and verified at both levels:
+- The wall clock is refused statically (`.now()`, `today`, `utcnow`, `datetime64`, the strings "now" and "today"), and `view.clock.now` disables its own wall-clock constructors.
+- The conformance panel carries a point-in-time universe, and `view.universes()` is available.
+- A signal that ignores the data gets a warning.
+- The reduced level on Linux plans `RLIMIT_DATA` with headroom instead of `RLIMIT_AS`. This is still unverified on Linux.
+
+A wall-clock read built from a string at run time still passes the static check and is caught by the determinism check; a test keeps such a candidate.
+
+Verified 2026-12-10 with Docker 29.10.1: `tests/sandbox`, 170 passed, none skipped, at both levels. The image was rebuilt from the new client. One isolation test was flaky under load (a 1 s CPU limit in the test helper killed a child during start-up); the helper now allows 3 s.

@@ -28,6 +28,10 @@ from typing import Any
 np: Any = None  # numpy, imported in _main() once sys.path is set
 
 MAX_FRAME_IN = 256 * 1024 * 1024
+MODEL_TARGETS = ("return", "realised_variance", "direction")
+# Linux, reduced level: allowance added to the memory limit for RLIMIT_DATA (see
+# ``memory_rlimit_plan``).
+DATA_RLIMIT_ALLOWANCE = 256 * 1024 * 1024
 ALLOWED_IMPORTS = ("numpy", "math", "statistics", "quantlab_sandbox")
 DENIED_NUMPY = ("ctypeslib", "testing", "f2py", "distutils", "lib.npyio", "lib.format", "memmap")
 REMOVED_BUILTINS = (
@@ -223,13 +227,33 @@ def _encode_array(arr: Any) -> dict[str, Any]:
 # --------------------------------------------------------------------------- the client
 
 
+def _no_wall_clock(*args: Any, **kwargs: Any) -> Any:
+    raise SandboxDataError(
+        "the wall clock is not available in the sandbox; the only time is the decision time, "
+        "`view.clock.now` (an attribute, not a call)"
+    )
+
+
+class SimTime(datetime):
+    """The decision time: a ``datetime`` whose wall-clock constructors are disabled.
+
+    This closes the obvious route (``view.clock.now.now()``). It does not make the wall
+    clock unreachable: numpy parses ``"now"`` and ``"today"`` in C with no hook, so the
+    conformance suite still checks determinism across two wall-clock seconds."""
+
+    __slots__ = ()
+    now = classmethod(_no_wall_clock)  # type: ignore[assignment]
+    today = classmethod(_no_wall_clock)  # type: ignore[assignment]
+    utcnow = classmethod(_no_wall_clock)  # type: ignore[assignment]
+
+
 class Clock:
     """Simulated decision time (timezone-aware UTC), as on the host's ``PITView.clock``."""
 
     __slots__ = ("now",)
 
     def __init__(self, us: int) -> None:
-        self.now = datetime(1970, 1, 1, tzinfo=UTC) + timedelta(microseconds=us)
+        self.now = SimTime(1970, 1, 1, tzinfo=UTC) + timedelta(microseconds=us)
 
     def __repr__(self) -> str:
         return f"Clock(now={self.now.isoformat()})"
@@ -294,7 +318,21 @@ class View:
         out.setflags(write=False)
         return out
 
+    def universes(self) -> tuple[str, ...]:
+        """Ids of the point-in-time universes this dataset has (possibly none). Use it to
+        discover an id instead of hard-coding one: the conformance panel and each real
+        dataset name their universes differently."""
+        return tuple(self._meta.get("universes", ()))
+
     def members(self, universe_id: str) -> Any:
+        """Boolean ``[N]``: membership of a point-in-time universe as known now."""
+        known = self.universes()
+        if str(universe_id) not in known:
+            raise SandboxDataError(
+                f"universe '{universe_id}' is not in this dataset; available universes: "
+                f"{list(known)}. Discover ids with view.universes() (or take the id as a "
+                "parameter) rather than hard-coding one"
+            )
         return self.latest(f"member:{universe_id}") > 0.5
 
 
@@ -467,28 +505,54 @@ def _install_audit_hook(scratch: str, read_roots: tuple[str, ...]) -> None:
     sys.addaudithook(hook)
 
 
+def memory_rlimit_plan(memory: int, *, cgroup_memory: bool, platform: str) -> dict[str, int]:
+    """Which kernel memory rlimits this process sets, and to what (bytes).
+
+    * In a container (``cgroup_memory``): none. The memory cgroup limits resident memory.
+    * Reduced level on Linux: ``RLIMIT_DATA = memory + DATA_RLIMIT_ALLOWANCE`` and **no**
+      ``RLIMIT_AS``. ``RLIMIT_AS`` caps virtual address space, which is not memory: an
+      interpreter with numpy loaded maps several times its resident size (shared
+      libraries, malloc arenas and thread stacks reserved but untouched), the multiple
+      varies with the allocator and BLAS build, and any fixed headroom would be a guess
+      that either breaks imports or limits nothing. ``RLIMIT_DATA`` (Linux 4.7 and later)
+      counts the heap and private writable mappings, which is what allocations made by the
+      custom code grow; a request beyond it fails inside the kernel, so one huge
+      allocation in a single C call raises ``MemoryError`` instead of overshooting. The
+      allowance covers what the interpreter and numpy hold before custom code runs
+      (writable library data, thread stacks). The resident-set watchdog remains the check
+      on memory actually touched. On kernels before 4.7 ``RLIMIT_DATA`` covers only the
+      ``brk`` heap and the watchdog is the effective limit.
+    * Elsewhere (macOS refuses these limits; ADR 0008): the same request is made and the
+      refusal ignored; the watchdog is the limit.
+
+    Unverified on Linux as of 2026-12-09 (written on macOS; see the ADR addendum).
+    """
+    if cgroup_memory:
+        return {}
+    if platform.startswith("linux"):
+        return {"RLIMIT_DATA": memory + DATA_RLIMIT_ALLOWANCE}
+    return {"RLIMIT_AS": memory, "RLIMIT_DATA": memory}
+
+
 def _apply_limits(limits: dict[str, Any]) -> None:
-    """Resource limits on this process. At the reduced level on Linux an address-space
-    limit is set; in a container the memory cgroup is the limit; everywhere a watchdog
-    thread polls the resident set size so the failure is reported clearly."""
+    """Resource limits on this process: kernel memory rlimits as planned by
+    :func:`memory_rlimit_plan`, a watchdog thread polling the resident set size so a
+    memory failure is reported clearly, and CPU, file-size, descriptor and process
+    limits."""
     import resource
     import threading
     import time
 
     memory = int(limits["memory_bytes"])
-    enforced_memory = False
-    # RLIMIT_AS caps *virtual* address space, which for an interpreter with numpy loaded
-    # is several times its resident memory: set to the memory limit it makes imports fail
-    # ("failed to map segment"). In a container the memory cgroup enforces resident memory,
-    # so no address-space limit is set there; the watchdog below gives the clear message.
-    rlimits = () if limits.get("cgroup_memory") else ("RLIMIT_AS", "RLIMIT_DATA")
-    for name in rlimits:
+    plan = memory_rlimit_plan(
+        memory, cgroup_memory=bool(limits.get("cgroup_memory")), platform=sys.platform
+    )
+    for name, value in plan.items():
         res = getattr(resource, name, None)
         if res is None:
             continue
-        try:
-            resource.setrlimit(res, (memory, memory))
-            enforced_memory = enforced_memory or name == "RLIMIT_AS"
+        try:  # noqa: SIM105 (the child keeps its imports minimal)
+            resource.setrlimit(res, (value, value))
         except (ValueError, OSError):
             pass
     unit = 1 if sys.platform == "darwin" else 1024
@@ -542,6 +606,78 @@ def _jsonable_params(value: Any) -> Any:
     raise TypeError("DEFAULTS values must be numbers, strings or booleans")
 
 
+def _digest_state(obj: Any, h: Any, depth: int = 0) -> None:
+    """Feed a canonical encoding of a fitted state into hash ``h``, refusing anything that
+    is not plain data. Only the digest ever leaves this process."""
+    if depth > 32:
+        raise TypeError("the fitted state is nested too deeply")
+    if obj is None:
+        h.update(b"N")
+    elif isinstance(obj, (bool, np.bool_)):
+        h.update(b"T" if obj else b"F")
+    elif isinstance(obj, int):
+        h.update(b"i" + str(obj).encode() + b";")
+    elif isinstance(obj, float):
+        h.update(b"f" + struct.pack("<d", obj))
+    elif isinstance(obj, str):
+        data = obj.encode("utf-8", "surrogatepass")
+        h.update(b"s" + str(len(data)).encode() + b":" + data)
+    elif isinstance(obj, (np.ndarray, np.generic)):
+        arr = np.asarray(obj)
+        if arr.dtype.kind not in "biuf":
+            raise TypeError(
+                f"arrays in the fitted state must be numeric or boolean, found dtype {arr.dtype}"
+            )
+        h.update(b"a" + str(arr.dtype).encode() + str(arr.shape).encode() + b":")
+        h.update(np.ascontiguousarray(arr).tobytes())
+    elif isinstance(obj, (list, tuple)):
+        h.update((b"[" if isinstance(obj, list) else b"(") + str(len(obj)).encode() + b":")
+        for item in obj:
+            _digest_state(item, h, depth + 1)
+    elif isinstance(obj, dict):
+        if not all(isinstance(k, str) for k in obj):
+            raise TypeError("dict keys in the fitted state must be strings")
+        h.update(b"{" + str(len(obj)).encode() + b":")
+        for key in sorted(obj):
+            _digest_state(key, h, depth + 1)
+            _digest_state(obj[key], h, depth + 1)
+    else:
+        raise TypeError(
+            "the fitted state must be plain data (None, bool, int, float, str, numpy arrays, "
+            f"and lists, tuples or dicts of these); found a {type(obj).__name__}"
+        )
+
+
+def _array_reply(out: Any) -> dict[str, Any]:
+    """Describe what custom code returned; the array itself only if it could be valid."""
+    if not isinstance(out, np.ndarray):
+        return {"op": "result", "type": type(out).__name__}
+    reply: dict[str, Any] = {
+        "op": "result",
+        "type": "ndarray",
+        "dtype": str(out.dtype),
+        "shape": list(out.shape),
+    }
+    if out.dtype == np.float64 and out.ndim == 1 and out.size <= 1_000_000:
+        reply["array"] = _encode_array(out)
+    return reply
+
+
+def _frozen_spec(spec: Any, proxy: Any) -> Any:
+    """The forecast spec as custom model code sees it: a read-only mapping."""
+    if not isinstance(spec, dict):
+        raise TypeError("spec must be an object")
+    inner = {k: proxy(dict(v)) if isinstance(v, dict) else v for k, v in spec.items()}
+    return proxy(inner)
+
+
+def _state_id(msg: dict[str, Any]) -> int:
+    value = msg.get("state")
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise TypeError("state handle must be a non-negative integer")
+    return value
+
+
 def _main() -> None:
     global np, _proto_in, _proto_out
     _proto_in = os.fdopen(os.dup(0), "rb", buffering=0)
@@ -558,9 +694,11 @@ def _main() -> None:
         import site
 
         site.main()
+    import hashlib
     import math
     import statistics
     import traceback
+    from types import MappingProxyType
 
     import numpy
 
@@ -626,8 +764,39 @@ def _main() -> None:
                 "description": str(doc).strip()[:500],
             }
         )
+    elif mode == "model":
+        try:
+            exec(code, namespace)
+            if not callable(namespace.get("fit")) or not callable(namespace.get("predict")):
+                raise TypeError(
+                    "the code must define `fit(view, spec, seed)` and `predict(view, state)`"
+                )
+            targets = namespace.get("TARGETS", MODEL_TARGETS)
+            if isinstance(targets, str) or not all(isinstance(t, str) for t in targets):
+                raise TypeError("TARGETS must be a tuple of target names")
+            defaults = namespace.get("DEFAULTS", {})
+            if not isinstance(defaults, dict):
+                raise TypeError("DEFAULTS must be a dict of parameter name -> default value")
+            defaults = {str(k): _jsonable_params(v) for k, v in defaults.items()}
+            doc = namespace.get("__doc__") or ""
+        except BaseException as exc:
+            _send(_error(exc))
+            return
+        _send(
+            {
+                "op": "ready",
+                "targets": [str(t) for t in targets],
+                "defaults": defaults,
+                "description": str(doc).strip()[:500],
+            }
+        )
     else:
         _send({"op": "ready"})
+
+    # Fitted states of a custom model, by the handle the host chose. They never leave this
+    # process: the host gets a digest. The oldest is dropped beyond ``max_states``.
+    states: dict[int, Any] = {}
+    max_states = max(1, int(init.get("max_states", 32)))
 
     while True:
         msg = _recv()
@@ -635,19 +804,39 @@ def _main() -> None:
         if op == "shutdown":
             return
         try:
+            reply: dict[str, Any]
             if op == "call" and mode == "signal":
-                out = namespace["signal"](View(msg["meta"]), dict(msg["params"]))
-                if not isinstance(out, np.ndarray):
-                    reply: dict[str, Any] = {"op": "result", "type": type(out).__name__}
-                else:
-                    reply = {
-                        "op": "result",
-                        "type": "ndarray",
-                        "dtype": str(out.dtype),
-                        "shape": list(out.shape),
-                    }
-                    if out.dtype == np.float64 and out.ndim == 1 and out.size <= 1_000_000:
-                        reply["array"] = _encode_array(out)
+                reply = _array_reply(namespace["signal"](View(msg["meta"]), dict(msg["params"])))
+            elif op == "fit" and mode == "model":
+                handle = _state_id(msg)
+                seed = msg.get("seed")
+                if isinstance(seed, bool) or not isinstance(seed, int):
+                    raise TypeError("seed must be an integer")
+                state = namespace["fit"](
+                    View(msg["meta"]), _frozen_spec(msg.get("spec"), MappingProxyType), seed
+                )
+                digest = hashlib.sha256()
+                _digest_state(state, digest)
+                states.pop(handle, None)
+                states[handle] = state
+                while len(states) > max_states:
+                    del states[next(iter(states))]
+                reply = {"op": "result", "digest": digest.hexdigest()}
+            elif op == "predict" and mode == "model":
+                handle = _state_id(msg)
+                if handle not in states:
+                    raise SandboxDataError(
+                        f"no fitted state with handle {handle} in this session (states are "
+                        f"per session, and only the {max_states} most recent fits are kept)"
+                    )
+                reply = _array_reply(namespace["predict"](View(msg["meta"]), states[handle]))
+            elif op == "min_history" and mode == "model":
+                spec = _frozen_spec(msg.get("spec"), MappingProxyType)
+                fn = namespace.get("min_history")
+                value = fn(spec) if callable(fn) else namespace.get("MIN_HISTORY", 1)
+                if isinstance(value, bool) or not isinstance(value, int):
+                    raise TypeError("min_history must be an integer number of bars")
+                reply = {"op": "result", "value": value}
             elif op == "lookback" and mode == "signal":
                 params = dict(msg["params"])
                 fn = namespace.get("lookback")

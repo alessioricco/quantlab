@@ -123,6 +123,23 @@ def read_frame(fd: int, deadline: float, *, max_bytes: int) -> dict[str, Any]:
     return msg
 
 
+MEMBER_PREFIX = "member:"
+
+
+def universe_ids(view: PITView) -> list[str]:
+    """Ids of the point-in-time universes in the view's panel (its ``member:<id>``
+    fields), sorted. Field names are not data: listing them moves no clock.
+
+    ``PITView`` has no public listing of field names, so this reads the panel through the
+    view's private attribute. Host-side code is on the trusted side of the boundary; a
+    public ``PITView.field_names`` would be cleaner (suggested to the owner of ``data/``).
+    """
+    names = getattr(view, "field_names", None)
+    if names is None:
+        names = getattr(view, "_PITView__panel").field_names  # noqa: B009 (name-mangled)
+    return sorted(n[len(MEMBER_PREFIX) :] for n in names if n.startswith(MEMBER_PREFIX))
+
+
 def view_meta(view: PITView) -> dict[str, Any]:
     """What the child is told about the decision it is asked to make."""
     return {
@@ -130,6 +147,7 @@ def view_meta(view: PITView) -> dict[str, Any]:
         "clock_us": to_us(view.clock.now),
         "instruments": list(view.instruments),
         "periods_per_year": view.periods_per_year,
+        "universes": universe_ids(view),
     }
 
 

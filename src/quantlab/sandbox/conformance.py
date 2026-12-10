@@ -10,10 +10,30 @@ Checks, in order (the first failure stops the suite):
 4. ``runtime_budget``: all runs finish inside the budget.
 5. ``not_all_nan``: it has an opinion at least once after its lookback.
 6. ``deterministic``: a second, fresh process, started in a later wall-clock second, gives
-   bit-identical scores (catches unseeded randomness and use of the wall clock; a signal
-   that depends only on the calendar date would still pass).
+   bit-identical scores (catches unseeded randomness and use of the wall clock).
 7. ``no_lookahead``: the perturbation test. All data after a cut is replaced and the signal
    re-run; scores at every decision up to the cut must be bit-identical.
+
+One warning, which does not fail the suite: ``ignores the data``. The perturbed panel has
+the same dates as the base panel and different data after the cut. A candidate whose
+output after the cut is bit-identical on both does not read the data there: it is a
+constant, or a function of the calendar date alone. Calendar effects are legitimate
+hypotheses, so this is recorded in the report (``warnings``) for the person registering
+the code to confirm, not refused.
+
+The wall clock. The pre-check refuses the spellings that read it (``.now()`` calls,
+``today``/``utcnow``, ``datetime64``, the date strings "now" and "today") and the client's
+clock object disables its own wall-clock constructors. That is not a proof that no wall
+clock is reachable: numpy resolves "now" in C with no hook, and a string built at run time
+passes any static check (``tests/sandbox/test_sandbox_conformance.py`` keeps such a
+candidate and shows this suite rejects it). So the repeat run for check 6 is still started
+in a later wall-clock second than the first.
+
+Universe membership. The panel carries one point-in-time universe, ``CONFORMANCE_UNIVERSE``
+(instruments join and leave, and one membership depends on past returns), so a signal that
+uses ``view.members(...)`` can be tested. Real datasets name their universes differently:
+custom code must discover the id with ``view.universes()`` or take it as a parameter. A
+hard-coded id that the panel does not have fails ``executes`` with a message saying so.
 
 On check 7. The sandbox client cannot serve a row later than the decision, so a custom
 signal cannot look ahead by indexing. The perturbation test therefore guards the whole
@@ -22,7 +42,7 @@ fails if future information reaches the scores by any route, including a feature
 mis-stamped upstream or a defect in the sandbox itself.
 
 Limits of the suite: it runs the default parameters only, on a small panel with no missing
-bars and no universe-membership fields. It shows the code honours the contract; it says
+bars. It shows the code honours the contract; it says
 nothing about whether the signal is any good.
 """
 
@@ -55,6 +75,13 @@ N_ASSETS = 6
 MIN_BARS = 72
 MAX_CONFORMANCE_LOOKBACK = 1500
 SEED = 20261209
+#: Id of the point-in-time universe in the conformance panel (field ``member:main``).
+CONFORMANCE_UNIVERSE = "main"
+IGNORES_DATA = (
+    "ignores the data: the output after bar {cut} is bit-identical on two panels with the same "
+    "dates and different data, so it is a constant or a function of the calendar date alone. "
+    "Calendar effects are legitimate hypotheses; confirm this is what you meant"
+)
 
 
 @dataclass(frozen=True)
@@ -74,6 +101,7 @@ class ConformanceReport:
     description: str
     lookback: int | None
     seconds: float
+    warnings: tuple[str, ...] = ()
 
     @property
     def failure(self) -> Check | None:
@@ -91,15 +119,45 @@ class ConformanceReport:
             "description": self.description,
             "lookback": self.lookback,
             "seconds": round(self.seconds, 3),
+            "warnings": list(self.warnings),
         }
 
 
+def conformance_membership(ret: FloatArray) -> FloatArray:
+    """Membership ``[T, N]`` (1.0 / 0.0) of the conformance universe; row ``t`` depends on
+    returns up to ``t`` only. Instrument 0 joins after the first eighth of the panel,
+    instrument 1 leaves after three quarters, instrument 2 is a member while its return
+    over the last five bars is not below the cross-sectional median (so it joins and leaves
+    with the data, and differently once the data are perturbed); the rest are always in."""
+    n_bars, n = ret.shape
+    member = np.ones((n_bars, n))
+    if n >= 1:
+        member[: max(1, n_bars // 8), 0] = 0.0
+    if n >= 2:
+        member[(3 * n_bars) // 4 :, 1] = 0.0
+    if n >= 3:
+        padded = np.vstack([np.zeros((4, n)), np.nan_to_num(ret)])
+        trailing = np.lib.stride_tricks.sliding_window_view(padded, 5, axis=0).sum(axis=-1)
+        member[:, 2] = (trailing[:, 2] >= np.median(trailing, axis=1)).astype(np.float64)
+    return member
+
+
 def default_panel(ret: FloatArray, features: tuple[str, ...]) -> Panel:
-    """A synthetic panel whose features are causal: row t depends on returns up to t only."""
+    """A synthetic panel whose features are causal (row t depends on returns up to t only),
+    with the point-in-time universe ``CONFORMANCE_UNIVERSE``."""
     rng = np.random.default_rng(SEED + 1)
     noise = rng.standard_normal((len(features), *ret.shape))
     feats = {name: 50.0 * ret + noise[i] for i, name in enumerate(features)}
+    feats[f"member:{CONFORMANCE_UNIVERSE}"] = conformance_membership(ret)
     return synthetic_panel(ret, features=feats, dataset="conformance")
+
+
+def wait_for_next_wall_second(since_second: int, deadline: float) -> None:
+    """Return once the wall clock shows a later second than ``since_second`` (or at the
+    deadline). numpy's "now" ticks once a second; see the module docstring for why a wall
+    clock must still be assumed reachable."""
+    while int(time.time()) == since_second and time.monotonic() < deadline:
+        time.sleep(0.02)
 
 
 def signal_scores(
@@ -137,6 +195,7 @@ def run_conformance(
     began = time.monotonic()
     deadline = began + budget
     checks: list[Check] = []
+    warnings: list[str] = []
     meta: dict[str, Any] = {"defaults": {}, "features": (), "description": "", "lookback": None}
 
     def report() -> ConformanceReport:
@@ -149,6 +208,7 @@ def run_conformance(
             description=meta["description"],
             lookback=meta["lookback"],
             seconds=time.monotonic() - began,
+            warnings=tuple(warnings),
         )
 
     def fail(name: str, detail: str) -> ConformanceReport:
@@ -225,11 +285,7 @@ def run_conformance(
 
         with session() as third:
             moved = signal_scores(third, other_panel, params, deadline=deadline)
-        # The only clock custom code can reach without tripping the pre-check
-        # (numpy's datetime64("now")) ticks once a second, so the repeat run is made in a
-        # later wall-clock second than the first one ended in.
-        while int(time.time()) == base_second and time.monotonic() < deadline:
-            time.sleep(0.02)
+        wait_for_next_wall_second(base_second, deadline)
         with session() as second:
             again = signal_scores(second, base_panel, params, deadline=deadline)
         if not _same(base, again):
@@ -250,6 +306,8 @@ def run_conformance(
         checks.append(
             Check("no_lookahead", True, f"scores up to bar {cut} unchanged by later data")
         )
+        if _same(base[cut + 1 :], moved[cut + 1 :]):
+            warnings.append(IGNORES_DATA.format(cut=cut))
     except SandboxError as exc:
         return classify(exc)
     checks.append(

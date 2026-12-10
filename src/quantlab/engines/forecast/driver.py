@@ -87,6 +87,11 @@ FloatArray = NDArray[np.float64]
 _NAN = float("nan")
 
 
+class NothingToScore(SpecError):
+    """No (decision, instrument) cell has a forecast from every model and a realised
+    target, so nothing can be compared."""
+
+
 @dataclass(frozen=True)
 class Comparison:
     """One model on one score, against the benchmark. NaN where a statistic does not
@@ -364,7 +369,10 @@ def run_forecast_eval(
             if dropped:
                 labels.append(f"qlike: {dropped} cells with zero realised variance not scored")
         if not bool(mask.any()):
-            raise SpecError(f"no cell can be scored with '{score}'")
+            raise NothingToScore(
+                f"no cell can be scored with '{score}': no decision has a realised target and a "
+                "forecast from every model"
+            )
         masks[score] = mask
         scored_cells[score] = int(mask.sum())
         losses[score] = {}

@@ -55,6 +55,9 @@ class SandboxSettings(BaseSettings):
     memory_mb: int = Field(default=1024, ge=64)
     signal_session_cpu_seconds: int = Field(default=900, ge=1)  # one whole backtest
     conformance_budget_seconds: float = Field(default=20.0, gt=0)
+    # A model is run through the walk-forward driver for every target it declares, three
+    # times (base, perturbed, repeat), so its suite gets a larger budget than a signal's.
+    model_conformance_budget_seconds: float = Field(default=90.0, gt=0)
 
     def limits(self) -> SandboxLimits:
         return SandboxLimits(

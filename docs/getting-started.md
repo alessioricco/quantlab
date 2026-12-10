@@ -571,6 +571,20 @@ uv run quantlab signal list
 
 A signal that fails conformance is recorded and cannot be used; change the code and register again.
 
+**Custom forecasting models** work the same way. A file defines `fit(view, spec, seed)` and `predict(view, state)`; see [`examples/models/shrunk_ewma.py`](../examples/models/shrunk_ewma.py).
+
+```bash
+uv run quantlab model register examples/models/shrunk_ewma.py --name shrunk_ewma
+```
+
+```bash
+uv run quantlab model list
+```
+
+Conformance runs the model through the walk-forward driver for each target it declares. Then name `custom:<hash>` as a model in a forecast spec (not as the benchmark). The fitted state stays in the sandbox. Custom models cannot be tuned with `search`.
+
+After updating quantlab, if `signal status` says the image "was built from a different sandbox client", rebuild it with `uv run python -m quantlab.sandbox.runner build`.
+
 **Without Docker** there is a weaker level: a restricted subprocess. It stops mistakes and casual misuse, not a determined attacker, and is off unless you set `QUANTLAB_SANDBOX_ALLOW_REDUCED=true`.
 
 To run the sandbox's own tests, including the container ones:

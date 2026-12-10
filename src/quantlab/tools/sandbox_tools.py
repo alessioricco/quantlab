@@ -1,4 +1,4 @@
-"""Sandbox tools: custom signals and free-form analysis code.
+"""Sandbox tools: custom signals, custom forecasting models and free-form analysis code.
 
 These are the only tools that accept code. The code is never run in this process: it goes
 through the static pre-check and then to the sandbox (docs/adr/0008-sandbox.md). On a real
@@ -18,11 +18,11 @@ from quantlab.domain.hashing import canonical_json, content_hash
 from quantlab.domain.specs import Period
 from quantlab.research.context import ResearchContext
 from quantlab.research.ledger import Ledger
-from quantlab.sandbox import store
+from quantlab.sandbox import model_store, store
 from quantlab.sandbox.analysis import AnalysisResult, run_analysis
 from quantlab.sandbox.errors import SandboxRejected
 from quantlab.sandbox.precheck import check_source
-from quantlab.sandbox.registry import register_custom_signal
+from quantlab.sandbox.registry import register_custom_model, register_custom_signal
 from quantlab.sandbox.runner import resolve_level, sandbox_status
 from quantlab.sandbox.settings import SandboxSettings
 from quantlab.tools.registry import Tool, ToolRegistry
@@ -50,6 +50,23 @@ class RegisterSignalIn(_In):
             "numpy, math, statistics. `view` offers window(name, lookback), latest(name), "
             "returns(lookback), prices(lookback), members(universe_id), has_field(name), "
             "instruments, index, clock, periods_per_year."
+        ),
+    )
+
+
+class RegisterModelIn(_In):
+    name: str = Field(pattern=r"^[a-z][a-z0-9_]{0,63}$", description="a short label for the model")
+    source: str = Field(
+        max_length=65536,
+        description=(
+            "Python source defining `fit(view, spec, seed) -> state` and `predict(view, state)` "
+            "returning a float64 numpy array with one forecast per instrument (NaN = none). "
+            "`state` must be plain data (numbers, strings, numeric arrays, lists, dicts); it "
+            "stays in the sandbox. `spec` is read-only: target, horizon, window, rolling_size, "
+            "min_train, refit_every, params. Optional: TARGETS (subset of 'return', "
+            "'realised_variance', 'direction'), DEFAULTS (dict), MIN_HISTORY or "
+            "`min_history(spec)`. Variance forecasts must be positive, direction forecasts "
+            "probabilities. Use the seed for any randomness. Imports: numpy, math, statistics."
         ),
     )
 
@@ -85,6 +102,27 @@ def _signal_register(
         else "fix the failed check and register the corrected code; this hash stays unusable"
     )
     return out
+
+
+def _model_register(ctx: ResearchContext, args: RegisterModelIn, initiator: str) -> dict[str, Any]:
+    record, created = register_custom_model(ctx.conn, args.name, args.source)
+    out = record.summary()
+    out["created"] = created
+    out["checks"] = record.conformance.get("checks", [])
+    out["next"] = (
+        f"name '{record.reference}' as a model in a forecast spec (its benchmark must be a "
+        "built-in baseline); it cannot be tuned with a search"
+        if record.passed
+        else "fix the failed check and register the corrected code; this hash stays unusable"
+    )
+    return out
+
+
+def _model_list(ctx: ResearchContext, args: Empty, initiator: str) -> dict[str, Any]:
+    return {
+        "models": [r.summary() for r in model_store.list_all(ctx.conn)],
+        "sandbox": sandbox_status().as_dict(),
+    }
 
 
 def _signal_list(ctx: ResearchContext, args: Empty, initiator: str) -> dict[str, Any]:
@@ -214,6 +252,30 @@ def register(registry: ToolRegistry) -> None:
             "usable, plus the sandbox isolation level currently in effect.",
             Empty,
             _signal_list,
+            "read",
+        )
+    )
+    registry.register(
+        Tool(
+            "model_register_custom",
+            "Register a custom forecasting model written in Python. The code is checked "
+            "statically, then run in the sandbox through the walk-forward driver on synthetic "
+            "data for every target it declares (output contract, determinism, look-ahead "
+            "perturbation test, runtime budget) and stored by content hash with the result. If "
+            "it passes, name it in a forecast spec as 'custom:<hash>'. No real data is touched "
+            "and no trial is spent.",
+            RegisterModelIn,
+            _model_register,
+            "write-record",
+        )
+    )
+    registry.register(
+        Tool(
+            "model_list_custom",
+            "List registered custom forecasting models with their conformance result, declared "
+            "targets and default hyperparameters, plus the sandbox isolation level in effect.",
+            Empty,
+            _model_list,
             "read",
         )
     )

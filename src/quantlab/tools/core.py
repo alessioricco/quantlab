@@ -179,7 +179,9 @@ def _hyp_get(ctx: ResearchContext, a: HypothesisIn, who: str) -> dict[str, Any]:
 
 
 def _power(ctx: ResearchContext, a: HypothesisIn, who: str) -> dict[str, Any]:
-    return estimate_power(ctx, _registry(ctx).get(a.hypothesis_id).spec, initiator=who)
+    spec = _registry(ctx).get(a.hypothesis_id).spec
+    with custom_signals(ctx, spec.experiment, spec.baseline):
+        return estimate_power(ctx, spec, initiator=who)
 
 
 def _run_headline(run: Any) -> dict[str, Any]:
@@ -222,7 +224,8 @@ def _backtest(ctx: ResearchContext, a: BacktestIn, who: str) -> dict[str, Any]:
 
 
 def _forecast(ctx: ResearchContext, a: ForecastIn, who: str) -> dict[str, Any]:
-    run = run_forecast_trial(ctx, a.spec, family=a.family, initiator=who)
+    with custom_signals(ctx, a.spec):
+        run = run_forecast_trial(ctx, a.spec, family=a.family, initiator=who)
     res = run.result
     n = Ledger(ctx.conn).family_trial_count(a.family, synthetic=res.synthetic)
     return {

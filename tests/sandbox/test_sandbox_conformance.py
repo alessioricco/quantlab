@@ -133,9 +133,11 @@ def test_leaky_feature_with_honest_knowledge_time_earns_nothing(
             _signal("return np.random.default_rng().standard_normal(len(view.instruments))"),
         ),
         (
-            "wall clock",
+            # A wall-clock read that no static check can see: the string is built at run
+            # time and numpy resolves it in C.
+            "wall clock built at run time",
             _signal(
-                "now = np.datetime64('now', 'ns').astype('int64')\nreturn np.full(len(view.instruments), float(now % 1_000_000_007))"
+                "now = np.array('no' + 'w', dtype='M8[ns]').astype('int64')\nreturn np.full(len(view.instruments), float(now % 1_000_000_007))"
             ),
         ),
     ],
@@ -144,6 +146,23 @@ def test_rejects_non_determinism(label: str, source: str, settings: SandboxSetti
     name, detail = _failed(run_conformance(source, settings=settings))
     assert name == "deterministic", (label, detail)
     assert "unseeded randomness" in detail
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "now = np.datetime64('now', 'ns').astype('int64')",
+        "now = np.array('today', dtype='M8[D]').astype('int64')",
+        "now = view.clock.now.now()",
+    ],
+)
+def test_wall_clock_spellings_are_refused_before_anything_runs(
+    line: str, settings: SandboxSettings
+) -> None:
+    source = _signal(f"{line}\nreturn np.zeros(len(view.instruments))")
+    name, detail = _failed(run_conformance(source, settings=settings))
+    assert name == "static", detail
+    assert "wall clock" in detail
 
 
 def test_seeded_randomness_is_accepted(settings: SandboxSettings) -> None:

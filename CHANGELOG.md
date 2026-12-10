@@ -6,6 +6,9 @@
 - Fama/French factor data from the Kenneth R. French Data Library (`quantlab data french`) and factor attribution for strategy hypotheses: `attribution: {dataset, factors}` regresses net returns on the factors with HAC errors at evaluation. Supplementary, never part of the verdict, reads factor data only before the factor dataset's own holdout boundary (ADR 0004 addendum).
 - `docs/manual.md`: the user manual. CLI: malformed `--params` and `hypothesis power` on a missing dataset give a clear error instead of a traceback; `quantlab models` shows `[baseline]` tags (previously swallowed as markup) and tunable hyperparameters.
 
+- Custom forecasting models in the sandbox (`model/v1`: `fit` / `predict`; state stays in the child), with a conformance suite that runs the walk-forward driver, `quantlab model register / list`, tools `model_register_custom` / `model_list_custom`, and `custom:<hash>` models in forecast specs, hypotheses and power estimates. Example: `examples/models/shrunk_ewma.py`.
+- Sandbox: a child process only ever moves forward in decision time (a second pass gets a fresh process), closing a look-ahead route through module-level state that also affected custom signals. Images are labelled with the client's hash and a stale image is refused. Taken from the parked branch and verified: static wall-clock refusal, a conformance universe, an "ignores the data" warning.
+
 ## Unreleased (2026-12-09, third session)
 
 - Sandbox verified at the container level; fixed an address-space limit that broke imports under Linux and the CPU-limit signal being ignored for PID 1.

@@ -1,6 +1,6 @@
 # quantlab: roadmap, status and next steps
 
-Last updated: 2026-12-10, fifth session. Hyperparameter tuning finished on branch `build/tuning` (from `build/core`); factor data and attribution on `build/factors` (from `build/tuning`, so it contains both). See "Paused work" and "Weekend test checklist" below.
+Last updated: 2026-12-10, fifth session. Tuning and factor attribution are merged into `build/core`, along with the manual (`docs/manual.md`). Custom forecasting models in the sandbox are on `build/sandbox-models` (from `build/core`), verified with Docker. See "Paused work" and "Weekend test checklist" below.
 
 Related: start with [`docs/getting-started.md`](docs/getting-started.md); decisions in [`docs/adr/`](docs/adr); working notes in [`docs/memory.md`](docs/memory.md); history in [`CHANGELOG.md`](CHANGELOG.md).
 
@@ -14,9 +14,9 @@ Three background tasks were stopped mid-way. Their unfinished, **unreviewed and 
 |---|---|---|
 | ~~Hyperparameter tuning inside training windows~~ | **Done 2026-12-10 on `build/tuning`**: brought over, tested, documented (ADR 0003 tuning addendum). Do not merge the tuning files from `wip/paused-agents` again. | Not done: tuning in HTML reports and CLI output beyond the run summary; an example spec in `examples/` |
 | ~~Factor data and attribution~~ | **Done 2026-12-10 on `build/factors`**: French adapter, `quantlab data french`, `attribution` in strategy hypotheses, shown in reports; live format check passed. | Still parked on `wip/paused-agents`, **not taken**: a `universe_variants` robustness check and `power_method: simulation` (the stopped agent had started them in `domain/hypothesis.py`; unrelated to factors, no engine code yet) |
-| Custom forecasting models in the sandbox | `sandbox/models.py`, `sandbox/model_store.py`, edits to the child client, protocol, runner, pre-check and conformance | Conformance for models, registry hook, tools, tests at both isolation levels, image rebuild |
+| ~~Custom forecasting models in the sandbox~~ | **Done 2026-12-10 on `build/sandbox-models`**: model conformance through the walk-forward driver, registry hook, CLI and tools, forward-only time per child, stale-image detection; 170 sandbox tests passed at both levels with Docker; image rebuilt | Local-runtime manager (M9) still not built |
 
-Because the sandbox child client was edited on that branch, the image must be rebuilt after any merge of it.
+`wip/paused-agents` now holds only the untaken `universe_variants` check and `power_method: simulation`. The sandbox image must be rebuilt on any machine that last built it before `build/sandbox-models`; `quantlab signal status` now says so.
 
 Done in the fourth session before the pause (all on `build/core`): custom signals in simulation tools and commands; cards note a PDF cut short; a forecast hypothesis tested through the tool layer; `quantlab agent budget / log / purge-prompts`; H-2026-0003 evaluated on real data.
 
@@ -64,6 +64,7 @@ Use the record left by the build: `export QUANTLAB_HOME="$PWD/.quantlab"`.
 - [ ] Register `examples/signals/reversal5.py`, use its `custom:<hash>` in a spec, and check the backtest matches the built-in `reversal` with `lookback: 5`.
 - [ ] Write a deliberately bad signal (`import os`, or an infinite loop, or one that returns random numbers) and confirm each is rejected with a clear reason.
 - [ ] Stop Docker and run `quantlab signal register` again: it must refuse and name `QUANTLAB_SANDBOX_ALLOW_REDUCED`.
+- [ ] `quantlab model register examples/models/shrunk_ewma.py --name shrunk_ewma`, then use `custom:<hash>` in a copy of `examples/garch_forecast.yaml`. Try a model that returns a list, or one using `np.random.default_rng()` without the seed: each must be refused with a clear reason.
 - [ ] Not possible on a Mac: the reduced (subprocess) level on Linux is untested.
 
 ### E. Chat agent (needs a model; never run against a real one)
@@ -93,7 +94,8 @@ Use the record left by the build: `export QUANTLAB_HOME="$PWD/.quantlab"`.
 - [ ] Defaults in `.env.example`: significance 0.05 after Bonferroni, soft cap of 20 trials per family, holdout of 20% or five years.
 - [ ] Whether to push `build/core`, and whether to keep or discard `wip/paused-agents`.
 - [ ] Try `quantlab data french`, then add `attribution: {dataset: french_factors_daily, factors: [MKT_RF, SMB5, HML, RMW, CMA, MOM]}` to an ETF strategy hypothesis of your own and read section 5 of its report. Existing hypotheses cannot gain attribution: their evaluations are frozen.
-- [ ] Merge `build/tuning` (or `build/factors`, which contains it) into `build/core` if you accept the tuning counting rule: a tuned model counts as **one** selection opportunity whatever the grid size, and another grid is another trial (ADR 0003, tuning addendum). Reverse it if you would rather count every grid point.
+- [ ] Tuning is merged. Reverse its counting rule if you disagree: a tuned model counts as **one** selection opportunity whatever the grid size, and another grid is another trial (ADR 0003, tuning addendum).
+- [ ] Merge `build/sandbox-models` into `build/core` after reading ADR 0008's 2026-12-10 addendum.
 
 ### What I could not verify and you may want to probe
 
@@ -117,11 +119,13 @@ Use the record left by the build: `export QUANTLAB_HOME="$PWD/.quantlab"`.
 | M6 Agent core and chat | Built, **not accepted** | No real model call has ever been made; no eval pass rate recorded |
 | M7 Knowledge | Built, mostly accepted | No extraction-model baseline; source policy and seed cards await your review |
 | M8 MCP server | Built, mostly accepted | You have not connected a client of your own; `agent_ask` not built |
-| M9 Sandbox | Accepted for custom signals | Custom forecasting models and the local-runtime manager are not built |
+| M9 Sandbox | Accepted for custom signals and custom forecasting models (`build/sandbox-models`) | Local-runtime manager not built; reduced level on Linux untested |
 | M10 Simulation lab | Accepted | Simulation through the agent is untested (the agent itself is) |
 | M11 Hardening | Partly | Not done: research-record browser, budget dashboard, prompt-log inspection, performance pass |
 
 ## What the suites printed
+
+On `build/sandbox-models`, 2026-12-10: `make check` **1338 passed, 32 skipped** (container tests, skipped only because the build's command sandbox cannot reach Docker); `pytest tests/sandbox` with Docker reachable **170 passed, 0 skipped** at both levels; `make test-stats` **93 passed**. MCP snapshot regenerated: two tools added (37 in all).
 
 On `build/factors`, 2026-12-10: `make check` **1305 passed, 30 skipped**, ruff, pyright and contracts clean; `pytest -m live tests/live/test_live_french.py` passed against the live site. `make test-stats` not re-run for this branch (no change under stats, backtest, forecast or the point-in-time API). MCP snapshot regenerated: only the optional `attribution` field was added.
 
@@ -160,11 +164,10 @@ On `build/core`, 2026-12-09:
 ## Next engineering steps, in order
 
 1. `agent_ask` over MCP, after the agent has passed its evals.
-2. A factor-returns dataset for attribution, and a macro adapter with vintages.
-3. `universe_variants` robustness check; call the simulation-based power estimator from the lifecycle.
-4. Hyperparameter tuning inside training windows (purged cross-validation), each tuned configuration a ledger trial.
-5. Custom forecasting models in the sandbox.
-6. Remaining M11 items.
+2. A macro adapter with vintages (factor returns: done, French library).
+3. `universe_variants` robustness check; call the simulation-based power estimator from the lifecycle (started on `wip/paused-agents`, in `domain/hypothesis.py` only).
+4. ~~Hyperparameter tuning~~ (done) and ~~custom forecasting models in the sandbox~~ (done, `build/sandbox-models`). Next for both: show tuning choices in reports; show the custom code hash and its conformance in reports (a forecast hypothesis with a custom candidate is tested through power, evaluation and robustness).
+5. Remaining M11 items, and the M9 local-runtime manager.
 
 ## Known gaps and debts
 
