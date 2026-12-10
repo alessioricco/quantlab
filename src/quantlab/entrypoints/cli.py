@@ -213,6 +213,12 @@ def data_yahoo(
 def data_french(
     frequency: str = typer.Option("daily", help="daily or monthly"),
     dataset_id: str | None = typer.Option(None, help="default: french_factors_<frequency>"),
+    prices: bool = typer.Option(
+        False,
+        "--prices",
+        help="also register the daily factors as price indices (french_factor_prices_daily), "
+        "for strategies that hold a factor",
+    ),
 ) -> None:
     """Download the Fama/French US research factors (Kenneth R. French Data Library) and
     register a snapshot, for factor attribution of strategy hypotheses."""
@@ -221,11 +227,15 @@ def data_french(
     if frequency not in ("daily", "monthly"):
         raise typer.BadParameter("frequency must be 'daily' or 'monthly'")
     ctx = _ctx()
+    if prices and frequency != "daily":
+        raise typer.BadParameter("--prices needs --frequency daily")
+    prices_id = "french_factor_prices_daily" if prices else None
     m = french.ingest(
         ctx.store,
         frequency=frequency,  # type: ignore[arg-type]
         dataset_id=dataset_id,
         cache_dir=ctx.settings.home / "raw" / "french",
+        prices_dataset_id=prices_id,
     )
     console.print(
         f"dataset {m.dataset_id} snapshot {m.snapshot_id}: {m.tables['macro'].rows} factor "
@@ -237,6 +247,13 @@ def data_french(
     )
     for line in ctx.store.card(m.dataset_id).limitations():
         console.print(f"  caveat: {line}")
+    if prices_id is not None:
+        console.print(
+            f"dataset {prices_id}: instruments {', '.join(french.PRICE_SERIES)}; holdout starts "
+            f"{ctx.store.holdout_start(prices_id).date()}"
+        )
+        for line in ctx.store.card(prices_id).limitations():
+            console.print(f"  caveat: {line}")
 
 
 @data_app.command("list")

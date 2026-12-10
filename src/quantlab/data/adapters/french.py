@@ -404,8 +404,12 @@ def ingest(
     lag_months: int = LAG_MONTHS,
     client: httpx.Client | None = None,
     cache_dir: Path | None = None,
+    prices_dataset_id: str | None = None,
 ) -> Manifest:
     """Fetch, parse, validate and register a snapshot of the factor returns.
+
+    With ``prices_dataset_id`` (daily only), the same download also registers the
+    factors as price indices under that id (``to_bars``, ``price_card``).
 
     ``dataset_id`` defaults to ``french_factors_daily`` or ``french_factors_monthly``.
     The holdout boundary is set by the store's policy at first ingest, as for any
@@ -438,6 +442,13 @@ def ingest(
         vintage_notes=notes,
         n_missing=sum(p.n_missing for p in parsed.values()),
     )
+    if prices_dataset_id is not None:
+        store.write_snapshot(
+            price_card(prices_dataset_id, vintage_notes=notes),
+            {"bars": to_bars(parsed, frequency)},
+            adapter="french-factor-prices-v1",
+            source_params={"from": "daily factor files", "checked": CHECKED},
+        )
     return store.write_snapshot(
         card,
         {"macro": macro},
@@ -448,4 +459,106 @@ def ingest(
             "files": dict(FILES[frequency]),
             "checked": CHECKED,
         },
+    )
+
+
+# ----------------------------------------------------------------- factors as prices
+
+#: Factors offered as tradable price series (SMB5 is left out: one SMB is enough).
+PRICE_SERIES = ("MKT_RF", "SMB", "HML", "RMW", "CMA", "MOM")
+#: The factors are treated as known at the close plus this margin (see price_card).
+PRICE_KNOWLEDGE_MARGIN = timedelta(hours=1)
+NOMINAL_VOLUME = 1e12  # no real volume: large enough that liquidity limits never bind
+
+
+def to_bars(parsed: dict[str, ParsedFile], frequency: Frequency) -> pl.DataFrame:
+    """Each factor in ``PRICE_SERIES`` as a price index: 100 compounded by its returns
+    (excess or long-short returns, so a holding of it is self-financing). Open, high and
+    low equal the close. A missing value leaves a gap (no bar) and the index carries on
+    from the last close."""
+    if frequency != "daily":
+        raise FrenchFormatError("factor price series are built from the daily files only")
+    by_series: dict[str, dict[str, float]] = {s: {} for s in PRICE_SERIES}
+    for key, mapping in COLUMNS.items():
+        for row in parsed[key].rows:
+            target = mapping.get(row.column.upper())
+            if target in by_series:
+                by_series[target][row.period] = row.value
+    frames = []
+    for series, values in by_series.items():
+        periods = sorted(values)
+        if not periods:
+            raise FrenchFormatError(f"no {series} values in the files")
+        ret = pl.Series([values[p] for p in periods], dtype=pl.Float64)
+        close = (ret + 1.0).cum_prod() * 100.0
+        events = [to_us(event_time(p)) for p in periods]
+        known = [to_us(event_time(p) + PRICE_KNOWLEDGE_MARGIN) for p in periods]
+
+        def ts(us: list[int]) -> pl.Series:
+            return pl.Series(us, dtype=pl.Int64).cast(pl.Datetime("us")).dt.replace_time_zone("UTC")
+
+        frames.append(
+            pl.DataFrame(
+                {
+                    "instrument_id": [series] * len(periods),
+                    "event_time": ts(events),
+                    "open": close,
+                    "high": close,
+                    "low": close,
+                    "close": close,
+                    "volume": pl.Series([NOMINAL_VOLUME] * len(periods), dtype=pl.Float64),
+                    "knowledge_time": ts(known),
+                },
+                schema=schemas.BARS,
+            )
+        )
+    return pl.concat(frames).sort(schemas.SORT_KEYS["bars"])
+
+
+def price_card(dataset_id: str, *, vintage_notes: tuple[str, ...] = ()) -> DataCard:
+    issues = [
+        "PAPER PORTFOLIOS, NOT INSTRUMENTS: each series is a factor's daily return "
+        "compounded into an index (MKT_RF is the US market in excess of the one-month "
+        "Treasury bill; the others are long-short portfolios). None can be bought as such; "
+        "an index fund or futures position only approximates MKT_RF. Costs in a spec are "
+        "an assumption about that approximation.",
+        "KNOWLEDGE TIME ASSUMED AT THE CLOSE: a value is treated as known one hour after "
+        "the US close of its day, as a market index is. The library itself publishes with "
+        "a delay of a month or more (the companion factor dataset assumes two), and its "
+        "values are today's revision of the history. For MKT_RF the difference from a "
+        "real-time market index is small; for the long-short factors it is a stronger "
+        "assumption.",
+        "REVISED, NO VINTAGES: every value is the vintage of the download (CRSP revisions "
+        "and changes of method are applied to the whole history).",
+        "No volume or intraday range: open, high and low equal the close; volume is a "
+        "nominal constant, so participation caps and impact costs do not bind.",
+        "US factors only.",
+        f"Format checked against the live site on {CHECKED}; single source, no cross-check.",
+    ]
+    issues.extend(f"Source file note: {note}" for note in vintage_notes)
+    return DataCard(
+        dataset_id=dataset_id,
+        description=(
+            "Fama/French US research factors as daily price indices (MKT_RF, SMB, HML, RMW, "
+            "CMA, MOM), for strategies that hold a factor, such as volatility timing of the "
+            "market (Moreira and Muir 2017)."
+        ),
+        source=f"Kenneth R. French Data Library ({INDEX_URL}); zipped CSV files under {BASE_URL}/",
+        licence=(
+            "Copyright Eugene F. Fama and Kenneth R. French. The site states no licence, terms "
+            "of use or rule on automated access. Derived locally for personal research, not "
+            "redistributed and not committed."
+        ),
+        asset_class="factor_portfolios",
+        frequency="1d",
+        periods_per_year=252.0,
+        knowledge_time_rule=(
+            "one hour after the US close of the observation's day (assumed: the source "
+            "publishes later, but a market index is observable at the close)"
+        ),
+        knowledge_time_assumed=True,
+        survivorship_free=True,
+        survivorship_note="built by the source from CRSP, which includes delisted stocks",
+        adjustment="Indices compounded from published returns (percent / 100); no prices exist.",
+        known_issues=issues,
     )

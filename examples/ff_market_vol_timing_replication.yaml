@@ -1,0 +1,47 @@
+# Replication of Moreira and Muir (2017), "Volatility-Managed Portfolios", Journal of
+# Finance 72(4), on the US market factor from the Kenneth R. French Data Library.
+#
+# First:  quantlab data french --prices        (registers french_factor_prices_daily)
+# Then:   quantlab hypothesis draft examples/ff_market_vol_timing_replication.yaml
+#         quantlab hypothesis power <id>       # read this before registering
+family: replication-moreira-muir
+title: Volatility timing of the US market earns alpha (Moreira and Muir 2017)
+claim: >
+  Holding the US market factor sized by the inverse of its recent realised volatility
+  (15% a year target, rebalanced every 21 trading days) earns an annualised alpha of at
+  least 2% over the same rule sized by the long-run average volatility, net of costs.
+rationale: >
+  Moreira and Muir report that volatility-managed portfolios of the market and of other
+  factors earn significantly positive alphas over the unmanaged portfolios, because
+  volatility is persistent while expected returns do not rise in proportion to it.
+published_claim: true
+replication_differences: >
+  Scaling by inverse volatility (rule vol_target) rather than inverse variance; realised
+  variance over the last 21 trading days rather than the previous calendar month;
+  rebalancing every 21 trading days; a 3x leverage cap; a baseline that applies the same
+  rule to the expanding average variance (near-constant exposure) rather than the
+  unmanaged factor; costs of 1 bp commission and 1 bp half-spread; sample 1927 to October
+  2021 (the later data are this dataset's locked holdout) rather than 1926-2015; today's
+  revision of the French data, treated as known at the close.
+baseline_description: the same vol_target rule fed the expanding average of 21-day realised variance (near-constant exposure)
+primary_metric: net_alpha
+test: hac
+significance: 0.05
+minimum_effect: 0.02
+robustness_plan: [subperiods, cost_stress]
+kill_criteria: The alpha interval includes zero, or the alpha is confined to one subperiod, or it disappears at twice the costs.
+experiment: &exp
+  dataset: french_factor_prices_daily
+  period: {start: "1927-01-01", end: "2021-10-29"}
+  universe: {instruments: [MKT_RF]}
+  signal:
+    name: forecast
+    params: {model: random_walk, target: realised_variance, horizon: 21, min_train: 252, refit_every: 1}
+  portfolio: {rule: vol_target, target_vol: 0.15, gross_exposure: 3.0}
+  rebalance_every: 21
+  costs: {commission_bps: 1, half_spread_bps: 1}
+baseline:
+  <<: *exp
+  signal:
+    name: forecast
+    params: {model: historical_mean, target: realised_variance, horizon: 21, min_train: 252, refit_every: 1}

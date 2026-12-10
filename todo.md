@@ -1,37 +1,21 @@
 # quantlab: roadmap, status and next steps
 
-Last updated: 2026-12-10, fifth session. Tuning and factor attribution are merged into `build/core`, along with the manual (`docs/manual.md`). Custom forecasting models in the sandbox are on `build/sandbox-models` (from `build/core`), verified with Docker. See "Paused work" and "Weekend test checklist" below.
+Last updated: 2026-12-10, late. **v0.2.0 is released** (GitHub Release, tag `v0.2.0`, `main` = `b341f20`). Work since then is on local branches, not pushed: `feature/agent-evals` (eval tooling, baselines, ADR 0010) and `feature/forecast-bridge` (built on it: the forecast-to-trading bridge, factor prices, the Moreira-Muir replication example).
 
-Related: start with [`docs/getting-started.md`](docs/getting-started.md); decisions in [`docs/adr/`](docs/adr); working notes in [`docs/memory.md`](docs/memory.md); history in [`CHANGELOG.md`](CHANGELOG.md).
+Related: start with [`docs/getting-started.md`](docs/getting-started.md) or the manual ([`docs/manual.md`](docs/manual.md)); decisions in [`docs/adr/`](docs/adr); working notes in [`docs/memory.md`](docs/memory.md); history in [`CHANGELOG.md`](CHANGELOG.md); releases in [`docs/releasing.md`](docs/releasing.md).
 
+## Now
 
-## Release 0.2.0 (2026-12-10)
+**Agreed order:** (1) the trading bridge (built; first real studies in progress), (2) A: probability forecasts (quantiles, calibration), (3) B: live forecasts per ADR 0010, (4) C: `quantlab ask`, the research desk. Agent prompt fixes in parallel when convenient.
 
-Decided with you: version **0.2.0**, published as a **GitHub Release only**, chat agent shipped as **experimental**. Process and gates: `docs/releasing.md`.
+**Decisions waiting for you:**
+- [ ] **H-2026-0005**, the replication of Moreira and Muir (2017) on the US market factor, 1927-2021 (`examples/ff_market_vol_timing_replication.yaml`). Drafted, not registered. The power check: detectable alpha 3.5% a year against the 2% of interest, so it would likely be inconclusive. Raise the minimum effect (about 4% would be detectable), keep 2%, or change the design.
+- [ ] **H-2026-0004**, GARCH vol targeting on BTC and ETH. Drafted, not registered, and underpowered: 6 years can detect only 15.8% a year against 3%. All 20 crypto pairs: 13.8%. Five broad equity ETFs, 17 years: 11.0%. SPY alone: 12.6%. Keep it as a draft or abandon it (`quantlab hypothesis abandon H-2026-0004`).
+- [ ] H-2026-0003 (GARCH vs random walk, BTC and ETH variance) is *promising*; its one-shot holdout is unspent.
+- [ ] Push and merge `feature/agent-evals` and `feature/forecast-bridge` (through a pull request when `gh` is signed in).
+- [ ] GitHub Settings → Pages → Source: GitHub Actions (the manual's site is 404 until then). Optionally protect `main`.
 
-- [x] First CI run on GitHub found a real Linux bug (the sandbox memory watchdog read the parent's peak memory); fixed and reproduced in a Linux container.
-- [x] Version has one source (`pyproject.toml`); `scripts/release.py` refuses a tag that disagrees with it, `uv.lock` or the changelog.
-- [x] Curated changelog with Known limitations; chat marked experimental at start-up and in `--help`.
-- [x] CI: `check` and a `sandbox` job that builds the image and fails if container tests skip. Release workflow: verify, check, test-stats, sandbox, then publish.
-- [ ] **You:** Settings → Pages → Source: GitHub Actions (the manual's site). Optionally protect `main` to require the `check` and `sandbox` jobs.
-- [ ] Merge `release/0.2.0` into `main`, wait for CI, then tag `v0.2.0` and push the tag.
-- Not gated, run by hand: `make test-eval` (needs a model), `make test-live` (vendor network). The MCP live tests passed on 2026-12-10.
-
-## Paused work (read this first when resuming)
-
-Branch `build/core` is the tested state: `make check` gives 1203 passed, 30 skipped (the skips are container tests that cannot reach Docker from the build's command sandbox). Test this branch.
-
-Three background tasks were stopped mid-way. Their unfinished, **unreviewed and untested** changes are parked in one commit on branch `wip/paused-agents` (branched from `build/core` at `d89b418`). Do not merge it as is.
-
-| Task | What exists on `wip/paused-agents` | To finish |
-|---|---|---|
-| ~~Hyperparameter tuning inside training windows~~ | **Done 2026-12-10 on `build/tuning`**: brought over, tested, documented (ADR 0003 tuning addendum). Do not merge the tuning files from `wip/paused-agents` again. | Not done: tuning in HTML reports and CLI output beyond the run summary; an example spec in `examples/` |
-| ~~Factor data and attribution~~ | **Done 2026-12-10 on `build/factors`**: French adapter, `quantlab data french`, `attribution` in strategy hypotheses, shown in reports; live format check passed. | Still parked on `wip/paused-agents`, **not taken**: a `universe_variants` robustness check and `power_method: simulation` (the stopped agent had started them in `domain/hypothesis.py`; unrelated to factors, no engine code yet) |
-| ~~Custom forecasting models in the sandbox~~ | **Done 2026-12-10 on `build/sandbox-models`**: model conformance through the walk-forward driver, registry hook, CLI and tools, forward-only time per child, stale-image detection; 170 sandbox tests passed at both levels with Docker; image rebuilt | Local-runtime manager (M9) still not built |
-
-`wip/paused-agents` now holds only the untaken `universe_variants` check and `power_method: simulation`. The sandbox image must be rebuilt on any machine that last built it before `build/sandbox-models`; `quantlab signal status` now says so.
-
-Done in the fourth session before the pause (all on `build/core`): custom signals in simulation tools and commands; cards note a PDF cut short; a forecast hypothesis tested through the tool layer; `quantlab agent budget / log / purge-prompts`; H-2026-0003 evaluated on real data.
+**Parked** on `wip/paused-agents`: a `universe_variants` robustness check and `power_method: simulation` (started in `domain/hypothesis.py` only). Everything else that was parked there is done and merged.
 
 ## Weekend test checklist
 
@@ -83,7 +67,7 @@ Use the record left by the build: `export QUANTLAB_HOME="$PWD/.quantlab"`.
 ### B0. Forecast-to-trading bridge (2026-12-10, branch `feature/forecast-bridge`)
 
 - [x] Signal `forecast` (a registered model walked forward inside the backtest; bit-for-bit equal to the forecast engine), rule `vol_target`, direction through `sign` with a dead band. Size and power tests on simulated worlds (Moreira-Muir alpha).
-- [ ] **You:** first real study, `examples/btc_vol_target_hypothesis.yaml` (GARCH vol targeting on BTC and ETH, alpha at least 3% a year over constant-volatility targeting). Validated, not drafted: draft it, read `hypothesis power` first, then register if worth it.
+- [x] First real studies drafted and power-checked: H-2026-0004 (BTC and ETH, underpowered) and H-2026-0005 (Moreira-Muir replication on 95 years of the market factor; `quantlab data french --prices`). Decisions under "Now".
 - [ ] Then direction trading on crypto, then broad ETFs (`yahoo_daily`), then individual stocks.
 
 ### E0. Agent eval baselines (2026-12-10)
@@ -186,11 +170,12 @@ On `build/core`, 2026-12-09:
 
 ## Next engineering steps, in order
 
-1. `agent_ask` over MCP, after the agent has passed its evals.
-2. A macro adapter with vintages (factor returns: done, French library).
-3. `universe_variants` robustness check; call the simulation-based power estimator from the lifecycle (started on `wip/paused-agents`, in `domain/hypothesis.py` only).
-4. ~~Hyperparameter tuning~~ (done) and ~~custom forecasting models in the sandbox~~ (done, `build/sandbox-models`). Next for both: show tuning choices in reports; show the custom code hash and its conformance in reports (a forecast hypothesis with a custom candidate is tested through power, evaluation and robustness).
-5. Remaining M11 items, and the M9 local-runtime manager.
+1. The trading bridge: built (`feature/forecast-bridge`). Next on it: direction trading studies, then broad ETFs, then individual stocks; first decide on H-2026-0005 (see "Now").
+2. A: probability forecasts (quantile and distribution forecasts; pinball loss and CRPS; interval coverage and PIT calibration tests), implemented from their primary sources.
+3. B: live forecasts per ADR 0010 (the `live` scope and ledger kind, the exposure mark, reports).
+4. C: `quantlab ask`, the research desk (clarify, plan from a template, run, report folder, plain answer; its own eval scenarios).
+5. Agent instructions for the failed eval scenarios (`idea`, the soft cap, evaluating when asked, unsourced figures, injected text), then repeated eval rounds.
+6. Parked: the `universe_variants` robustness check and simulation-based power. Remaining M11 items; the M9 local-runtime manager; `agent_ask` over MCP.
 
 ## Known gaps and debts
 

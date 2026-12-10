@@ -261,7 +261,7 @@ uv run quantlab data card <dataset>
 | `data synth <world> --seed N` | Synthetic markets with known truth | Nine generators, below |
 | `data binance --symbols BTCUSDT,ETHUSDT` | Binance spot bars, public API, no key | Bars keyed on their scheduled end; only the pairs you name (not survivorship-free) |
 | `data yahoo --tickers SPY,TLT,GLD` | Yahoo Finance daily bars via `yfinance` | Splits and dividends stored as corporate actions and applied as of the clock, never baked in |
-| `data french [--frequency monthly]` | Fama/French US research factors | For factor attribution; values are today's revision and publication times are assumed (see the data card) |
+| `data french [--frequency monthly] [--prices]` | Fama/French US research factors | For factor attribution; values are today's revision and publication times are assumed (see the data card). `--prices` also registers the daily factors as price indices (`french_factor_prices_daily`, from 1926), so a strategy can hold them; that dataset treats each value as known at the close |
 
 **Read the caveats each ingest prints.** Free sources are not survivorship-free: you pick today's tickers, so whatever died is missing, and cross-sectional results are flattered by an unknown amount. A survivorship-free equity source is a paid product. Choosing one is your decision.
 

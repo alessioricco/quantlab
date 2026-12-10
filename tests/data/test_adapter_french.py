@@ -426,3 +426,48 @@ def test_cli_command_ingests_and_states_the_caveats(
     assert "REVISED" in out
     bad = CliRunner().invoke(app, ["data", "french", "--frequency", "weekly"])
     assert bad.exit_code != 0
+
+
+# ------------------------------------------------------------------ factors as prices
+
+
+def test_factor_prices_compound_the_returns_and_are_known_at_the_close() -> None:
+    parsed = {
+        "ff3": french.parse_factor_file(FF3_DAILY),
+        "ff5": french.parse_factor_file(FF5_DAILY),
+        "mom": french.parse_factor_file(MOM_DAILY),
+    }
+    bars = french.to_bars(parsed, "daily")
+    assert set(bars["instrument_id"].unique()) == set(french.PRICE_SERIES)
+    mkt = bars.filter(pl.col("instrument_id") == "MKT_RF").sort("event_time")
+    # Mkt-RF 0.50%, -1.50%, 0.00%, 2.00% on four days: an index from 100.
+    expected = [100.5, 100.5 * 0.985, 100.5 * 0.985, 100.5 * 0.985 * 1.02]
+    assert mkt["close"].to_list() == pytest.approx(expected, rel=1e-12)
+    assert (mkt["open"] == mkt["close"]).all()
+    assert (mkt["low"] == mkt["close"]).all()
+    first = mkt.row(0, named=True)
+    assert first["event_time"] == datetime(2026, 1, 2, 21, tzinfo=UTC)
+    assert first["knowledge_time"] == datetime(2026, 1, 2, 22, tzinfo=UTC)
+    # SMB is coded missing on 6 January in the three-factor file: no bar that day, and
+    # the index carries on from the last close.
+    smb = bars.filter(pl.col("instrument_id") == "SMB").sort("event_time")
+    days = [t.date().isoformat() for t in smb["event_time"].to_list()]
+    assert "2026-01-06" not in days
+    assert smb["close"].to_list()[-1] == pytest.approx(100 * 0.9975 * 1.001 * 1.004, rel=1e-12)
+    with pytest.raises(french.FrenchFormatError, match="daily"):
+        french.to_bars(parsed, "monthly")
+
+
+@respx.mock
+def test_ingest_with_prices_registers_both_datasets_from_one_download(store: DataStore) -> None:
+    routes = _mock("daily")
+    with httpx.Client() as client:
+        french.ingest(store, frequency="daily", client=client, prices_dataset_id="ff_prices")
+    assert all(r.call_count == 1 for r in routes.values())  # one download serves both
+    assert store.has_table("ff_prices", None, "bars")
+    card = store.card("ff_prices")
+    text = " ".join(card.known_issues)
+    assert "PAPER PORTFOLIOS" in text
+    assert "KNOWLEDGE TIME ASSUMED AT THE CLOSE" in text
+    assert card.knowledge_time_assumed
+    assert "french_factors_daily" in [p.name for p in store.root.iterdir()]
