@@ -3,7 +3,9 @@
 Model names, prices and endpoints live here as configuration (environment variables
 with the ``QUANTLAB_`` prefix or the git-ignored ``.env``), never in code. Keys are read
 from the process environment at the moment a model is built and are kept out of the
-settings object, so they cannot appear in a repr, a log line or a prompt.
+settings object, so they cannot appear in a repr, a log line or a prompt. A key not in
+the environment is read from ``.env`` in the working directory, at the same moment and
+under the same rule.
 """
 
 from __future__ import annotations
@@ -27,6 +29,16 @@ DEFAULT_LOCAL_URL = "http://localhost:11434/v1"  # Ollama's OpenAI-compatible en
 LOOPBACK = {"localhost", "127.0.0.1", "::1"}
 
 
+def _dotenv_value(name: str, path: str = ".env") -> str:
+    """A value from the git-ignored ``.env`` file, or "" (the file may be absent)."""
+    from dotenv import dotenv_values
+
+    try:
+        return str(dotenv_values(path).get(name) or "")
+    except OSError:
+        return ""
+
+
 class AgentSettings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="QUANTLAB_", env_file=".env", extra="ignore")
 
@@ -35,6 +47,12 @@ class AgentSettings(BaseSettings):
     anthropic_small_model: str | None = None
     anthropic_base_url: str = "https://api.anthropic.com"
     anthropic_version: str = "2026-10-21"
+    # Effort for the hosted models (output_config.effort). Claude Opus 5.5 defaults to
+    # "medium"; the agent's multi-step tool use is run at "high". None sends nothing.
+    anthropic_effort: str | None = "high"
+    anthropic_small_effort: str | None = None
+    # Automatic prompt caching: the ~25k tokens of tool definitions repeat on every call.
+    anthropic_cache: bool = True
     anthropic_context_window: int = Field(default=200_000, gt=0)
     anthropic_small_context_window: int = Field(default=200_000, gt=0)
     # US dollars per million tokens. Required for a hosted model: without a price the
@@ -85,7 +103,9 @@ def build_models(settings: AgentSettings, env: Mapping[str, str] | None = None) 
     env = os.environ if env is None else env
     out = ModelSetup()
 
-    key = env.get(ANTHROPIC_KEY_ENV, "")
+    key = env.get(ANTHROPIC_KEY_ENV, "") or (
+        _dotenv_value(ANTHROPIC_KEY_ENV) if env is os.environ else ""
+    )
     hosted = [
         (
             settings.anthropic_model,
@@ -93,6 +113,7 @@ def build_models(settings: AgentSettings, env: Mapping[str, str] | None = None) 
             settings.anthropic_input_usd_per_mtok,
             settings.anthropic_output_usd_per_mtok,
             "QUANTLAB_ANTHROPIC",
+            settings.anthropic_effort,
         ),
         (
             settings.anthropic_small_model,
@@ -100,9 +121,10 @@ def build_models(settings: AgentSettings, env: Mapping[str, str] | None = None) 
             settings.anthropic_small_input_usd_per_mtok,
             settings.anthropic_small_output_usd_per_mtok,
             "QUANTLAB_ANTHROPIC_SMALL",
+            settings.anthropic_small_effort,
         ),
     ]
-    for name, window, cin, cout, prefix in hosted:
+    for name, window, cin, cout, prefix, effort in hosted:
         if not name:
             continue
         if not key:
@@ -131,6 +153,8 @@ def build_models(settings: AgentSettings, env: Mapping[str, str] | None = None) 
             base_url=settings.anthropic_base_url,
             api_version=settings.anthropic_version,
             timeout=settings.request_timeout_s,
+            effort=effort,
+            cache=settings.anthropic_cache,
         )
     if key and not settings.anthropic_model and not settings.anthropic_small_model:
         out.notes.append(f"{ANTHROPIC_KEY_ENV} is set but QUANTLAB_ANTHROPIC_MODEL is not")

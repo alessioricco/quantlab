@@ -226,6 +226,7 @@ __marimo__/
 .uv-cache/
 .uv-python/
 .quantlab/
+.quantlab-mcp/
 .DS_Store
 .sandbox-env
 /site/

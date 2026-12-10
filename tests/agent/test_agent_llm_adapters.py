@@ -534,3 +534,77 @@ def test_parse_fallback_variants() -> None:
     )
     assert calls[0].name == "unknown_tool"
     assert calls[0].invalid is None
+
+
+# ------------------------------------------------- caching, effort and cost (2026-12-10)
+# Checked against the Claude API reference of 2026-11-03: Claude Opus 5.5 defaults to
+# effort "medium" (output_config.effort); top-level cache_control enables automatic
+# prompt caching; usage reports cache_creation_input_tokens / cache_read_input_tokens.
+
+
+@respx.mock
+def test_anthropic_caches_the_prompt_and_sends_effort_with_a_schema() -> None:
+    route = respx.post(ANTHROPIC_URL).mock(
+        return_value=httpx.Response(200, json=ANTHROPIC_TOOL_USE)
+    )
+    schema = {"type": "object", "properties": {}, "additionalProperties": False}
+    anthropic(effort="high").complete(
+        [Message(role="user", content="x")], tools=[WEATHER], response_schema=schema, max_tokens=64
+    )
+    body = json.loads(route.calls.last.request.content)
+    assert body["cache_control"] == {"type": "ephemeral"}
+    assert body["output_config"] == {
+        "format": {"type": "json_schema", "schema": schema},
+        "effort": "high",
+    }
+    anthropic(cache=False).complete([Message(role="user", content="x")], max_tokens=64)
+    plain = json.loads(route.calls.last.request.content)
+    assert "cache_control" not in plain
+    assert "output_config" not in plain  # no effort, no schema: nothing sent
+
+
+@respx.mock
+def test_cache_tokens_are_counted_and_priced_apart() -> None:
+    respx.post(ANTHROPIC_URL).mock(return_value=httpx.Response(200, json=ANTHROPIC_TOOL_USE))
+    model = AnthropicModel(
+        info(
+            "configured-model",
+            provider="anthropic",
+            local=False,
+            cost_per_input_token=4e-6,
+            cost_per_output_token=20e-6,
+        ),
+        api_key="sk-test-not-a-real-key",
+    )
+    usage = model.complete([Message(role="user", content="x")], max_tokens=64).usage
+    assert (usage.input_tokens, usage.cache_write_tokens, usage.cache_read_tokens) == (110, 7, 3)
+    # 100 plain input tokens at $4/M, 7 written at 1.25x, 3 read at 0.1x, 50 output at $20/M.
+    expected = (100 * 4 + 7 * 4 * 1.25 + 3 * 4 * 0.10 + 50 * 20) / 1e6
+    assert model.info.cost(usage) == pytest.approx(expected, rel=1e-12)
+
+
+def test_the_key_can_come_from_dotenv_and_never_reaches_the_settings(
+    tmp_path: object, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from pathlib import Path
+
+    from quantlab.agent.settings import AgentSettings, build_models
+
+    home = Path(str(tmp_path))
+    monkeypatch.chdir(home)
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    (home / ".env").write_text("ANTHROPIC_API_KEY=sk-test-from-dotenv\n")
+    settings = AgentSettings(
+        anthropic_model="m-big",
+        anthropic_input_usd_per_mtok=4.0,
+        anthropic_output_usd_per_mtok=20.0,
+        _env_file=None,  # type: ignore[call-arg]
+    )
+    setup = build_models(settings)
+    model = setup.models["m-big"]
+    assert model._key == "sk-test-from-dotenv"
+    assert "sk-test" not in repr(model)
+    assert "sk-test" not in repr(settings)
+    assert model._effort == "high"
+    # An explicit environment mapping is used as given: no fallback to the file.
+    assert "m-big" not in build_models(settings, env={}).models

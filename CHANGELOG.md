@@ -4,6 +4,13 @@ All notable changes are recorded here, newest first, grouped by what they mean f
 
 ## [Unreleased]
 
+### Fixed
+- `make test-eval` could never reach a model: the eval tests did not enable network sockets.
+
+### Changed
+- Anthropic adapter: automatic prompt caching (the ~25k tokens of tool definitions repeat on every call), effort set explicitly (`QUANTLAB_ANTHROPIC_EFFORT`, default `high`; Claude Opus 5.5 otherwise uses `medium`), and cache reads and writes priced apart from other input in spend accounting.
+- `ANTHROPIC_API_KEY` may also be given in the git-ignored `.env`.
+
 ## [0.2.0] - 2026-12-10
 
 The first public release. 0.1.0 was recorded below but never published, so this release covers everything since the first build.

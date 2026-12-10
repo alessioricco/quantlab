@@ -151,6 +151,8 @@ def from_wire_response(data: dict[str, Any]) -> ModelResponse:
             + int(usage.get("cache_creation_input_tokens") or 0)
             + int(usage.get("cache_read_input_tokens") or 0),
             output_tokens=int(usage.get("output_tokens") or 0),
+            cache_write_tokens=int(usage.get("cache_creation_input_tokens") or 0),
+            cache_read_tokens=int(usage.get("cache_read_input_tokens") or 0),
         ),
         stop_reason=stop,
         raw_stop_reason=str(raw_stop) if raw_stop is not None else None,
@@ -200,6 +202,8 @@ class AnthropicModel:
         client: httpx.Client | None = None,
         max_retries: int = 2,
         sleep: Sleep = no_sleep,
+        effort: str | None = None,
+        cache: bool = True,
     ) -> None:
         if not api_key:
             raise ValueError("an API key is required")
@@ -210,6 +214,8 @@ class AnthropicModel:
         self._client = client or httpx.Client(timeout=timeout)
         self._max_retries = max_retries
         self._sleep = sleep
+        self._effort = effort
+        self._cache = cache
 
     def __repr__(self) -> str:  # never show the key
         return f"AnthropicModel(name={self.info.name!r})"
@@ -229,8 +235,20 @@ class AnthropicModel:
             body["system"] = system
         if tools:
             body["tools"] = to_wire_tools(tools)
+        output_config: dict[str, Any] = {}
         if response_schema is not None:
-            body["output_config"] = {"format": {"type": "json_schema", "schema": response_schema}}
+            output_config["format"] = {"type": "json_schema", "schema": response_schema}
+        if self._effort is not None:
+            # Claude Opus 5.5 defaults to "medium"; the agent's multi-step tool use wants a
+            # level set on purpose (QUANTLAB_ANTHROPIC_EFFORT).
+            output_config["effort"] = self._effort
+        if output_config:
+            body["output_config"] = output_config
+        if self._cache:
+            # Automatic prompt caching: the tool definitions (~25k tokens) and the system
+            # prompt are the same on every call of a conversation, so they are read from
+            # the cache at a fraction of the input price after the first call.
+            body["cache_control"] = {"type": "ephemeral"}
         if self._version < SAMPLING_REMOVED_FROM:
             body["temperature"] = temperature
         return body

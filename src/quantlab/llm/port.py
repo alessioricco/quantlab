@@ -56,8 +56,22 @@ class ToolSpec(BaseModel):
 
 
 class Usage(BaseModel):
+    """Token counts of one call. ``input_tokens`` is every input token, cached or not;
+    ``cache_write_tokens`` and ``cache_read_tokens`` are the parts of it written to and
+    read from a provider's prompt cache (0 where the provider has none)."""
+
     input_tokens: int = 0
     output_tokens: int = 0
+    cache_write_tokens: int = 0
+    cache_read_tokens: int = 0
+
+
+#: Prompt-cache prices as multiples of the input price. Writes (five-minute cache) cost
+#: 1.25 times the input price; reads are priced at 0.1 times, which is at or above every
+#: current model's rate (Claude Opus 5.5 and Sonnet 5.5 charge about 0.05), so spend caps
+#: err on the side of stopping early.
+CACHE_WRITE_MULTIPLIER = 1.25
+CACHE_READ_MULTIPLIER = 0.10
 
 
 class ModelResponse(BaseModel):
@@ -138,8 +152,12 @@ class ModelInfo(BaseModel):
         return self.can_orchestrate()
 
     def cost(self, usage: Usage) -> float:
+        cached = usage.cache_write_tokens + usage.cache_read_tokens
+        plain = max(0, usage.input_tokens - cached)
         return (
-            usage.input_tokens * self.cost_per_input_token
+            plain * self.cost_per_input_token
+            + usage.cache_write_tokens * self.cost_per_input_token * CACHE_WRITE_MULTIPLIER
+            + usage.cache_read_tokens * self.cost_per_input_token * CACHE_READ_MULTIPLIER
             + usage.output_tokens * self.cost_per_output_token
         )
 
