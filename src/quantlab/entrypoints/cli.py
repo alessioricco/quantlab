@@ -136,11 +136,21 @@ def data_synth(
     """Generate a synthetic world with known truth and store it as a dataset."""
     if world not in WORLDS:
         raise _fail(f"unknown world '{world}'; choose from {', '.join(WORLDS)}")
-    kwargs = json.loads(params)
+    try:
+        kwargs = json.loads(params)
+    except json.JSONDecodeError as exc:
+        raise _fail(
+            f"--params is not valid JSON ({exc}); quote it, e.g. '{{\"ic\": 0.03}}'"
+        ) from None
+    if not isinstance(kwargs, dict):
+        raise _fail("--params must be a JSON object")
     if dataset_id:
         kwargs["dataset_id"] = dataset_id
     ctx = _ctx()
-    built = WORLDS[world](seed=seed, **kwargs)
+    try:
+        built = WORLDS[world](seed=seed, **kwargs)
+    except (TypeError, ValueError) as exc:
+        raise _fail(f"invalid parameters for world '{world}': {exc}") from None
     m = built.write(ctx.store)
     console.print(
         f"dataset {m.dataset_id} snapshot {m.snapshot_id}; holdout starts {ctx.store.holdout_start(m.dataset_id).date()}"
@@ -324,8 +334,11 @@ def hyp_abandon(hypothesis_id: str, reason: str = typer.Option(...)) -> None:
 def hyp_power(hypothesis_id: str) -> None:
     """Before spending trials: could the registered test detect the minimum effect?"""
     ctx = _ctx()
-    h = HypothesisRegistry(ctx.conn, ctx.store).get(hypothesis_id)
-    out = estimate_power(ctx, h.spec)
+    try:
+        h = HypothesisRegistry(ctx.conn, ctx.store).get(hypothesis_id)
+        out = estimate_power(ctx, h.spec)
+    except (QuantlabError, ValidationError, KeyError) as exc:
+        raise _fail(str(exc).strip('"')) from None
     units = "skill: share of the benchmark's loss" if h.spec.kind == "forecast" else "annualised"
     console.print(
         f"minimum detectable effect: {out['minimum_detectable_effect']:.4f} ({units}), "
@@ -570,8 +583,10 @@ def models_list() -> None:
     for m in list_models():
         kind = "baseline" if m.get("is_baseline") else "model"
         console.print(
-            f"{m.get('id')}  [{kind}]  targets: {', '.join(sorted(m.get('supported_targets', [])))}  {m.get('description', '')}"
+            f"{m.get('id')}  \\[{kind}]  targets: {', '.join(sorted(m.get('supported_targets', [])))}  {m.get('description', '')}"
         )
+        if m.get("tunable"):
+            console.print(f"    tunable inside training windows: {', '.join(m['tunable'])}")
 
 
 sim_app = typer.Typer(

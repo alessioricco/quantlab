@@ -4,6 +4,7 @@
 
 - Hyperparameter tuning inside each training window for forecast models: a `search` on a model in a forecast spec (explicit grid, hard budget, purged k-fold with embargo or nested walk-forward, tuning score). Choices and cross-validation losses at every refit are stored with the run. A tuned model counts as one selection opportunity; the search is in the spec hash, so another grid is another trial (ADR 0003, tuning addendum). HAR and gradient boosting are tunable.
 - Fama/French factor data from the Kenneth R. French Data Library (`quantlab data french`) and factor attribution for strategy hypotheses: `attribution: {dataset, factors}` regresses net returns on the factors with HAC errors at evaluation. Supplementary, never part of the verdict, reads factor data only before the factor dataset's own holdout boundary (ADR 0004 addendum).
+- `docs/manual.md`: the user manual. CLI: malformed `--params` and `hypothesis power` on a missing dataset give a clear error instead of a traceback; `quantlab models` shows `[baseline]` tags (previously swallowed as markup) and tunable hyperparameters.
 
 ## Unreleased (2026-12-09, third session)
 

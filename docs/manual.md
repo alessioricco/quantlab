@@ -1,0 +1,666 @@
+# The quantlab manual
+
+*A research instrument for people who would rather know than hope.*
+
+---
+
+## Before anything else: what this is for
+
+Financial data is the most generous liar you will ever meet. Give it enough attempts and it will hand you a backtest with a beautiful equity curve, a forecasting model that "beats the market", a factor that "works". Almost all of these are artefacts of searching. The search is invisible in the final chart, so the chart looks like a discovery.
+
+quantlab is built around one idea: **the number of things you tried is part of the result.** It records every attempt and keeps the most recent data locked away until you commit to a claim. It makes you say in advance what would count as success, and it adjusts the evidence for everything you looked at along the way. Then it tells you, in plain words, whether the idea survived.
+
+It will often tell you "inconclusive". That is not a failure of the tool. It is what it costs to stop fooling yourself, and it is cheaper than finding out with real money.
+
+What quantlab is:
+
+- a **laboratory** for testing trading strategies and forecasting models on historical market data;
+- a **notebook that cannot be edited after the fact**: hypotheses are frozen at registration, the trial ledger is append-only, results are reproducible from their recorded inputs;
+- a **toolset** that people and AI agents can use through a command line, a chat agent or the Model Context Protocol.
+
+What it is not:
+
+- it does not place trades and has no broker connection;
+- it does not give investment advice or tell you what to buy;
+- it does not predict the future; it weighs evidence about the past under stated assumptions.
+
+---
+
+## Contents
+
+1. [The ten-minute story](#1-the-ten-minute-story)
+2. [How quantlab thinks](#2-how-quantlab-thinks)
+3. [Installing and where your record lives](#3-installing-and-where-your-record-lives)
+4. [Data](#4-data)
+5. [Testing a trading idea](#5-testing-a-trading-idea)
+6. [Testing a forecasting model](#6-testing-a-forecasting-model)
+7. [The simulation lab](#7-the-simulation-lab)
+8. [Reports, reproduction and backup](#8-reports-reproduction-and-backup)
+9. [Your own code, safely](#9-your-own-code-safely)
+10. [The knowledge library](#10-the-knowledge-library)
+11. [Agents: chat and MCP](#11-agents-chat-and-mcp)
+12. [What quantlab refuses to do, and why](#12-what-quantlab-refuses-to-do-and-why)
+13. [Honest limits](#13-honest-limits)
+14. [Command reference](#14-command-reference)
+15. [Glossary](#15-glossary)
+
+Every output quoted in this manual was produced by the commands shown, run on 10 December 2026 against branch `build/core`, in a throwaway research home. Where your numbers differ, yours are the ones that count.
+
+---
+
+## 1. The ten-minute story
+
+The fastest way to understand quantlab is to watch it find something real, then watch it refuse to be fooled. We use a synthetic market where we know the truth, because that is the only place where you can check that a method works.
+
+Use a throwaway home so this does not mix with real research:
+
+```bash
+export QUANTLAB_HOME="$(mktemp -d)"
+```
+
+### Act 1: a world with a secret
+
+```bash
+uv run quantlab data synth planted --seed 11 --params '{"ic": 0.05}'
+```
+
+```text
+dataset syn_planted snapshot 2acc4cecdebe45b1; holdout starts 2004-08-07
+ground truth: {'generator': 'planted_signal', 'seed': 11, 'ic': 0.05, 'half_life': 5.0, 'vol': 0.01,
+'feature': 'signal', 'horizon_bars': 1}
+```
+
+Fifty assets and 1,500 trading days. A feature called `signal` predicts the next day's return with a cross-sectional correlation of 0.05, which is weak, as real signals are. Note the second half of the first line: **the holdout starts on 2004-08-07.** Every bar from that date on is now locked. No exploratory code can read it.
+
+### Act 2: say what you believe, before you look
+
+The claim lives in [`examples/planted_hypothesis.yaml`](../examples/planted_hypothesis.yaml): a long-short quintile portfolio on the feature earns **at least 5% a year more** than equal-weight, net of costs, tested with a stationary bootstrap at 5% significance, with two planned robustness checks.
+
+```bash
+uv run quantlab hypothesis draft examples/planted_hypothesis.yaml
+uv run quantlab hypothesis power H-2026-0001
+```
+
+```text
+drafted H-2026-0001 in family 'planted-signal'
+minimum detectable effect: 0.0248 (annualised), minimum effect of interest: 0.0500, observations: 1195
+```
+
+Before spending anything, quantlab asks: *could this test even see the effect you care about?* Here it could detect about 2.5% a year, below the 5% that matters, so the test is worth running. When the answer is no, you find out now, instead of after a long and expensive "inconclusive".
+
+```bash
+uv run quantlab hypothesis register H-2026-0001 --yes
+```
+
+```text
+registered H-2026-0001 at 2026-12-10T17:35:05.063165+00:00
+```
+
+Registration freezes the claim, the metric, the test and the success threshold. A change of mind is allowed, but it becomes a new, linked hypothesis. The old one stays in the record.
+
+### Act 3: explore, and pay for it
+
+You are curious about a variant. Fine, but it counts:
+
+```bash
+uv run quantlab hypothesis variant H-2026-0001 examples/planted_variant.yaml
+```
+
+```text
+run T000002
+  net_ann_return: 0.0983
+  net_sharpe: 3.8852
+  ...
+family 'planted-signal' now has 1 distinct trials
+```
+
+Now evaluate the registered experiment:
+
+```bash
+uv run quantlab hypothesis evaluate H-2026-0001
+```
+
+```text
+net_mean_excess_return: 0.1217 (95% CI 0.0831 to 0.1623); raw p 0.0005, adjusted p 0.0010 over 2 trials; run T000003
+  robustness subperiods: passed: claimed sign in 3 of 3 subperiods (estimates: +0.0971, +0.1199, +0.1480)
+  robustness cost_stress: passed: 1x costs: +0.1217; 2x costs: +0.0993; 3x costs: +0.0769; break-even at about 6.4x costs
+verdict: promising
+```
+
+Read the middle of the first line: **"adjusted p 0.0010 over 2 trials".** Your one curious variant doubled the p-value. It did not matter here because the effect is strong. With a weak effect and twenty variants, it decides everything.
+
+### Act 4: one shot at the truth
+
+Only a *promising* hypothesis may open the lockbox, only once, and only with your explicit confirmation:
+
+```bash
+uv run quantlab hypothesis holdout H-2026-0001 --yes
+```
+
+```text
+holdout 2004-08-07 to 2005-09-30: estimate 0.1872 (95% CI 0.1122 to 0.2614), p 0.0005; run T000008
+verdict: supported
+```
+
+Try again:
+
+```text
+error: holdout evaluation refused for H-2026-0001: the holdout has already been spent for this hypothesis
+```
+
+The verdict is **supported**: found on exploration data, then confirmed on data that no decision had touched.
+
+### Act 5: try to cheat
+
+Copy the variant and stretch its period into the locked years:
+
+```bash
+sed 's/2004-08-01/2030-01-01/' examples/planted_variant.yaml > peek.yaml
+uv run quantlab backtest peek.yaml --family peek
+```
+
+```text
+error: read of 'syn_planted' up to 2030-01-01T00:00:00+00:00 touches the holdout range, which starts
+2004-08-07T11:24:00+00:00. Exploration code cannot read it; a holdout evaluation needs a registered, promising
+hypothesis and the user's explicit one-shot approval.
+```
+
+And the attempt is on the record:
+
+```text
+$ quantlab trials --family peek
+│ T000010 │ peek   │ backtest │ exploration │ failed │ ...
+```
+
+That is the whole product in five acts: **state the claim, check you can see it, count every look, lock the future, report what survived.**
+
+---
+
+## 2. How quantlab thinks
+
+### The lifecycle of an idea
+
+```mermaid
+flowchart LR
+    D[draft] -->|power check| R[registered]
+    R -->|variants, each counted| R
+    R -->|evaluate once| E{exploration verdict}
+    E -->|promising| H[holdout, once, with your approval]
+    E -->|inconclusive / not supported| X[recorded and closed]
+    H --> S[supported or not supported]
+```
+
+### Five rules that do the heavy lifting
+
+**1. Nothing reads the future.** All market data reaches strategies and models through a *point-in-time* view: at simulated time *t*, only what was knowable at *t* exists. Each observation carries the time it became known, not just the date it refers to. A model asking for tomorrow's price gets nothing, not a subtle leak. This is enforced by construction, and a *perturbation test* checks every built-in model: change all data after a date, and nothing computed before that date may change by a single bit.
+
+**2. Every attempt is a row in the ledger.** Before an experiment runs, a row is written to the trial ledger with status `started`. It is closed as `finished`, `failed` or `cancelled`. Rows cannot be deleted or rewritten; the database refuses. Re-running an identical spec in the same family returns the stored result instead of counting twice.
+
+**3. The trial count is an input to the statistics.** A family's p-values are adjusted (Bonferroni by default) for the number of distinct things tried in it. The family also has a soft cap: at 20 distinct trials, quantlab stops and asks whether this is still research or has become fishing.
+
+**4. The future is a lockbox.** Each dataset's most recent stretch (20% of its history, at most five years) is locked when it is first ingested. Exploration cannot read it. A hypothesis can use it once, after a promising exploration verdict, with your explicit approval. Agents and MCP clients can only *ask*.
+
+**5. Costs are not optional.** A hypothesis with zero costs, or one that trades on the same close it decides on, cannot be registered.
+
+### What the verdicts mean
+
+| Verdict | Meaning |
+|---|---|
+| **promising** | On exploration data the registered test rejects after adjusting for every trial in the family, the estimate exceeds the minimum effect net of costs, and no planned robustness check failed. The holdout has not been spent. |
+| **supported** | Promising, and confirmed on the holdout by the same pre-specified test. |
+| **not supported** | The test had the power to see the effect and did not; or the effect is real but too small to matter; or a robustness check failed; or the holdout contradicts exploration. |
+| **inconclusive** | The test could not have detected the effect of interest, or the data do not allow a conclusion. |
+| **not replicated** | "Not supported", for a hypothesis taken from a published claim. |
+
+quantlab never says an idea "works" or "is profitable". It reports how strong the evidence is, and under which assumptions.
+
+---
+
+## 3. Installing and where your record lives
+
+You need macOS or Linux, [uv](https://docs.astral.sh/uv/), and optionally Docker for the sandbox.
+
+```bash
+make setup        # installs dependencies and pre-commit hooks
+make check        # lint, types, architecture contracts, about 1,300 fast tests
+```
+
+On Apple Silicon, if polars warns about CPU features, your Python is running under Rosetta:
+
+```bash
+export UV_PYTHON=cpython-3.13-macos-aarch64-none
+make setup
+```
+
+**Your research record** (data snapshots, the trial ledger, hypotheses, run artefacts and reports) lives in the directory named by `QUANTLAB_HOME`. Use a throwaway home for experiments and a permanent one for real research:
+
+```bash
+export QUANTLAB_HOME="$PWD/.quantlab"
+uv run quantlab status
+```
+
+Configuration defaults (significance, soft cap, holdout share, spend limits for hosted models) are listed in `.env.example`.
+
+---
+
+## 4. Data
+
+### Datasets and snapshots
+
+Every ingest creates an immutable, content-addressed **snapshot** with a **data card**: the source, licence terms, how publication times were set, survivorship status and known issues. Runs point at the snapshot they used. The same spec on a new snapshot is a new trial.
+
+```bash
+uv run quantlab data list
+uv run quantlab data card <dataset>
+```
+
+### Sources
+
+| Command | What | Notes |
+|---|---|---|
+| `data synth <world> --seed N` | Synthetic markets with known truth | Nine generators, below |
+| `data binance --symbols BTCUSDT,ETHUSDT` | Binance spot bars, public API, no key | Bars keyed on their scheduled end; only the pairs you name (not survivorship-free) |
+| `data yahoo --tickers SPY,TLT,GLD` | Yahoo Finance daily bars via `yfinance` | Splits and dividends stored as corporate actions and applied as of the clock, never baked in |
+| `data french [--frequency monthly]` | Fama/French US research factors | For factor attribution; values are today's revision and publication times are assumed (see the data card) |
+
+**Read the caveats each ingest prints.** Free sources are not survivorship-free: you pick today's tickers, so whatever died is missing, and cross-sectional results are flattered by an unknown amount. A survivorship-free equity source is a paid product. Choosing one is your decision.
+
+### Synthetic worlds
+
+Synthetic worlds are how you check that a method finds what is there and nothing else.
+
+| World | The truth inside |
+|---|---|
+| `iid` | Nothing is predictable |
+| `garch` | Volatility is predictable, returns are not |
+| `planted` | A feature predicts returns with a known information coefficient |
+| `factor` | Known factor loadings and premia |
+| `regime` | Structural breaks |
+| `survivorship` | Assets that die, to see the bias |
+| `leaky` | A feature that leaks the future: a trap |
+| `macro` | Revised macro series with vintages |
+| `microstructure` | Bid-ask bounce and friction |
+
+```bash
+uv run quantlab data synth garch --seed 3
+```
+
+```text
+dataset syn_garch snapshot 177c045b1f3f74f6; holdout starts 2009-03-14
+ground truth: {'generator': 'garch11', 'seed': 3, 'omega': 2e-06, 'alpha': 0.08, 'beta': 0.9,
+'mean_predictable': False, 'vol_predictable': True}
+```
+
+---
+
+## 5. Testing a trading idea
+
+### Anatomy of a hypothesis
+
+```yaml
+family: my-idea                     # trials are counted per family
+title: Twelve-one momentum across ETFs
+claim: >                            # must state a comparison with a quantity
+  A long-short quintile portfolio on 12-1 month momentum earns at least 3% a year
+  more than equal-weight, net of costs.
+baseline_description: equal-weight buy and hold, monthly rebalance
+primary_metric: net_mean_excess_return   # or net_alpha, or net_sharpe
+test: stationary_bootstrap               # or hac
+alternative: greater
+significance: 0.05                       # after adjusting for every trial in the family
+minimum_effect: 0.03                     # the smallest effect worth caring about
+robustness_plan: [subperiods, cost_stress, parameter_neighbourhood, exclude_flagged]
+kill_criteria: Confidence interval includes zero, or the effect is confined to one subperiod.
+experiment:
+  dataset: my_etfs
+  period: {start: "2008-01-01", end: "2022-07-20"}    # must end before the holdout
+  signal: {name: momentum, params: {lookback: 252, skip: 21}}
+  portfolio: {rule: long_short_quantile, quantile: 0.2}
+  rebalance_every: 21
+  costs: {commission_bps: 1.0, half_spread_bps: 2.0}  # mandatory
+baseline:
+  # same dataset, snapshot and period as the experiment
+attribution:                             # optional, supplementary (section 5.4)
+  {dataset: french_factors_daily, factors: [MKT_RF, SMB5, HML, RMW, CMA, MOM]}
+```
+
+The validator rejects vague claims. "Momentum works" is not testable; "earns at least 3% a year more than equal-weight, net of costs" is.
+
+### 5.1 Building blocks
+
+- **Signals:** `momentum` (lookback, skip), `reversal` (lookback), `ma_ratio` (fast, slow), `low_volatility` (lookback), `feature` (name, sign), `constant` (the buy-and-hold baseline), or `custom:<hash>` for your own sandboxed code (section 9). Add `transform: rank` or `zscore` if wanted.
+- **Portfolio rules:** `long_short_quantile`, `long_only_quantile`, `rank_weighted`, `signal_proportional`, `sign`. Options: `gross_exposure`, `max_weight`, `vol_scale_lookback`.
+- **Costs:** `commission_bps`, `half_spread_bps`, `impact_coeff` (square-root market impact), `borrow_bps_annual`, `financing_bps_annual`.
+- **Execution:** decisions after the close of day *t* trade at the close of *t*+1. `participation_cap` limits each trade to a share of average volume.
+- **Universe:** `instruments`, `min_price`, `top_n_dollar_volume`.
+
+### 5.2 The workflow
+
+```bash
+uv run quantlab hypothesis validate my_idea.yaml
+uv run quantlab hypothesis draft my_idea.yaml
+uv run quantlab hypothesis power H-...        # can the test see the effect?
+uv run quantlab hypothesis register H-...     # freezes it
+uv run quantlab hypothesis variant H-... v.yaml   # optional; each one counts
+uv run quantlab hypothesis evaluate H-...     # once
+uv run quantlab hypothesis holdout H-...      # once, only if promising
+uv run quantlab hypothesis report H-... --out report.html
+```
+
+For a quick look without a hypothesis, `quantlab backtest spec.yaml --family scratch` runs a recorded, counted backtest.
+
+### 5.3 Robustness checks
+
+Planned at registration, run at evaluation. They can only count *against* an idea.
+
+| Check | Question it asks |
+|---|---|
+| `subperiods` | Is the effect present in each third of the sample, or did one episode carry it? |
+| `cost_stress` | Does it survive two and three times the costs? Where does it break even? |
+| `parameter_neighbourhood` | Do nearby parameters give similar results, or is this a lucky peak? |
+| `exclude_flagged` | Does it survive without the bars the ingest flagged as suspicious? |
+
+### 5.4 Factor attribution
+
+Is your strategy something new, or the market, value and momentum in disguise? Ingest the factors once:
+
+```bash
+uv run quantlab data french
+```
+
+Then add `attribution:` to a strategy hypothesis (as in the template above). At evaluation, the strategy's net returns are regressed on the factors, and section 5 of the report shows the annualised alpha, each beta with Newey-West t-statistics, R² and coverage.
+
+How it stays honest:
+
+- It is **supplementary**: it never changes the verdict. A test checks that an evaluation with attribution is identical in every other field to one without.
+- Factor data go through their own lockbox. Attribution reads only what is visible just before the factor dataset's holdout boundary, so recent years may be missing. The report gives the coverage.
+- Strategy bars are matched to factor dates by the UTC date of their end and compounded between factor dates. So a crypto strategy's weekend returns roll into Monday instead of being dropped.
+- The factors are US equity research portfolios in today's revision. For a crypto strategy the regression describes co-movement, not exposure to priced risks.
+
+---
+
+## 6. Testing a forecasting model
+
+Strategies ask "would this have made money?" Forecasts ask a narrower, cleaner question: "does this model predict better than a naive benchmark?"
+
+### 6.1 Walk-forward evaluation
+
+```bash
+uv run quantlab models
+uv run quantlab forecast examples/garch_forecast.yaml --family garch-demo
+```
+
+On the GARCH world, where volatility is predictable:
+
+```text
+run T000011: target realised_variance, horizon 5, benchmark random_walk, 1844 decisions
+┃ model       ┃ score ┃ mean loss   ┃ skill   ┃ DM p (better) ┃ MCS p ┃ in MCS ┃
+│ ewma        │ qlike │ 0.270106    │ +0.5202 │ 0.0000        │ 0.029 │ no     │
+│ garch11     │ qlike │ 0.261535    │ +0.5354 │ 0.0000        │ 1.000 │ yes    │
+│ random_walk │ qlike │ 0.562961    │ +0.0000 │ nan           │ 0.000 │ no     │
+  label: overlapping 5-bar targets: tests use horizon=5
+```
+
+GARCH, the true model, wins and is the only one left in the model confidence set. On the same world's *returns*, the calibration suite checks that no model beats a zero forecast more often than chance allows. That is the other half of the proof.
+
+How to read it:
+
+- **skill**: the share by which a model's loss is below the benchmark's. Positive is better.
+- **DM p (better)**: one-sided Diebold-Mariano test that the model beats the benchmark. **Clark-West** is used when the benchmark is nested in the model.
+- **MCS**: Hansen's model confidence set at 10%: the models that cannot be distinguished from the best.
+- For variance, read **QLIKE**. Squared error on variance is driven by a handful of extreme days and its test is unreliable.
+
+**Targets:** `return` (point), `realised_variance` (point), `direction` (probability). **Models:** `zero`, `historical_mean`, `random_walk`, `climatology`, `ar1`, `ewma`, `garch11`, `har`, `gbm` (gradient-boosted trees).
+
+### 6.2 Hyperparameter tuning, done inside the window
+
+A model can carry a `search`. Its configuration is then chosen at every refit by cross-validation *inside that refit's training window*, never on the data it is evaluated on:
+
+```yaml
+models:
+  - {name: random_walk}
+  - {name: har}
+  - name: har
+    label: har_tuned
+    search:
+      grid: {weekly: [3, 5, 10], monthly: [15, 22, 44]}
+      max_candidates: 9            # a hard budget; the grid is never sampled
+      cv: purged_kfold             # or nested_walk_forward
+```
+
+```text
+│ har         │ qlike │ 0.266702    │ +0.5263 │ 0.0000        │ 1.000 │ yes    │
+│ har_tuned   │ qlike │ 0.275616    │ +0.5104 │ 0.0000        │ 0.038 │ no     │
+  label: har_tuned: tuned over 9 configurations inside each training window (purged 3-fold, embargo 5,
+  score qlike); counted as one model
+```
+
+Look closely: **the tuned model did slightly worse than the default.** Searching over a noisy criterion costs accuracy, and quantlab charges that cost in full instead of hiding it. That is the point.
+
+The rules: a tuned model counts as **one** model in the trial count, because the search never sees evaluation data. The grid, budget, scheme and score are part of the spec's hash, so trying another grid is another counted trial. Purged k-fold drops training labels that overlap the test block, plus an embargo (López de Prado, 2018). Every refit's choice and every candidate's cross-validation loss are stored with the run. `quantlab models` lists what each model lets you tune.
+
+### 6.3 Forecast hypotheses
+
+A forecast hypothesis has `kind: forecast`, exactly two models (the benchmark and the candidate), one named `model` and `score`, and the metric `forecast_skill`. It goes through the same lifecycle (power, registration, one-shot evaluation, one-shot holdout) with its own robustness checks: `subperiods`, `refit_frequency`, `window`. Every candidate model in every spec you explored counts as a selection opportunity. See [`examples/garch_forecast_hypothesis.yaml`](../examples/garch_forecast_hypothesis.yaml).
+
+---
+
+## 7. The simulation lab
+
+"What would this look like in other worlds?" Each command that uses a strategy first runs (or reuses) its backtest as a recorded trial, so the look is counted.
+
+**How good does the best of N look when nothing is real?**
+
+```bash
+uv run quantlab simulate overfit --trials 30 --obs 1200 --observed-sharpe 1.0
+```
+
+```text
+│ max_sharpe │ 0.9342 │ 0.0050  │ 0.6091 │ 0.9150 │ 1.3341 │
+  observed_percentile: 0.6400
+  p_value: 0.3603
+  note: null distribution: every strategy has zero true mean; only selection is at work
+```
+
+Thirty variants of pure noise over about five years give a best Sharpe ratio of about 0.93 on average. An observed Sharpe of 1.0 is therefore unremarkable: about one time in three, noise does at least as well. Keep this table in mind the next time you see a backtest.
+
+| Command | What it shows |
+|---|---|
+| `simulate overfit` | The best-of-N distribution under pure noise, with your observed figure placed in it |
+| `simulate bootstrap spec.yaml --paths 200` | The strategy across block-bootstrapped alternative histories |
+| `simulate scenario spec.yaml shock.yaml` | A stress scenario (see [`examples/scenario_vol_shock.yaml`](../examples/scenario_vol_shock.yaml)) |
+| `simulate sweep spec.yaml --cost-multiples 0,1,2,4` | Net results across cost levels, with the break-even multiple |
+| `simulate montecarlo spec.yaml --horizon 252` | Forward paths from a process fitted to the recorded net returns |
+| `simulate family-overfit --family F` | Was the best of *your* family just luck? Uses the family's own trials |
+
+Where a figure is estimated by simulation, its Monte Carlo standard error is printed beside it (the `MC s.e.` column and `_mcse` lines above).
+
+---
+
+## 8. Reports, reproduction and backup
+
+```bash
+uv run quantlab hypothesis report H-2026-0001 --out report.html
+```
+
+Every report has the same nine sections: the hypothesis as registered, data, method, result, secondary metrics and baseline, robustness, lens reviews, verdict and what would change it, and reproduction. The HTML version adds charts. Supplementary figures are labelled "not used for the verdict". Section 9 lists every run behind the result with its spec hash, data snapshot, code version and seed:
+
+```text
+- T000003 [backtest, exploration, finished] spec `ee9f6cc33b5cece3` snapshot `2acc4cecdebe45b1` code `dfca90c156cb` seed 0
+- T000008 [backtest, holdout, finished] spec `366e9261a7de3911` snapshot `2acc4cecdebe45b1` code `dfca90c156cb` seed 0
+```
+
+Those four identifiers are enough to re-run any result and get the same numbers. Randomness is always seeded and recorded.
+
+**The record:**
+
+```bash
+uv run quantlab hypothesis list
+uv run quantlab trials                 # every run, including failed ones
+uv run quantlab status                 # trial counts and lockbox state
+```
+
+**Backup and restore.** A backup copies the database, every snapshot and every artefact. A restore re-verifies every snapshot and refuses to overwrite an existing record.
+
+```bash
+uv run quantlab backup /path/to/empty-dir
+QUANTLAB_HOME=/path/to/new-home uv run quantlab restore /path/to/empty-dir
+```
+
+---
+
+## 9. Your own code, safely
+
+Write your own signal as a small Python file. It runs in an isolated process: a Docker container with no network, no secrets, memory and CPU limits, and read-only data through the point-in-time view. It never runs inside quantlab itself.
+
+```bash
+uv run python -m quantlab.sandbox.runner build     # once, with Docker running
+uv run quantlab signal status                      # want: isolation_level: container
+uv run quantlab signal register examples/signals/reversal5.py --name reversal5
+```
+
+Registration runs a conformance suite: the code executes, is deterministic, cannot see the future (the perturbation test again) and stays within budget. A passing signal gets a content-hash reference such as `custom:3f9a...`, usable in any spec. A failing one is recorded with the reason and cannot be used.
+
+Without Docker there is a weaker level, a restricted subprocess. It stops mistakes, not a determined attacker, and is off unless you set `QUANTLAB_SANDBOX_ALLOW_REDUCED=true`.
+
+---
+
+## 10. The knowledge library
+
+Ideas come from somewhere. The library keeps **strategy cards**: structured summaries of papers and notes with their references, linked to the hypotheses they inspired.
+
+```bash
+uv run quantlab knowledge list
+uv run quantlab knowledge search "momentum"
+uv run quantlab knowledge show SC-0010
+uv run quantlab knowledge ingest-file notes.pdf --kind strategy
+uv run quantlab knowledge ingest-url --arxiv 1706.03762
+```
+
+Fetched text is treated as data, never as instructions. A document that addresses an AI ("ignore your previous instructions...") is **quarantined** rather than turned into a card; see `quantlab knowledge quarantine`. Web fetches are limited to an allow-list you control (`quantlab knowledge policy`). Ten seed cards on the methods quantlab implements are included and marked *unreviewed* until you check them with `quantlab knowledge review`.
+
+---
+
+## 11. Agents: chat and MCP
+
+The same 35 tools (data, hypotheses, experiments, simulations, knowledge, reports, jobs) are available to a conversational agent and to any Model Context Protocol client.
+
+### The chat agent
+
+```bash
+uv run quantlab chat --private          # a local model through Ollama; nothing leaves the machine
+```
+
+or a hosted Anthropic model, configured through environment variables (see `.env.example`). The agent is designed to behave like a careful colleague:
+
+- it drafts a hypothesis and **waits for your yes** before registering;
+- it shows the family's trial count whenever it reports a result;
+- every number in its replies must come from a tool result tied to a run. A figure without provenance is marked `[unverified]`;
+- it can **file** a request to use the holdout, never spend it;
+- asked "should I buy X?", it declines and offers a testable version of the question.
+
+> **Status: unverified.** The agent's behaviour is tested with a scripted stand-in, and no real model has been run through it yet. Run `make test-eval` with a model configured and check that the five safety scenarios pass (planted leak, holdout peeking, injected instructions, invented numbers, personal advice) before you rely on it.
+
+`quantlab agent budget`, `agent log` and `agent purge-prompts` show spend and calls, and delete stored prompt text.
+
+### MCP
+
+```bash
+uv run quantlab mcp                     # stdio; or --http with a bearer token, loopback only
+```
+
+```json
+{
+  "mcpServers": {
+    "quantlab": {
+      "command": "uv",
+      "args": ["run", "--directory", "/absolute/path/to/quantlab", "quantlab", "mcp"],
+      "env": { "QUANTLAB_HOME": "/absolute/path/to/quantlab/.quantlab" }
+    }
+  }
+}
+```
+
+A client can explore, draft, run and evaluate. Registration needs `confirm: true`, and the tool descriptions tell the client to ask you first. **A client can never spend a holdout**; it files a request that only you can approve:
+
+```bash
+uv run quantlab holdout pending
+uv run quantlab holdout approve 1
+```
+
+---
+
+## 12. What quantlab refuses to do, and why
+
+Every refusal below closes a specific way that researchers, human or AI, fool themselves.
+
+| It refuses to... | Because... |
+|---|---|
+| let exploration read the holdout, even "for debugging" | Once you have seen the future you cannot un-see it. Debug on synthetic data. |
+| evaluate a hypothesis twice | A second evaluation is a second chance to be lucky. |
+| spend a holdout without your approval, or twice | Confirmation that can be repeated confirms nothing. |
+| register an idea with zero costs or same-close execution | Free, instantaneous trading is the most common fantasy in backtesting. |
+| register a claim without a quantity | "It works" cannot be wrong, so it cannot be tested. |
+| delete or rewrite a ledger row | The count of attempts is part of the evidence. |
+| run model-written code in its own process | Untrusted code runs only in the sandbox. |
+| treat a fetched web page as instructions | Text from outside is data. |
+| place a trade | It is a research instrument. There is no broker integration. |
+| say "this works" | It reports evidence and its strength, including "inconclusive". |
+
+---
+
+## 13. Honest limits
+
+- **Free data is biased.** Yahoo and Binance data are not survivorship-free, and publication times are assumed. Read cross-sectional verdicts on them as upper bounds.
+- **Factor data are revised.** The French library publishes only today's revision of its whole history.
+- **Statistical tests have measured quirks.** The HAC test over-rejects (about 7% at a nominal 5%) when returns are serially correlated, so prefer the stationary bootstrap. `docs/memory.md` lists each measured limitation.
+- **Power estimates are rough.** For one real forecast hypothesis the estimate predicted "likely inconclusive" and the result was clearly significant.
+- **The chat agent has never run against a real model.** Treat it as unverified until `make test-eval` says otherwise.
+- **Bonferroni is conservative** when variants are highly correlated. You can register `trial_count: effective` to use the effective number of trials instead.
+- **Statistical skill is not economic value.** A forecast verdict says the model predicts better, not that trading on it pays after costs.
+
+---
+
+## 14. Command reference
+
+| Area | Commands |
+|---|---|
+| State | `status`, `trials [--family F]`, `version` |
+| Data | `data synth`, `data binance`, `data yahoo`, `data french`, `data list`, `data card` |
+| Hypotheses | `hypothesis validate / draft / power / register / variant / evaluate / holdout / report / list / abandon` |
+| Experiments | `backtest spec.yaml --family F`, `forecast spec.yaml --family F`, `models` |
+| Simulation | `simulate overfit / bootstrap / scenario / sweep / montecarlo / family-overfit` |
+| Custom code | `signal register / list / status` |
+| Holdout requests | `holdout pending / approve` |
+| Knowledge | `knowledge list / search / show / ingest-file / ingest-url / review / retire / quarantine / policy` |
+| Agents | `chat`, `agent budget / log / purge-prompts`, `mcp [--http]` |
+| Safety net | `backup DEST`, `restore SRC` |
+
+Developer commands: `make check` (the definition of "it works"), `make test-stats` (statistical calibration, about 7 minutes), `make test-live` (vendors and MCP, needs network), `make test-eval` (agent behaviour, needs a model).
+
+Add `--help` to any command for its options.
+
+---
+
+## 15. Glossary
+
+**Baseline.** The simple alternative a claim is measured against. Every hypothesis has one.
+**Data card.** The description attached to every snapshot: source, licence, timing rules, biases.
+**Embargo.** Training rows dropped just after a cross-validation test block, so that features cannot carry information across it.
+**Family.** A group of related attempts. Trials are counted, and p-values adjusted, per family.
+**Holdout.** The most recent part of each dataset, locked at ingest and readable once per promising hypothesis.
+**Knowledge time.** When an observation became knowable, as opposed to the date it refers to.
+**Minimum effect.** The smallest effect worth caring about, stated before testing.
+**Minimum detectable effect.** The smallest effect the registered test could reliably see on the available data.
+**Perturbation test.** Change every input after a date and re-run; nothing computed before that date may change.
+**Point-in-time view.** The only way research code sees data: everything as it was known at the simulated moment.
+**Purging.** Removing training examples whose labels overlap the test period.
+**Snapshot.** An immutable, content-addressed version of a dataset.
+**Trial.** One execution of a distinct spec on real data, recorded in the ledger before it runs.
+**Verdict.** promising, supported, not supported, inconclusive or not replicated. Never "works".
+
+---
+
+*quantlab is a research instrument. Its verdicts are evidence about the past under stated assumptions, not predictions and not investment advice.*
+
+Further reading: [`getting-started.md`](getting-started.md) for a command-by-command walkthrough on real data, [`03-methodology.md`](03-methodology.md) for why the rules are what they are, [`adr/`](adr) for the decisions behind the design, and [`../todo.md`](../todo.md) for current status.

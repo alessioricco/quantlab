@@ -143,3 +143,41 @@ def test_forecast_and_simulation_commands(tmp_path: Path, monkeypatch: pytest.Mo
     assert "underlying run T" in out
     assert "20 bootstrap histories" in out
     assert "boot" in run("trials", "--family", "boot")  # the look was recorded
+
+
+def test_bad_input_gives_a_clear_error_not_a_traceback(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("QUANTLAB_HOME", str(tmp_path / "home"))
+    runner = CliRunner()
+
+    def fails(*args: str) -> str:
+        res = runner.invoke(app, list(args))
+        assert res.exit_code == 1, res.output
+        assert res.exception is None or isinstance(res.exception, SystemExit), res.exception
+        return " ".join(res.output.split())
+
+    assert "not valid JSON" in fails(
+        "data", "synth", "planted", "--seed", "1", "--params", "{ic:1}"
+    )
+    assert "JSON object" in fails("data", "synth", "planted", "--seed", "1", "--params", "[1]")
+    assert "invalid parameters" in fails(
+        "data", "synth", "planted", "--seed", "1", "--params", '{"nope": 1}'
+    )
+    # A drafted hypothesis whose dataset does not exist yet.
+    res = runner.invoke(app, ["hypothesis", "draft", str(EXAMPLE)])
+    assert res.exit_code == 0, res.output
+    assert "unknown dataset 'syn_planted'" in fails("hypothesis", "power", "H-2026-0001")
+    assert "no hypothesis" in fails("hypothesis", "power", "H-2026-0099")
+
+
+def test_models_list_shows_baselines_and_tunable_hyperparameters(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("QUANTLAB_HOME", str(tmp_path / "home"))
+    res = CliRunner().invoke(app, ["models"])
+    assert res.exit_code == 0, res.output
+    out = " ".join(res.output.split())
+    assert "zero [baseline]" in out
+    assert "gbm [model]" in out
+    assert "tunable inside training windows: weekly, monthly" in out
