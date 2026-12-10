@@ -6,6 +6,7 @@ Needs subprocesses and, for HTTP, permission to bind and connect on 127.0.0.1.
 
 from __future__ import annotations
 
+import json
 import os
 import socket
 import subprocess
@@ -21,6 +22,10 @@ import pytest
 from mcp.client.streamable_http import streamable_http_client
 
 from mcp import Client, StdioServerParameters
+
+SNAPSHOT = json.loads(
+    (Path(__file__).resolve().parents[1] / "mcp" / "tool_schemas.snapshot.json").read_text()
+)
 
 TOKEN = "live-test-token-0123456789abcdef"
 INFO = types.Implementation(name="live-smoke", version="0")
@@ -54,7 +59,7 @@ def _check(seen: dict[str, Any]) -> None:
     assert seen["server"] == "quantlab"
     assert {"data_list", "hypothesis_register", "holdout_request", "job_get"} <= set(seen["tools"])
     assert seen["status"]["ok"] is True
-    assert seen["templates"] == 4
+    assert seen["templates"] == len(SNAPSHOT["resource_templates"])
     assert seen["prompt_messages"] == 1
 
 

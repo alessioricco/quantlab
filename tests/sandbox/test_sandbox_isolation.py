@@ -323,3 +323,22 @@ def test_container_command_has_every_isolation_flag(settings: SandboxSettings) -
     assert "-v" not in cmd
     assert "--volume" not in cmd
     assert "--privileged" not in cmd
+
+
+def test_a_large_host_does_not_make_a_small_child_look_large(
+    panel: Panel, settings: SandboxSettings, level: str
+) -> None:
+    """Linux carries a process's peak memory across exec, so a watchdog reading the peak
+    killed every child of a host that had grown past the child's limit (found on Linux
+    CI). The child must be judged on its own memory."""
+    big = bytearray(LIMITS.memory_bytes + 200 * 1024 * 1024)
+    big[::4096] = b"\x01" * len(range(0, len(big), 4096))  # touch every page
+    # Long enough for the watchdog (it polls every 20 ms) to look at least a few times.
+    out = run(
+        "x = 0\nfor i in range(4_000_000):\n    x += i\nprint('small and fine')",
+        panel,
+        settings,
+        level,
+    )
+    assert "small and fine" in out.text
+    del big

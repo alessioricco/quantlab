@@ -534,6 +534,33 @@ def memory_rlimit_plan(memory: int, *, cgroup_memory: bool, platform: str) -> di
     return {"RLIMIT_AS": memory, "RLIMIT_DATA": memory}
 
 
+def resident_bytes_reader() -> Any:
+    """A function returning this process's resident memory in bytes, for the watchdog.
+
+    On Linux it reads the *current* resident set from ``/proc/self/statm`` through a
+    descriptor opened now, before the guards forbid opening files. ``ru_maxrss`` cannot be
+    used there: it is a peak, and Linux carries the peak of the process that started this
+    one across ``exec``. A child started by a host that had grown past the limit would be
+    killed at once for memory it never used (seen on Linux CI, 2026-12-10: a fresh child
+    reported 1513 MiB while using 7). Where ``/proc`` is missing (macOS) the peak is used;
+    it is not inherited there.
+    """
+    import resource
+
+    try:
+        fd = os.open("/proc/self/statm", os.O_RDONLY)
+    except OSError:
+        unit = 1 if sys.platform == "darwin" else 1024
+        return lambda: resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * unit
+    page = os.sysconf("SC_PAGE_SIZE")
+
+    def current() -> int:
+        fields = os.pread(fd, 128, 0).split()
+        return int(fields[1]) * page
+
+    return current
+
+
 def _apply_limits(limits: dict[str, Any]) -> None:
     """Resource limits on this process: kernel memory rlimits as planned by
     :func:`memory_rlimit_plan`, a watchdog thread polling the resident set size so a
@@ -555,12 +582,12 @@ def _apply_limits(limits: dict[str, Any]) -> None:
             resource.setrlimit(res, (value, value))
         except (ValueError, OSError):
             pass
-    unit = 1 if sys.platform == "darwin" else 1024
+    rss = resident_bytes_reader()
 
     def watchdog() -> None:
         while True:
             time.sleep(0.02)
-            if resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * unit > memory:
+            if rss() > memory:
                 os.write(2, b"QUANTLAB_SANDBOX_LIMIT memory\n")
                 os._exit(EXIT_MEMORY)
 
