@@ -485,6 +485,29 @@ scheme: {min_train: 500, refit_every: 21}
 
 A forecast hypothesis can claim that one distribution forecast beats another (`score: quantile_score`), and goes through the usual lifecycle.
 
+### 6.5 Live forecasts: asking about the actual future
+
+Once a forecast hypothesis has an exploration verdict, any verdict, its frozen model can forecast what comes after the last observation:
+
+```bash
+uv run quantlab hypothesis forecast H-2026-0007
+```
+
+```
+live forecast L1: fhs_ewma, return_quantiles, next 21 bars after 2026-12-10 (binance_spot_1d)
+exploration verdict: promising
+  BTCUSDT: median +0.40% (...); 90% range -18.20% to +19.10% (...); last close ...
+```
+
+The model is refitted on all the data, including the locked holdout range. Reading that range is why this needs its own rules (ADR 0010):
+
+- **Only an evaluated hypothesis can forecast**, and the forecast always shows the exploration verdict next to it (and the holdout verdict, if there is one). A forecast from a model that was judged *not supported* says so.
+- **It is recorded, and not as a trial.** Each forecast gets an `L` number in its own append-only ledger, written before any data is read. It does not count against the family's trials.
+- **The exposure is recorded.** The first live forecast marks every hypothesis of the family on that dataset whose holdout is still unspent. When one of them later spends its holdout, the result says that the holdout range was read for live forecasting first, and when.
+- **It never looks back.** It forecasts from the last observation only; there is no date to choose. It scores nothing and shows no past forecasts against outcomes. How well the model forecasts is what the exploration evaluation measured.
+
+Agents use the same path through the `forecast_live` tool. A live forecast is a research estimate, not investment advice.
+
 ## 7. The simulation lab
 
 "What would this look like in other worlds?" Each command that uses a strategy first runs (or reuses) its backtest as a recorded trial, so the look is counted.
@@ -618,7 +641,7 @@ Fetched text is treated as data, never as instructions. A document that addresse
 
 ## 11. Agents: chat and MCP
 
-The same 37 tools (data, hypotheses, experiments, simulations, knowledge, reports, jobs) are available to a conversational agent and to any Model Context Protocol client.
+The same 38 tools (data, hypotheses, experiments, simulations, knowledge, reports, jobs) are available to a conversational agent and to any Model Context Protocol client.
 
 ### The chat agent
 
@@ -674,6 +697,7 @@ Every refusal below closes a specific way that researchers, human or AI, fool th
 | let exploration read the holdout, even "for debugging" | Once you have seen the future you cannot un-see it. Debug on synthetic data. |
 | evaluate a hypothesis twice | A second evaluation is a second chance to be lucky. |
 | spend a holdout without your approval, or twice | Confirmation that can be repeated confirms nothing. |
+| give a live forecast from an unevaluated model, or for a past date | A forecast with no record behind it is a guess; one for a date already seen is a backtest through the back door. |
 | register an idea with zero costs or same-close execution | Free, instantaneous trading is the most common fantasy in backtesting. |
 | register a claim without a quantity | "It works" cannot be wrong, so it cannot be tested. |
 | delete or rewrite a ledger row | The count of attempts is part of the evidence. |
@@ -702,7 +726,7 @@ Every refusal below closes a specific way that researchers, human or AI, fool th
 |---|---|
 | State | `status`, `trials [--family F]`, `version` |
 | Data | `data synth`, `data binance`, `data yahoo`, `data french`, `data list`, `data card` |
-| Hypotheses | `hypothesis validate / draft / revise / power / register / variant / evaluate / holdout / report / list / abandon` |
+| Hypotheses | `hypothesis validate / draft / revise / power / register / variant / evaluate / holdout / forecast / report / list / abandon` |
 | Experiments | `backtest spec.yaml --family F`, `forecast spec.yaml --family F`, `models` |
 | Simulation | `simulate overfit / bootstrap / scenario / sweep / montecarlo / family-overfit` |
 | Custom code | `signal register / list / status`, `model register / list` |

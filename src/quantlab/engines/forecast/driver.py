@@ -215,6 +215,23 @@ def derive_seed(seed: int, key: str) -> int:
     return int.from_bytes(digest[:4], "big")
 
 
+def forecast_at(
+    panel: Panel, spec: ForecastSpec, key: str, model: Forecaster, t: int
+) -> FloatArray:
+    """One model's forecast made at decision row ``t`` of ``panel``: fitted on what is
+    visible at ``t`` (the scheme's training window) and predicted there, with the
+    per-model seed the walk-forward driver uses. Nothing is scored. Shape ``(N,)``, or
+    ``(N, Q)`` for quantiles; NaN where the model has no forecast."""
+    if not 0 <= t < panel.n_times:
+        raise SpecError(f"decision row {t} is outside the panel")
+    need = model.min_history(spec)
+    if t + 1 < need:
+        raise SpecError(f"model '{key}' needs {need} bars of history; {t + 1} are available")
+    view = panel.view(t)
+    state = model.fit(view, spec, derive_seed(spec.seed, key))
+    return _check_forecast(key, spec, model.predict(view, state), panel.n_instruments, t)
+
+
 def required_history(spec: ForecastSpec, forecasters: dict[str, Forecaster]) -> int:
     """Bars of history needed before the first evaluated decision time."""
     return max([spec.scheme.min_train, *(f.min_history(spec) for f in forecasters.values())])

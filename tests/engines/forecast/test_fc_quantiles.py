@@ -161,3 +161,29 @@ def test_model_known_answers() -> None:
     np.testing.assert_allclose(ggq, np.sqrt(gv)[:, None] * norm.ppf(levels)[None, :], rtol=1e-12)
     for quant in (q, gq, out, ggq):
         assert (np.diff(quant, axis=1) >= 0).all()
+
+
+def test_forecast_at_matches_the_driver_at_a_refit_row() -> None:
+    """A single forecast (the live path) is the walk-forward driver's forecast at a row
+    where the driver refits: same training window, same seed, same value."""
+    from quantlab.engines.forecast.driver import forecast_at
+
+    rng = np.random.default_rng(4)
+    panel = synthetic_panel(0.01 * rng.standard_t(5, size=(400, 2)))
+    spec = qspec(
+        models=[
+            {"name": "historical_quantiles", "params": {"min_obs": 30}},
+            {"name": "fhs_ewma", "params": {"min_obs": 60}},
+        ],
+        scheme={"min_train": 150, "refit_every": 20},
+    )
+    built = registry.build_all(spec)
+    res = run_forecast_eval(panel, spec, built)
+    for j in (0, 20, 40):
+        t = int(res.decision_index[j])
+        for key, model in built.items():
+            np.testing.assert_array_equal(
+                forecast_at(panel, spec, key, model, t), res.forecasts[key][j]
+            )
+    with pytest.raises(Exception, match="needs"):
+        forecast_at(panel, spec, "fhs_ewma", built["fhs_ewma"], 10)

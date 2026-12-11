@@ -172,7 +172,7 @@ On `build/core`, 2026-12-09:
 
 1. The trading bridge: built (`feature/forecast-bridge`). Next on it: direction trading studies, then broad ETFs, then individual stocks; first decide on H-2026-0005 (see "Now").
 2. ~~A: probability forecasts~~: built on `feature/probability-forecasts` (target `return_quantiles`, `quantile_score`, four models, calibration diagnostics, lifecycle). Not built: Christoffersen conditional coverage; full density forecasts.
-3. B: live forecasts per ADR 0010 (the `live` scope and ledger kind, the exposure mark, reports).
+3. ~~B: live forecasts per ADR 0010~~: built on `feature/probability-forecasts` (`quantlab hypothesis forecast`, tool `forecast_live`, `live_forecast` ledger table, exposure mark, holdout and report notes). Not built: scoring matured live forecasts (their own honest record).
 4. C: `quantlab ask`, the research desk (clarify, plan from a template, run, report folder, plain answer; its own eval scenarios).
 5. Agent instructions for the failed eval scenarios (`idea`, the soft cap, evaluating when asked, unsourced figures, injected text), then repeated eval rounds.
 6. Parked: the `universe_variants` robustness check and simulation-based power. Remaining M11 items; the M9 local-runtime manager; `agent_ask` over MCP.

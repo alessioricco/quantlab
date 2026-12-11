@@ -145,6 +145,40 @@ MIGRATIONS: list[str] = [
     CREATE TRIGGER holdout_request_no_delete BEFORE DELETE ON holdout_request
     BEGIN SELECT RAISE(ABORT, 'holdout requests are never deleted'); END;
     """,
+    # 5: live forecasts (docs/adr/0010-live-forecasts.md). Their own append-only ledger,
+    # separate from the trial table, so no trial-counting query can include them.
+    """
+    CREATE TABLE live_forecast (
+        live_id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        made_at         TEXT NOT NULL,
+        finished_at     TEXT,
+        hypothesis_id   TEXT NOT NULL REFERENCES hypothesis(hypothesis_id),
+        family          TEXT NOT NULL,
+        dataset         TEXT NOT NULL,
+        snapshot        TEXT NOT NULL,
+        experiment_hash TEXT NOT NULL,
+        model           TEXT NOT NULL,
+        target          TEXT NOT NULL,
+        horizon         INTEGER NOT NULL,
+        last_observation TEXT NOT NULL,
+        code_version    TEXT NOT NULL,
+        seed            INTEGER NOT NULL,
+        status          TEXT NOT NULL CHECK (status IN ('started','finished','failed')),
+        forecast        TEXT,
+        error           TEXT,
+        initiator       TEXT NOT NULL
+    );
+    CREATE TRIGGER live_forecast_no_delete BEFORE DELETE ON live_forecast
+    BEGIN SELECT RAISE(ABORT, 'the live-forecast ledger is append-only'); END;
+    CREATE TRIGGER live_forecast_terminal_is_final BEFORE UPDATE ON live_forecast
+    WHEN OLD.status <> 'started'
+    BEGIN SELECT RAISE(ABORT, 'a finished live forecast cannot be modified'); END;
+    CREATE TRIGGER live_forecast_identity_is_final BEFORE UPDATE ON live_forecast
+    WHEN NEW.hypothesis_id <> OLD.hypothesis_id OR NEW.dataset <> OLD.dataset
+      OR NEW.snapshot <> OLD.snapshot OR NEW.made_at <> OLD.made_at
+      OR NEW.last_observation <> OLD.last_observation OR NEW.model <> OLD.model
+    BEGIN SELECT RAISE(ABORT, 'live-forecast identity fields are immutable'); END;
+    """,
 ]
 
 

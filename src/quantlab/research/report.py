@@ -12,7 +12,7 @@ from __future__ import annotations
 from typing import Any
 
 from quantlab.domain.hypothesis import METRIC_HELP, HypothesisSpec
-from quantlab.research import forecast_evaluate, lockbox
+from quantlab.research import forecast_evaluate, live, lockbox
 from quantlab.research.context import ResearchContext
 from quantlab.research.hypotheses import HypothesisRegistry
 from quantlab.research.ledger import Ledger
@@ -143,6 +143,9 @@ def render_report(ctx: ResearchContext, hypothesis_id: str) -> str:
         out += [
             f"- Holdout exposure: {exposure['family']} hypothesis(es) in this family and {exposure['dataset']} on this dataset have used the holdout."
         ]
+        note = live.exposure_note(ctx, h.hypothesis_id)
+        if note is not None:
+            out += [f"- Live forecasting: {note}."]
     except Exception:  # pragma: no cover - reporting must not fail on accounting
         pass
     out += [""]

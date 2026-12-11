@@ -60,6 +60,31 @@ class HoldoutScope(AccessScope):
         self._open = False
 
 
+class LiveScope(AccessScope):
+    """Access scope for live forecasting (docs/adr/0010-live-forecasts.md): it may read
+    one dataset to its last observation, holdout range included, while its session is
+    open. Only :mod:`quantlab.research.live` opens one, after writing the live record and
+    the exposure mark, and that module uses the data only to forecast dates after the
+    last observation."""
+
+    name = "live"
+
+    def __init__(self, dataset: str) -> None:
+        self._dataset = dataset
+        self._open = True
+
+    def authorise(self, dataset: str, holdout_start: datetime, end: datetime) -> None:
+        if not self._open:
+            raise LockboxViolation("this live-forecast session has ended")
+        if dataset != self._dataset:
+            raise LockboxViolation(
+                f"live-forecast session is for dataset '{self._dataset}', not '{dataset}'"
+            )
+
+    def close(self) -> None:
+        self._open = False
+
+
 def _log(
     ctx: ResearchContext,
     event: str,

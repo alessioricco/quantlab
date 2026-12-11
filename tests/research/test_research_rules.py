@@ -281,8 +281,12 @@ def test_only_research_defines_a_scope_that_opens_the_holdout() -> None:
                 getattr(b, "id", getattr(b, "attr", "")) == "AccessScope" for b in node.bases
             ):
                 offenders.append((path.relative_to(src).as_posix(), node.name))
-    assert offenders == [("research/lockbox.py", "HoldoutScope")]
+    assert sorted(offenders) == [
+        ("research/lockbox.py", "HoldoutScope"),
+        ("research/lockbox.py", "LiveScope"),
+    ]
     assert issubclass(lockbox.HoldoutScope, AccessScope)
+    assert issubclass(lockbox.LiveScope, AccessScope)
 
 
 def test_holdout_result_is_recorded_even_when_it_disappoints(tmp_path: Path) -> None:

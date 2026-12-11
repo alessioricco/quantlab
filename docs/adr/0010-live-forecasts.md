@@ -1,7 +1,7 @@
 # 0010 Live forecasts: when a model may read the locked holdout to forecast the future
 
 Date: 2026-12-10
-Status: accepted (decided by the user; not yet implemented)
+Status: accepted (decided by the user); implemented 2026-12-11
 
 ## Context
 
@@ -35,3 +35,12 @@ Option 1. A model may be fitted on all of a dataset's data, holdout range includ
 - A family whose holdout was exposed for live use reports that its holdout check is weaker. Readers of a later *supported* verdict see this stated, not hidden.
 - New code: the `live` scope and ledger kind, the exposure mark (like `holdout_partly_exposed`, ADR 0003 item 10), reporting, and tests showing that the live path returns no score and cannot return a value for a date inside the holdout range.
 - Revisit if users start to compare live forecasts with outcomes informally to choose models: that is evaluation by another route, and would argue for option 2.
+
+## Implementation notes (2026-12-11)
+
+- `quantlab.research.live.live_forecast`, CLI `quantlab hypothesis forecast <id>`, tool `forecast_live` (side effect `write-record`).
+- **The live ledger is its own append-only table, `live_forecast`** (metadb migration 5), not a `trial` row of kind `live`. The trial table's `scope` CHECK admits only `exploration` and `holdout`. Keeping live use out of that table also means that no trial-counting or selection query can include it by accident. Rows are written `started` before any data is read and closed `finished` or `failed`; triggers forbid deletes and changes to closed rows.
+- Data is read through `lockbox.LiveScope`, which permits one dataset while its session is open. The static test that only the lockbox module subclasses `AccessScope` now lists two scopes.
+- The forecast is the engine's `forecast_at` at the last row of the latest snapshot: the same training window and per-model seed the walk-forward driver uses at a refit row. A test checks they agree.
+- Exposure: when the read reaches the holdout range, every hypothesis of the family on that dataset that has not spent its holdout gets one `holdout_exposed_live` event, and each read is a `live_read` lockbox event. A later holdout evaluation (strategy or forecast) adds a reason saying so, and the report shows it.
+- Not built yet: scoring live forecasts whose target dates have passed (the "honest record of their own"). The ledger stores every forecast with its last observation and horizon, so it can be built later without changing what is recorded.

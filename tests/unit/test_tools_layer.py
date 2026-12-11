@@ -17,7 +17,7 @@ REG = build_registry()
 def test_every_tool_has_a_closed_schema_and_a_useful_description() -> None:
     schemas = REG.schemas(mcp_only=True)
     assert [s["name"] for s in schemas] == REG.names()
-    assert len(schemas) == 34  # 32 + model_register_custom, model_list_custom
+    assert len(schemas) == 35  # 32 + model_register_custom, model_list_custom, forecast_live
     for s in schemas:
         assert len(s["description"]) > 30
         assert s["input_schema"].get("additionalProperties") is False
@@ -29,6 +29,7 @@ def test_every_tool_has_a_closed_schema_and_a_useful_description() -> None:
     by_effect = {s["name"]: s["side_effect"] for s in schemas}
     assert by_effect["holdout_request"] == "spend-holdout"
     assert by_effect["hypothesis_evaluate"] == "spend-trial"
+    assert by_effect["forecast_live"] == "write-record"
     with pytest.raises(ValueError, match="already registered"):
         REG.register(REG.get("data_list"))
 

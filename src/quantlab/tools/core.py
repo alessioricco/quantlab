@@ -29,6 +29,7 @@ from quantlab.research.evaluate import (
 from quantlab.research.forecast_runner import run_forecast_trial
 from quantlab.research.hypotheses import HypothesisRegistry
 from quantlab.research.ledger import Ledger
+from quantlab.research.live import live_forecast
 from quantlab.research.report import render_report
 from quantlab.research.runner import run_backtest_trial
 from quantlab.sandbox.runner import sandbox_status
@@ -286,6 +287,20 @@ def _evaluate(ctx: ResearchContext, a: HypothesisIn, who: str) -> dict[str, Any]
     }
 
 
+def _forecast_live(ctx: ResearchContext, a: HypothesisIn, who: str) -> dict[str, Any]:
+    spec = _registry(ctx).get(a.hypothesis_id).spec
+    with custom_signals(ctx, spec.experiment):
+        fc = live_forecast(ctx, a.hypothesis_id, initiator=who)
+    return {
+        **fc.as_dict(),
+        "disclaimer": NOT_ADVICE,
+        "how_to_report": (
+            "state the exploration verdict (and the holdout verdict if any) next to the "
+            "forecast, in those exact words; cite the live forecast id"
+        ),
+    }
+
+
 def _holdout_request(ctx: ResearchContext, a: HypothesisIn, who: str) -> dict[str, Any]:
     h = _registry(ctx).get(a.hypothesis_id)  # raises not_found for an unknown id
     cur = ctx.conn.execute(
@@ -496,6 +511,15 @@ def build_registry() -> ToolRegistry:
             _evaluate,
             "spend-trial",
             "job",
+        )
+    )
+    add(
+        Tool(
+            "forecast_live",
+            "Forecast what comes after the last observation with the frozen model of a forecast hypothesis that has an exploration verdict (any verdict): probabilities, quantiles and price levels, or volatility, per instrument. Fits on all data, the holdout range included, and records that exposure for the hypothesis's family (ADR 0010). Scores nothing and cannot forecast a past date. Not a counted trial.",
+            HypothesisIn,
+            _forecast_live,
+            "write-record",
         )
     )
     add(

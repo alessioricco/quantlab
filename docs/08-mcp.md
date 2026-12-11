@@ -37,6 +37,7 @@ The tool registry marks which tools are exposed over MCP. Names are prefixed by 
 | `experiment_run_backtest`, `experiment_run_forecast_eval`, `experiment_run_robustness` | spend-trial | Return a job ID. Ledgered with initiator `mcp:<client name>`. |
 | `hypothesis_evaluate` | spend-trial | Computes the registered primary test on exploration data. |
 | `holdout_request` | spend-holdout | See below. |
+| `forecast_live` | write-record | Live forecast from an evaluated forecast hypothesis (ADR 0010): reads the holdout range, records the exposure, scores nothing. |
 | `run_get`, `run_series`, `run_compare`, `report_render` | read | |
 | `model_list`, `model_train`, `model_register_custom` | job / sandbox | |
 | `signal_list`, `signal_register_custom` | sandbox | |

@@ -468,6 +468,59 @@ def hyp_holdout(
         console.print(f"  {reason}")
 
 
+@hyp_app.command("forecast")
+def hyp_forecast(hypothesis_id: str) -> None:
+    """Live forecast: what the frozen model of an evaluated forecast hypothesis says about
+    the bars after the last observation. Fits on all data, holdout range included, and
+    records that exposure (ADR 0010). Scores nothing; not a counted trial."""
+    from quantlab.research.live import live_forecast
+
+    ctx = _ctx()
+    try:
+        hspec = HypothesisRegistry(ctx.conn, ctx.store).get(hypothesis_id).spec
+        with custom_signals(ctx, hspec.experiment):
+            fc = live_forecast(ctx, hypothesis_id, initiator="user")
+    except QuantlabError as exc:
+        raise _fail(str(exc)) from None
+    console.print(
+        f"live forecast L{fc.live_id}: {fc.model}, {fc.target}, next {fc.horizon} bars after "
+        f"{fc.last_observation[:10]} ({fc.dataset})"
+    )
+    console.print(f"exploration verdict: [bold]{fc.exploration_verdict}[/bold]")
+    if fc.holdout_verdict:
+        console.print(f"holdout verdict: [bold]{fc.holdout_verdict}[/bold]")
+    for inst, f in fc.forecasts.items():
+        console.print(f"  {inst}: {_live_line(fc.target, f)}", markup=False)
+    for note in fc.notes:
+        console.print(f"  {note}", markup=False)
+
+
+def _live_line(target: str, f: dict[str, Any]) -> str:
+    def pct(x: float | None) -> str:
+        return "n/a" if x is None else f"{100 * x:+.2f}%"
+
+    if target == "return_quantiles":
+        q, p = f["quantiles"], f["price_quantiles"]
+        lo, hi = min(q, key=float), max(q, key=float)
+        mid = min(q, key=lambda k: abs(float(k) - 0.5))
+        span = round(100 * (float(hi) - float(lo)))
+
+        def price(k: str) -> str:
+            return "n/a" if p[k] is None else f"{p[k]:.6g}"
+
+        return (
+            f"median {pct(q[mid])} ({price(mid)}); {span}% range {pct(q[lo])} to {pct(q[hi])} "
+            f"({price(lo)} to {price(hi)}); last close {f['last_close']:.6g}"
+        )
+    if target == "direction":
+        pu = f["probability_up"]
+        return "n/a" if pu is None else f"probability of a rise {100 * pu:.1f}%"
+    if target == "realised_variance":
+        v = f["annualised_volatility"]
+        return "n/a" if v is None else f"annualised volatility {100 * v:.1f}%"
+    return f"expected return {pct(f['expected_return'])}"
+
+
 @hyp_app.command("report")
 def hyp_report(
     hypothesis_id: str,

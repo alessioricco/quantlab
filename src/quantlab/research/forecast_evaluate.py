@@ -85,7 +85,7 @@ from quantlab.domain.verdicts import Verdict
 from quantlab.engines.forecast.driver import ForecastResult
 from quantlab.engines.stats import multiple
 from quantlab.engines.stats.types import StatsInputError
-from quantlab.research import lockbox, robustness
+from quantlab.research import live, lockbox, robustness
 from quantlab.research.context import ResearchContext
 from quantlab.research.evaluate import (
     Evaluation,
@@ -481,6 +481,9 @@ def evaluate_forecast_holdout(
             f"{exposure['family']} hypotheses in family '{h.family}' have now used this holdout; "
             "its evidential value for the family is reduced"
         )
+    live_note = live.exposure_note(ctx, hypothesis_id)
+    if live_note is not None:
+        reasons.append(live_note)
     out = HoldoutEvaluation(
         hypothesis_id=hypothesis_id,
         kind="forecast",
