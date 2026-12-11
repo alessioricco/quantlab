@@ -24,6 +24,14 @@ What it is not:
 - it does not give investment advice or tell you what to buy;
 - it does not predict the future; it weighs evidence about the past under stated assumptions.
 
+**The quickest way in** is to ask a question in plain words:
+
+```bash
+uv run quantlab ask "How likely is BTC to be above 100k in 30 days?"
+```
+
+quantlab turns the question into a test, asks before registering it, runs it, forecasts with the model the evidence supports, writes a report folder and answers in plain words, saying how far the answer can be trusted. See [section 11.1](#111-the-research-desk-quantlab-ask).
+
 ---
 
 ## Contents
@@ -38,7 +46,7 @@ What it is not:
 8. [Reports, reproduction and backup](#8-reports-reproduction-and-backup)
 9. [Your own code, safely](#9-your-own-code-safely)
 10. [The knowledge library](#10-the-knowledge-library)
-11. [Agents: chat and MCP](#11-agents-chat-and-mcp)
+11. [Agents: the desk, chat and MCP](#11-agents-the-desk-chat-and-mcp)
 12. [What quantlab refuses to do, and why](#12-what-quantlab-refuses-to-do-and-why)
 13. [Honest limits](#13-honest-limits)
 14. [Command reference](#14-command-reference)
@@ -490,14 +498,19 @@ A forecast hypothesis can claim that one distribution forecast beats another (`s
 Once a forecast hypothesis has an exploration verdict, any verdict, its frozen model can forecast what comes after the last observation:
 
 ```bash
-uv run quantlab hypothesis forecast H-2026-0007
+uv run quantlab hypothesis forecast H-2026-0001
 ```
 
 ```
-live forecast L1: fhs_ewma, return_quantiles, next 21 bars after 2026-12-10 (binance_spot_1d)
-exploration verdict: promising
-  BTCUSDT: median +0.40% (...); 90% range -18.20% to +19.10% (...); last close ...
+live forecast L2: fhs_ewma, return_quantiles, next 21 bars after 2011-07-01 (syn_garch)
+exploration verdict: inconclusive
+  A0001: median -0.40% (45.1546); 90% range -8.29% to +7.01% (41.5777 to 48.5137); last close 45.3344
+  made at the last observation (2011-07-01T21:00:00+00:00) for the next 21 bars; a research forecast, not investment advice
+  prices are the last close times one plus the forecast return
+  fitted on data that includes the holdout range; this exposure is recorded for family 'desk-syn-garch-a0001-distribution' (ADR 0010)
 ```
+
+(The desk's hypothesis from section 11.1, on the synthetic `garch` world. This forecasts with the hypothesis's candidate model; the desk itself used the benchmark, because the candidate was not shown to beat it.)
 
 The model is refitted on all the data, including the locked holdout range. Reading that range is why this needs its own rules (ADR 0010):
 
@@ -639,11 +652,74 @@ Fetched text is treated as data, never as instructions. A document that addresse
 
 ---
 
-## 11. Agents: chat and MCP
+## 11. Agents: the desk, chat and MCP
+
+### 11.1 The research desk: `quantlab ask`
+
+Ask about an asset's future the way you would ask a colleague. The desk does what a careful quant would do with the question, and tells you the result in plain words.
+
+```bash
+uv run quantlab ask "How likely is A0001 to be above 90 in 30 days?" --no-model
+```
+
+(Here on the synthetic `garch` world, in a throwaway home; with real data, ask about `BTC`, `ETH`, `SPY` and so on.) First it says how it read the question, and what it proposes to test:
+
+```
+Reading the question as: A0001, 30 days ahead, distribution, price level 90 (read by rules)
+To answer this, the desk will test hypothesis H-2026-0001 (family 'desk-syn-garch-a0001-distribution'):
+  On A0001, at a 21-bar horizon, filtered historical simulation has a quantile score at least 1% lower than the historical distribution.
+  Data: syn_garch, exploration period only.
+  The test can detect an improvement of 15.1% or more; the claim is 1.0%.
+  The test is likely to be inconclusive: it cannot reliably see an effect of the size claimed. The answer will then use the simple benchmark.
+  Registering freezes the claim; evaluating it spends one counted trial in the family (0 so far). ...
+Register this hypothesis and test it? [y/N]:
+```
+
+Nothing is registered or run until you say yes (`--yes` says it in advance). Then:
+
+```
+A0001, 30 days ahead (the next 21 daily bars after 2011-07-01)
+
+ • Last close 45.33. In 30 days the middle 80% of outcomes runs from 42.83 to 47.43 (-5.5% to +4.6%).
+ • Middle of the distribution: 45.18.
+ • Chance it ends higher than now: about 46%.
+ • Chance it ends above 90.00: less than 5%.
+
+How much to trust this
+
+ • Model: the historical distribution of past moves, as they came. The better-sounding model was not
+   shown to beat it (verdict "inconclusive"), so the answer uses the simple one.
+ • Tested on past data as hypothesis H-2026-0001: verdict "inconclusive". The tested model's forecasts
+   scored 0.2% worse than the simple one (95% interval -1.9% to 1.4%, run T000002).
+ • In that test, its 90% range contained the outcome 91.6% of the time (it should be 90%); outcomes
+   21 bars ahead overlap, so this check is rough and cannot say whether the gap is real.
+ • The data ends on 2011-07-01; update it (for example quantlab data binance or quantlab data yahoo)
+   for a forecast from today.
+
+A research estimate from past data (live forecast L1), not a prediction and not investment advice.
+Full report: $QUANTLAB_HOME/desk/20261211-233531-a0001-30d-distribution-l1/report.md
+```
+
+What happens behind it:
+
+1. **Reading the question.** Asset, horizon in days and what is asked: the price distribution, which answers "above X?", "up or down?" and "what range?", or the volatility ("how much will it move?"). Simple questions are read by rules; with a language model configured (as for `chat`), a model reads free text into the same structure, and the structure is checked like any other input. `--asset`, `--days`, `--kind` and `--above` override the reading. Requests for personal advice are declined.
+2. **A fixed test per kind**, the same every time, so the desk answers questions rather than searching for a model that happens to look good:
+   - distribution: `fhs_ewma` against `historical_quantiles`, `quantile_score`, a claimed improvement of 1%;
+   - volatility: `har` against `random_walk`, `qlike`, 5%.
+   The horizon is converted to bars (30 days are 30 crypto bars or 21 trading days). The hypothesis lives in its own family, `desk-<dataset>-<instrument>-<kind>`.
+3. **Power, then your yes**, then the one-shot evaluation on exploration data (one counted trial). Asking the same question again reuses the evaluated hypothesis: no new trial and no new question, only a fresh forecast.
+4. **The model the evidence supports.** When the verdict is *promising* or *supported* the candidate model forecasts; otherwise the simple benchmark does, and the answer says why.
+5. **A live forecast** (section 6.5), which reads the holdout range and records that.
+6. **A report folder** under `$QUANTLAB_HOME/desk/`: `question.md`, `answer.md`, `report.md` (the full hypothesis report with the live forecast) and `answer.json`.
+7. **The answer is written by code** from the recorded figures. With a model configured, the model may reword it more simply; the rewording is checked like a chat reply (every figure must be one the answer was built from, verdicts in the engine's words, IDs kept) and is discarded for the code's own text if it fails. It is saved as `answer_plain.md`. The last line of the output says who read the question and who worded the answer.
+
+Probabilities beyond the outermost forecast quantiles are given as "less than 5%" or "more than 95%", never as an invented tail figure. Stale data is pointed out; the desk does not download anything by itself.
+
+### 11.2 Chat and MCP
 
 The same 38 tools (data, hypotheses, experiments, simulations, knowledge, reports, jobs) are available to a conversational agent and to any Model Context Protocol client.
 
-### The chat agent
+#### The chat agent
 
 ```bash
 uv run quantlab chat --private          # a local model through Ollama; nothing leaves the machine
@@ -661,7 +737,7 @@ or a hosted Anthropic model, configured through environment variables (see `.env
 
 `quantlab agent budget`, `agent log` and `agent purge-prompts` show spend and calls, and delete stored prompt text.
 
-### MCP
+#### MCP
 
 ```bash
 uv run quantlab mcp                     # stdio; or --http with a bearer token, loopback only
@@ -724,6 +800,7 @@ Every refusal below closes a specific way that researchers, human or AI, fool th
 
 | Area | Commands |
 |---|---|
+| Ask | `ask "question" [--yes] [--no-model] [--asset A --days N --kind K --above P]` |
 | State | `status`, `trials [--family F]`, `version` |
 | Data | `data synth`, `data binance`, `data yahoo`, `data french`, `data list`, `data card` |
 | Hypotheses | `hypothesis validate / draft / revise / power / register / variant / evaluate / holdout / forecast / report / list / abandon` |

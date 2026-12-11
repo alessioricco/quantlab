@@ -146,3 +146,16 @@ Configurable, visible through the `budget` tool, enforced in the tool layer: hos
 - **Chat CLI** (`make chat`): streaming replies, a status line with active jobs and spend, slash commands (`/hypotheses`, `/runs`, `/status`, `/private on|off`, `/model`, `/report <id>`, `/new`), inline rendering of small tables, and figures saved to files with their paths shown.
 - **MCP**: see `08-mcp.md`.
 - **A web UI** is a later option, not part of the first version.
+
+## The research desk (`quantlab ask`)
+
+Added 2026-12-11; decision in docs/adr/0011-research-desk.md. A plain question ("how likely is BTC above 100k in 30 days?") is answered by a fixed workflow in code, `quantlab.research.desk`:
+
+question → asset resolved to a dataset and instrument → a hypothesis from the kind's fixed template → power → the user's yes → registration → one-shot evaluation → a live forecast (ADR 0010) from the candidate if the verdict is promising or supported, else from the benchmark → a report folder under `$QUANTLAB_HOME/desk/` → an answer composed by code from recorded figures.
+
+A language model is used only at the two ends (`quantlab.agent.desk`):
+
+- **Interpretation** (task `extraction`): free text to `{asset, horizon_days, kind, threshold}` under a JSON schema, validated as any input; a model's "not answerable" (advice requests) is final; an unusable reply falls back to the rule reader `parse_rules`, which also serves when no model is configured.
+- **Rewording** (task `summarisation`): the code-written answer made simpler. It must pass `grounding.check` with evidence built only from the answer's figures, verdict and text, and keep the hypothesis and live-forecast IDs; otherwise the code's text is shown. Calls are logged and capped through the agent store like chat calls.
+
+The desk is not a tool-calling loop: the model cannot choose experiments, register anything or add a number. There is no MCP tool for the desk yet; agents use `forecast_live` and the lifecycle tools.

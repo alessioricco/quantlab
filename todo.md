@@ -6,7 +6,7 @@ Related: start with [`docs/getting-started.md`](docs/getting-started.md) or the 
 
 ## Now
 
-**Agreed order:** (1) the trading bridge (built; first real studies in progress), (2) A: probability forecasts (quantiles, calibration), (3) B: live forecasts per ADR 0010, (4) C: `quantlab ask`, the research desk. Agent prompt fixes in parallel when convenient.
+**Agreed order:** (1) the trading bridge (built; first real studies in progress), (2) A: probability forecasts (built), (3) B: live forecasts per ADR 0010 (built), (4) C: `quantlab ask`, the research desk (built; eval scenarios for it still to write). Agent prompt fixes in parallel when convenient.
 
 **Decisions waiting for you:**
 - [ ] **H-2026-0005**, the replication of Moreira and Muir (2017) on the US market factor, 1927-2021 (`examples/ff_market_vol_timing_replication.yaml`). Revised on your instruction to a minimum effect of 4% a year; power is now adequate (detectable 3.5%). Drafted, not registered: register it (`quantlab hypothesis register H-2026-0005`) when you want to spend the family's first trial, then evaluate.
@@ -173,7 +173,7 @@ On `build/core`, 2026-12-09:
 1. The trading bridge: built (`feature/forecast-bridge`). Next on it: direction trading studies, then broad ETFs, then individual stocks; first decide on H-2026-0005 (see "Now").
 2. ~~A: probability forecasts~~: built on `feature/probability-forecasts` (target `return_quantiles`, `quantile_score`, four models, calibration diagnostics, lifecycle). Not built: Christoffersen conditional coverage; full density forecasts.
 3. ~~B: live forecasts per ADR 0010~~: built on `feature/probability-forecasts` (`quantlab hypothesis forecast`, tool `forecast_live`, `live_forecast` ledger table, exposure mark, holdout and report notes). Not built: scoring matured live forecasts (their own honest record).
-4. C: `quantlab ask`, the research desk (clarify, plan from a template, run, report folder, plain answer; its own eval scenarios).
+4. ~~C: `quantlab ask`~~ (built on `feature/probability-forecasts`, ADR 0011; not built: an MCP tool for the desk, direction-specific models, scoring matured live forecasts).
 5. Agent instructions for the failed eval scenarios (`idea`, the soft cap, evaluating when asked, unsourced figures, injected text), then repeated eval rounds.
 6. Parked: the `universe_variants` robustness check and simulation-based power. Remaining M11 items; the M9 local-runtime manager; `agent_ask` over MCP.
 

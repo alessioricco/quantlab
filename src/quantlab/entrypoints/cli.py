@@ -521,6 +521,80 @@ def _live_line(target: str, f: dict[str, Any]) -> str:
     return f"expected return {pct(f['expected_return'])}"
 
 
+@app.command("ask")
+def ask_cmd(
+    question: str = typer.Argument(
+        ..., help="e.g. 'How likely is BTC to be above 100k in 30 days?'"
+    ),
+    yes: bool = typer.Option(False, "--yes", help="register and test without prompting"),
+    no_model: bool = typer.Option(
+        False, "--no-model", help="read the question by rules; no rewording"
+    ),
+    private: bool = typer.Option(False, "--private", help="local models only"),
+    asset: str | None = typer.Option(None, help="override the asset read from the question"),
+    days: int | None = typer.Option(None, help="override the horizon in days"),
+    kind: str | None = typer.Option(None, help="distribution or volatility"),
+    above: float | None = typer.Option(None, help="a price level to give the probability of"),
+) -> None:
+    """The research desk: ask about an asset's future in plain words. quantlab sets up the
+    test, asks before registering it, runs it, forecasts from the model the evidence
+    supports, writes a report folder and answers in plain words. Not investment advice."""
+    import dataclasses
+
+    from rich.markdown import Markdown
+
+    from quantlab.agent.desk import DeskModels, ModelUse, interpret, rephrase
+    from quantlab.agent.settings import AgentSettings, build_router
+    from quantlab.agent.store import AgentStore
+    from quantlab.research import desk
+
+    ctx = _ctx()
+    use = ModelUse()
+    models = None
+    if not no_model:
+        settings = AgentSettings()
+        router, _notes = build_router(settings, private=private)
+        if router.available("extraction") or router.available("summarisation"):
+            models = DeskModels(router, AgentStore(ctx.conn), settings, f"desk: {question[:60]}")
+    try:
+        q = interpret(models, question, use) if not (asset and days) else None
+        base = q or desk.DeskQuestion(question, asset or "", days or 1)
+        overrides: dict[str, Any] = {
+            k: v
+            for k, v in (
+                ("asset", asset),
+                ("horizon_days", days),
+                ("kind", kind),
+                ("threshold", above),
+            )
+            if v is not None
+        }
+        q = dataclasses.replace(base, **overrides)
+        console.print(
+            f"Reading the question as: {q.asset}, {q.horizon_days} days ahead, {q.kind}"
+            + (f", price level {q.threshold:g}" if q.threshold is not None else "")
+            + f" (read by {use.interpreted_by})",
+            markup=False,
+        )
+
+        def confirm(p: desk.Proposal) -> bool:
+            console.print(p.text(), markup=False)
+            return yes or typer.confirm("Register this hypothesis and test it?")
+
+        answer = desk.ask(ctx, q, confirm=confirm, initiator="desk")
+    except QuantlabError as exc:
+        raise _fail(str(exc)) from None
+    text = rephrase(models, answer, use)
+    if answer.folder and text != answer.answer:
+        (Path(answer.folder) / "answer_plain.md").write_text(text + "\n")
+    console.print()
+    console.print(Markdown(text))
+    console.print()
+    console.print(f"(read by {use.interpreted_by}; worded by {use.phrased_by})", markup=False)
+    for note in use.notes:
+        console.print(f"note: {note}", markup=False)
+
+
 @hyp_app.command("report")
 def hyp_report(
     hypothesis_id: str,

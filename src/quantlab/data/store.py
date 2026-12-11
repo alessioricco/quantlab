@@ -239,6 +239,14 @@ class DataStore:
             return []
         return sorted(p.name for p in self.root.iterdir() if (p / "CURRENT").exists())
 
+    def instruments(self, dataset: str, snapshot: str | None = None) -> list[str]:
+        """Instrument identifiers that have bars in a snapshot (names only, no values:
+        prices are read through the point-in-time API)."""
+        if not self.has_table(dataset, snapshot, "bars"):
+            return []
+        ids = self._scan(dataset, snapshot, "bars").select("instrument_id").unique().collect()
+        return sorted(ids["instrument_id"].to_list())
+
     def latest_snapshot(self, dataset: str) -> str:
         path = self.root / dataset / "CURRENT"
         if not path.exists():

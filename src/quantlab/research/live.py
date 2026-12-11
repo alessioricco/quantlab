@@ -140,8 +140,14 @@ def _translate(
     return {"last_close": num(close), "expected_return": num(v)}
 
 
-def live_forecast(ctx: ResearchContext, hypothesis_id: str, *, initiator: str) -> LiveForecast:
+def live_forecast(
+    ctx: ResearchContext, hypothesis_id: str, *, initiator: str, model: str | None = None
+) -> LiveForecast:
     """Forecast the outcomes after the last observation with a hypothesis's frozen model.
+
+    ``model`` is the hypothesis's candidate (the default) or its benchmark, both part of
+    the frozen configuration: when the candidate was not shown to beat the benchmark, the
+    benchmark's forecast is the one the evidence supports.
 
     There is deliberately no date argument: the forecast is made at the last observation
     of the dataset's latest snapshot, so it can never be a value for a date that has
@@ -154,8 +160,13 @@ def live_forecast(ctx: ResearchContext, hypothesis_id: str, *, initiator: str) -
     explo_verdict = str(h.evaluation.get("verdict", h.verdict.value))
     spec = h.spec
     exp = spec.forecast
-    key = spec.model
-    assert key is not None
+    assert spec.model is not None
+    key = model or spec.model
+    if key not in (spec.model, exp.benchmark):
+        raise SpecError(
+            f"a live forecast uses the hypothesis's candidate '{spec.model}' or its benchmark "
+            f"'{exp.benchmark}', not '{key}'"
+        )
     ref = next(r for r in exp.models if r.key == key)
     snapshot = ctx.store.latest_snapshot(exp.dataset)
     card = ctx.store.card(exp.dataset, snapshot)
@@ -195,7 +206,7 @@ def live_forecast(ctx: ResearchContext, hypothesis_id: str, *, initiator: str) -
         )
     scope = lockbox.LiveScope(exp.dataset)
     try:
-        model = _build(ref, exp.target)
+        forecaster = _build(ref, exp.target)
         panel = load_panel(
             ctx.store,
             exp.dataset,
@@ -203,11 +214,11 @@ def live_forecast(ctx: ResearchContext, hypothesis_id: str, *, initiator: str) -
             start=exp.period.start,
             end=last + timedelta(seconds=1),
             instruments=exp.instruments,
-            lookback_bars=required_history(exp, {key: model}),
+            lookback_bars=required_history(exp, {key: forecaster}),
             scope=scope,
         )
         t = panel.n_times - 1
-        values = forecast_at(panel, exp, key, model, t)
+        values = forecast_at(panel, exp, key, forecaster, t)
         close = panel.raw("close")[t]
         forecasts = {
             inst: _translate(
@@ -232,7 +243,6 @@ def live_forecast(ctx: ResearchContext, hypothesis_id: str, *, initiator: str) -
     notes = [
         f"made at the last observation ({as_of}) for the next {exp.horizon} bars; "
         "a research forecast, not investment advice",
-        f"exploration verdict: {explo_verdict}",
     ]
     if exp.target in ("direction", "return_quantiles", "return"):
         notes.append("prices are the last close times one plus the forecast return")

@@ -20,7 +20,7 @@ from researchkit import (
 )
 
 from quantlab.data.pit import AccessScope, load_panel
-from quantlab.domain.errors import LifecycleError, LockboxViolation
+from quantlab.domain.errors import LifecycleError, LockboxViolation, SpecError
 from quantlab.domain.timeutil import parse_utc
 from quantlab.domain.verdicts import Verdict
 from quantlab.research import live, lockbox
@@ -76,6 +76,10 @@ def test_live_forecast_is_recorded_exposes_the_holdout_and_is_not_a_trial(tmp_pa
     assert (fc.model, fc.target, fc.horizon) == ("ewma", "realised_variance", 5)
     assert fc.exploration_verdict == registry.get(hid).verdict.value  # type: ignore[union-attr]
     assert fc.holdout_verdict is None
+    bench = live.live_forecast(ctx, hid, initiator="test", model="random_walk")
+    assert bench.model == "random_walk"
+    with pytest.raises(SpecError, match="candidate 'ewma' or its benchmark"):
+        live.live_forecast(ctx, hid, initiator="test", model="garch11")
     assert len(fc.forecasts) == 3  # the garch world has three instruments
     for f in fc.forecasts.values():
         assert f["variance"] > 0
@@ -90,9 +94,8 @@ def test_live_forecast_is_recorded_exposes_the_holdout_and_is_not_a_trial(tmp_pa
 
     # Recorded in the live ledger, not the trial ledger; trial counts unchanged.
     rows = live.list_live(ctx, hid)
-    assert len(rows) == 1
-    assert rows[0]["status"] == "finished"
-    assert rows[0]["forecast"] == fc.forecasts
+    assert [r["status"] for r in rows] == ["finished", "finished"]  # the refusal left none
+    assert rows[-1]["forecast"] == fc.forecasts
     assert ledger.list(limit=1000) == trials_before
     assert ledger.family_trial_count("garch-vol", synthetic=True) == count_before
 
@@ -103,9 +106,9 @@ def test_live_forecast_is_recorded_exposes_the_holdout_and_is_not_a_trial(tmp_pa
     assert (marks(hid), marks(sib), marks(other)) == (1, 1, 0)
     live.live_forecast(ctx, hid, initiator="test")
     assert (marks(hid), marks(sib)) == (1, 1)
-    assert len(live.list_live(ctx, hid)) == 2
+    assert len(live.list_live(ctx, hid)) == 3
     reads = [e for e in lockbox.events(ctx) if e["event"] == "live_read"]
-    assert len(reads) == 2
+    assert len(reads) == 3
     assert live.exposure_note(ctx, hid) is not None
     assert live.exposure_note(ctx, other) is None
 
@@ -184,6 +187,7 @@ def test_no_way_to_ask_about_a_past_date() -> None:
         "ctx",
         "hypothesis_id",
         "initiator",
+        "model",
     ]
 
 
