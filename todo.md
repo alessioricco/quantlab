@@ -1,19 +1,19 @@
 # quantlab: roadmap, status and next steps
 
-Last updated: 2026-12-10, late. **v0.2.0 is released** (GitHub Release, tag `v0.2.0`, `main` = `b341f20`). Work since then is on local branches, not pushed: `feature/agent-evals` (eval tooling, baselines, ADR 0010) and `feature/forecast-bridge` (built on it: the forecast-to-trading bridge, factor prices, the Moreira-Muir replication example).
+Last updated: 2026-12-12. Everything is on `main` and pushed (pull requests are blocked for the account for now, so branches are merged directly after `make check`, and `make test-stats` where required). **Operative copy:** turing.local, `~/Zettabyte/quantlab` (never commit there; `git pull --ff-only`), which holds the research record; the Mac checkout is for development (`scripts/ql` runs commands on turing, Claude Code reaches it as the `quantlab-turing` MCP server). Licence Apache-2.0.
 
 Related: start with [`docs/getting-started.md`](docs/getting-started.md) or the manual ([`docs/manual.md`](docs/manual.md)); decisions in [`docs/adr/`](docs/adr); working notes in [`docs/memory.md`](docs/memory.md); history in [`CHANGELOG.md`](CHANGELOG.md); releases in [`docs/releasing.md`](docs/releasing.md).
 
 ## Now
 
-**Agreed order:** (1) the trading bridge (built; first real studies in progress), (2) A: probability forecasts (built), (3) B: live forecasts per ADR 0010 (built), (4) C: `quantlab ask`, the research desk (built; eval scenarios for it still to write). Live track record and daily routine built 2026-12-12; the routine is not installed (the user installs the launchd template). First live BTC forecast matures about 2027-01-08. Agent prompt fixes in parallel when convenient.
+**Running:** the daily BTC routine on turing (systemd timer, from 07:00 London): refresh Binance, ask four standing questions (H-2026-0006 to H-2026-0009), one Telegram digest written by the local model (Claude if Ollama is down; code if a summary fails the figure check). First live forecasts mature from 2026-12-13 (1-day) to about 2027-01-08 (30-day). See `docs/routines.md`.
 
 **Decisions waiting for you:**
-- [ ] **H-2026-0005**, the replication of Moreira and Muir (2017) on the US market factor, 1927-2021 (`examples/ff_market_vol_timing_replication.yaml`). Revised on your instruction to a minimum effect of 4% a year; power is now adequate (detectable 3.5%). Drafted, not registered: register it (`quantlab hypothesis register H-2026-0005`) when you want to spend the family's first trial, then evaluate.
-- [ ] **H-2026-0004**, GARCH vol targeting on BTC and ETH. Drafted, not registered, and underpowered: 6 years can detect only 15.8% a year against 3%. All 20 crypto pairs: 13.8%. Five broad equity ETFs, 17 years: 11.0%. SPY alone: 12.6%. Keep it as a draft or abandon it (`quantlab hypothesis abandon H-2026-0004`).
+- [ ] **Holdouts of the two promising desk hypotheses:** H-2026-0007 (HAR vs random walk, BTC 30-day volatility, +37.1%) and H-2026-0008 (FHS vs historical, BTC 1-day range, +1.7%). Each can be confirmed once on its holdout (`quantlab hypothesis holdout H-...`); both families are marked holdout-exposed by the live forecasts, which the holdout check states.
+- [ ] **H-2026-0005**, the replication of Moreira and Muir (2017) on the US market factor, 1927-2021 (`examples/ff_market_vol_timing_replication.yaml`). Minimum effect 4% a year; power adequate (detectable 3.5%). Drafted, not registered.
+- [ ] **H-2026-0004**, GARCH vol targeting on BTC and ETH. Drafted, not registered, underpowered (detectable 15.8% a year against 3%). Keep as a draft or abandon.
 - [ ] H-2026-0003 (GARCH vs random walk, BTC and ETH variance) is *promising*; its one-shot holdout is unspent.
-- [ ] Push and merge `feature/agent-evals` and `feature/forecast-bridge` (through a pull request when `gh` is signed in).
-- [ ] GitHub Settings → Pages → Source: GitHub Actions (the manual's site is 404 until then). Optionally protect `main`.
+- [ ] The old Mac record `.quantlab-moved-20261212/` and the test MCP record `.quantlab-mcp/` (Claude Code's local `quantlab` server): keep or delete.
 
 **Parked** on `wip/paused-agents`: a `universe_variants` robustness check and `power_method: simulation` (started in `domain/hypothesis.py` only). Everything else that was parked there is done and merged.
 
@@ -170,12 +170,13 @@ On `build/core`, 2026-12-09:
 
 ## Next engineering steps, in order
 
-1. The trading bridge: built (`feature/forecast-bridge`). Next on it: direction trading studies, then broad ETFs, then individual stocks; first decide on H-2026-0005 (see "Now").
-2. ~~A: probability forecasts~~: built on `feature/probability-forecasts` (target `return_quantiles`, `quantile_score`, four models, calibration diagnostics, lifecycle). Not built: Christoffersen conditional coverage; full density forecasts.
-3. ~~B: live forecasts per ADR 0010~~: built on `feature/probability-forecasts` (`quantlab hypothesis forecast`, tool `forecast_live`, `live_forecast` ledger table, exposure mark, holdout and report notes). Not built: scoring matured live forecasts (their own honest record).
-4. ~~C: `quantlab ask`~~ (built on `feature/probability-forecasts`, ADR 0011; not built: an MCP tool for the desk, direction-specific models, scoring matured live forecasts).
-5. Agent instructions for the failed eval scenarios (`idea`, the soft cap, evaluating when asked, unsourced figures, injected text), then repeated eval rounds.
-6. Parked: the `universe_variants` robustness check and simulation-based power. Remaining M11 items; the M9 local-runtime manager; `agent_ask` over MCP.
+1. **Track record for volatility forecasts.** `track-record` scores only quantile (range) forecasts; H-2026-0007's daily volatility forecasts are being recorded but nothing will score them.
+2. The trading bridge (built): direction trading studies, then broad ETFs, then individual stocks; first decide on H-2026-0005 (see "Now").
+3. ~~A: probability forecasts~~: built on `feature/probability-forecasts` (target `return_quantiles`, `quantile_score`, four models, calibration diagnostics, lifecycle). Not built: Christoffersen conditional coverage; full density forecasts.
+4. ~~B: live forecasts per ADR 0010~~ and their track record (`hypothesis track-record`), built.
+5. ~~C: `quantlab ask`~~ (ADR 0011), the daily routine, Telegram digest and Linux deployment, built. Not built: eval scenarios for the desk, an MCP tool for it, direction-specific models.
+6. Agent instructions for the failed eval scenarios (`idea`, the soft cap, evaluating when asked, unsourced figures, injected text), then repeated eval rounds.
+7. Parked: the `universe_variants` robustness check and simulation-based power. Remaining M11 items; the M9 local-runtime manager; `agent_ask` over MCP.
 
 ## Known gaps and debts
 
@@ -188,7 +189,7 @@ Not verified:
 - Coverage figures for the full tree (measured only for the core, 94%).
 
 Weak spots:
-- Forecast hypotheses: the choice of scoring rule is not counted as a trial; the advance power estimate is rough; `refit_frequency` and `window` checks say nothing for parameter-free models.
+- Forecast hypotheses: the choice of scoring rule is not counted as a trial; the advance power estimate (reference pairs, ADR 0012) is within 1.15-2.15x of the measured one on BTC but about 2-3x cautious for long-horizon ranges; `refit_frequency` and `window` checks say nothing for parameter-free models.
 - The grounding check accepts a figure if any tool result in the conversation contains it, so a small integer can match by coincidence.
 - Hosted Anthropic calls cannot be made deterministic.
 - The block bootstrap of a strategy shrinks real effects toward zero; results print the observed values alongside.
