@@ -1,11 +1,15 @@
 #!/bin/bash
 # SPDX-FileCopyrightText: 2026 Alessio Ricco
 # SPDX-License-Identifier: Apache-2.0
-# The research desk's daily routine: refresh market data, then ask the standing questions.
+# A research routine: refresh market data, then ask a routine's standing questions.
 #
-#   scripts/desk_daily.sh
+#   scripts/desk_daily.sh                              # the routine "daily"
+#   QUANTLAB_DESK_ROUTINE=equities scripts/desk_daily.sh
 #
-# Questions come from $QUANTLAB_HOME/desk/questions.txt, one per line ('#' starts a
+# Install one on a schedule with scripts/routine.sh; the process is in docs/routines.md.
+#
+# Questions come from $QUANTLAB_HOME/desk/questions.txt for the routine "daily" and from
+# $QUANTLAB_HOME/desk/questions-NAME.txt for a routine NAME, one per line ('#' starts a
 # comment), for example:
 #   How likely is BTC to be above 100k in 30 days?
 #
@@ -17,23 +21,26 @@
 # Environment (all optional):
 #   QUANTLAB_HOME          the research record (default: <repo>/.quantlab)
 #   QUANTLAB_BIN           the quantlab command (default: <repo>/.venv/bin/quantlab)
+#   QUANTLAB_DESK_ROUTINE  the routine's name: lower-case letters, digits, '-'
+#                          (default: daily)
 #   QUANTLAB_DESK_FORCE    1 to run even if today (UTC) is already done
 #   QUANTLAB_DESK_NOTIFY   the notification settings (default:
+#                          $QUANTLAB_HOME/desk/notify-NAME.conf if it exists, else
 #                          $QUANTLAB_HOME/desk/notify.conf)
 #   QUANTLAB_DESK_REFRESH  data to refresh, space-separated; each entry is a source
 #                          (binance, yahoo) or source:dataset, e.g.
 #                          "binance yahoo yahoo:yahoo_crypto_daily" (default: binance)
-# Output is appended to $QUANTLAB_HOME/logs/desk-daily-YYYYMMDD.log. Exit status: 0 when
-# every step succeeded, 1 otherwise (the log says which).
+# Output is appended to $QUANTLAB_HOME/logs/desk-NAME-YYYYMMDD.log. Exit status: 0 when
+# every step succeeded, 1 otherwise (the log says which), 2 for a bad routine name.
 #
 # Once a day: when every refresh succeeded and the questions were asked, the UTC day is
-# marked done (desk-daily-YYYYMMDD.done) and later starts that day exit at once. So it can
+# marked done for the routine (desk-NAME-YYYYMMDD.done) and later starts that day exit at once. So it can
 # be started often (at 07:00, at login after a shutdown, hourly) and runs once. A failed
-# refresh leaves the day open for the next start; a question that needs your yes does not
-# (retrying cannot answer it).
+# refresh asks nothing and leaves the day open for the next start; a question that needs
+# your yes does not (retrying cannot answer it). Problems are notified at most once a day.
 #
 # Telegram (optional, a function of this script, not of quantlab): if the notify file
-# exists, each answer is also sent, as plain text, to a Telegram chat when it is ready,
+# exists, each answer is also sent (prefixed [NAME] for routines other than daily), as plain text, to a Telegram chat when it is ready,
 # and a short notice when the run had problems. The report folders are written as
 # before. The file holds KEY=VALUE lines ('#' comments); it is read, never executed:
 #   TELEGRAM_BOT_TOKEN=123456:ABC...   from @BotFather
@@ -45,13 +52,30 @@ set -u
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 export QUANTLAB_HOME="${QUANTLAB_HOME:-$REPO/.quantlab}"
 QL="${QUANTLAB_BIN:-$REPO/.venv/bin/quantlab}"
-QUESTIONS="$QUANTLAB_HOME/desk/questions.txt"
+ROUTINE="${QUANTLAB_DESK_ROUTINE:-daily}"
+if ! printf '%s' "$ROUTINE" | grep -Eq '^[a-z0-9][a-z0-9-]{0,39}$'; then
+  echo "desk_daily.sh: bad routine name '$ROUTINE' (lower-case letters, digits, '-')" >&2
+  exit 2
+fi
+DESK="$QUANTLAB_HOME/desk"
+if [ "$ROUTINE" = daily ]; then
+  QUESTIONS="$DESK/questions.txt"
+  TAG=""
+else
+  QUESTIONS="$DESK/questions-$ROUTINE.txt"
+  TAG="[$ROUTINE] "
+fi
 mkdir -p "$QUANTLAB_HOME/logs"
 DAY="$(date -u +%Y%m%d)"
-LOG="$QUANTLAB_HOME/logs/desk-daily-$DAY.log"
-DONE="$QUANTLAB_HOME/logs/desk-daily-$DAY.done"
-DESK="$QUANTLAB_HOME/desk"
-NOTIFY="${QUANTLAB_DESK_NOTIFY:-$DESK/notify.conf}"
+LOG="$QUANTLAB_HOME/logs/desk-$ROUTINE-$DAY.log"
+DONE="$QUANTLAB_HOME/logs/desk-$ROUTINE-$DAY.done"
+if [ -n "${QUANTLAB_DESK_NOTIFY:-}" ]; then
+  NOTIFY="$QUANTLAB_DESK_NOTIFY"
+elif [ -f "$DESK/notify-$ROUTINE.conf" ]; then
+  NOTIFY="$DESK/notify-$ROUTINE.conf"
+else
+  NOTIFY="$DESK/notify.conf"
+fi
 TG_LIMIT=4000  # Telegram allows 4096 characters; leave room for the cut notice
 status=0
 if [ -f "$DONE" ] && [ "${QUANTLAB_DESK_FORCE:-0}" != "1" ]; then
@@ -75,7 +99,7 @@ read_notify() {  # parse the notify file without executing it
   [ -f "$NOTIFY" ] || return 0
   case "$(ls -l "$NOTIFY" | cut -c5-10)" in
     ------) ;;
-    *) echo "!! notify.conf is readable by other users; run: chmod 600 $NOTIFY" ;;
+    *) echo "!! $(basename "$NOTIFY") is readable by other users; run: chmod 600 $NOTIFY" ;;
   esac
   local key value
   while IFS='=' read -r key value || [ -n "$key" ]; do
@@ -133,7 +157,7 @@ tg_send() {  # $1: a file holding the message (plain text)
 answer_folders() { ls -1 "$DESK" 2>/dev/null; }
 
 {
-  echo "== $(date -u +%Y-%m-%dT%H:%M:%SZ) desk daily routine (home $QUANTLAB_HOME)"
+  echo "== $(date -u +%Y-%m-%dT%H:%M:%SZ) desk routine $ROUTINE (home $QUANTLAB_HOME)"
   read_notify
   for entry in ${QUANTLAB_DESK_REFRESH:-binance}; do
     source="${entry%%:*}"
@@ -144,11 +168,15 @@ answer_folders() { ls -1 "$DESK" 2>/dev/null; }
       set --
     fi
     if ! "$QL" data "$source" "$@" < /dev/null; then
-      problem "refresh of $entry failed; questions use the data already there"
+      problem "refresh of $entry failed"
       refreshed=0
     fi
   done
-  if [ ! -f "$QUESTIONS" ]; then
+  if [ "$refreshed" = 0 ]; then
+    # Asking now would forecast from stale data and, with the hourly retries, resend
+    # the answers every hour. Leave the day open; the next start tries again.
+    problem "questions not asked: the data could not be refreshed; the next start will try again"
+  elif [ ! -f "$QUESTIONS" ]; then
     problem "no questions file at $QUESTIONS; nothing asked"
   else
     while IFS= read -r question || [ -n "$question" ]; do
@@ -163,7 +191,7 @@ answer_folders() { ls -1 "$DESK" 2>/dev/null; }
       for folder in $(answer_folders); do
         if ! printf '%s\n' "$before" | grep -qxF "$folder" && [ -f "$DESK/$folder/answer.md" ]; then
           text="$(mktemp "${TMPDIR:-/tmp}/desk-text.XXXXXX")"
-          { printf '%s\n\n' "$question"; sed 's/\*\*//g' "$DESK/$folder/answer.md"; } > "$text"
+          { printf '%s%s\n\n' "$TAG" "$question"; sed 's/\*\*//g' "$DESK/$folder/answer.md"; } > "$text"
           tg_send "$text" < /dev/null
           rm -f "$text"
         fi
@@ -176,9 +204,13 @@ answer_folders() { ls -1 "$DESK" 2>/dev/null; }
   else
     echo "== day $DAY left open: the next start will try again"
   fi
-  if [ "$status" != 0 ] && [ -s "$PROBLEMS" ] && [ "$TG_FAILURES" != no ]; then
+  # At most one problem notice a day, however many hourly retries fail.
+  NOTIFIED="$QUANTLAB_HOME/logs/desk-$ROUTINE-$DAY.notified"
+  if [ "$status" != 0 ] && [ -s "$PROBLEMS" ] && [ "$TG_FAILURES" != no ] && [ ! -f "$NOTIFIED" ] &&
+    [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT" ]; then
+    : > "$NOTIFIED"
     notice="$(mktemp "${TMPDIR:-/tmp}/desk-notice.XXXXXX")"
-    { echo "quantlab desk: the run of $DAY had problems"
+    { echo "${TAG}quantlab desk: the run of $DAY had problems"
       cat "$PROBLEMS"
       echo "Log: $LOG"; } > "$notice"
     tg_send "$notice" < /dev/null

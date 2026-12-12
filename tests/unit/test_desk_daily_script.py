@@ -149,17 +149,6 @@ def test_a_question_that_needs_a_yes_does_not_cause_hourly_repeats(tmp_path: Pat
     assert list((tmp_path / "home" / "logs").glob("*.done"))
 
 
-def test_the_launchd_template_also_starts_at_login_and_retries_hourly() -> None:
-    import plistlib
-
-    plist = SCRIPT.parent / "launchd" / "com.quantlab.desk-daily.plist"
-    spec = plistlib.loads(plist.read_bytes())
-    assert spec["RunAtLoad"] is True
-    assert spec["StartInterval"] == 3600
-    assert spec["StartCalendarInterval"] == {"Hour": 7, "Minute": 0}
-    assert spec["ProgramArguments"] == ["__REPO__/scripts/desk_daily.sh"]
-
-
 TOKEN = "123456:ABC-def_ghi"
 
 
@@ -259,3 +248,53 @@ def test_a_long_answer_is_cut_to_telegrams_limit(tmp_path: Path) -> None:
     text = sent.split("text=", 1)[1].split(" link_preview_options=")[0]
     assert len(text) <= 4096
     assert text.rstrip().endswith("(cut; the full answer is in its report folder)")
+
+
+def test_a_named_routine_has_its_own_questions_log_marker_and_chat(tmp_path: Path) -> None:
+    desk = tmp_path / "home" / "desk"
+    desk.mkdir(parents=True)
+    (desk / "questions-equities.txt").write_text("SPY volatility in 30 days\n")
+    _conf(tmp_path, f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=1\n")
+    (desk / "notify-equities.conf").write_text(f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=2\n")
+    (desk / "notify-equities.conf").chmod(0o600)
+    # The daily routine runs first and marks its own day done.
+    code, calls, _ = run(tmp_path, "BTC tomorrow\n")
+    assert code == 0
+    code, calls, _ = run(
+        tmp_path, None, refresh="yahoo", extra_env={"QUANTLAB_DESK_ROUTINE": "equities"}
+    )
+    assert code == 0
+    assert calls[-2:] == ["data yahoo", "ask SPY volatility in 30 days --no-model"]
+    logs = tmp_path / "home" / "logs"
+    assert len(list(logs.glob("desk-daily-*.done"))) == 1
+    assert len(list(logs.glob("desk-equities-*.done"))) == 1
+    assert "ask: SPY volatility" in next(logs.glob("desk-equities-*.log")).read_text()
+    assert "SPY" not in next(logs.glob("desk-daily-*.log")).read_text()
+    daily_msg, equities_msg = _sent(tmp_path)
+    assert "chat_id=1" in daily_msg
+    assert "[daily]" not in daily_msg
+    assert "chat_id=2" in equities_msg
+    assert "[equities] SPY volatility in 30 days" in equities_msg
+
+
+def test_a_routine_name_is_checked(tmp_path: Path) -> None:
+    code, calls, _ = run(tmp_path, "q\n", extra_env={"QUANTLAB_DESK_ROUTINE": "../evil"})
+    assert code == 2
+    assert calls == []
+
+
+def test_a_failed_refresh_asks_nothing_and_notifies_once_a_day(tmp_path: Path) -> None:
+    _conf(tmp_path, f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=42\n")
+    for _ in range(3):  # the hourly retries while the data source is down
+        code, calls, log = run(tmp_path, "BTC tomorrow\n", refresh="broken")
+        assert code == 1
+    assert not any(c.startswith("ask") for c in calls)  # no answers from stale data
+    assert "questions not asked" in log
+    sent = _sent(tmp_path)
+    assert len(sent) == 1  # one notice, not one per hour
+    assert "refresh of broken failed" in sent[0]
+    # When the source is back, the questions are asked and the day is done.
+    code, calls, _ = run(tmp_path, "BTC tomorrow\n")
+    assert code == 0
+    assert calls[-1] == "ask BTC tomorrow --no-model"
+    assert len(_sent(tmp_path)) == 2
