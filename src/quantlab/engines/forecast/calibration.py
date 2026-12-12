@@ -16,6 +16,9 @@ Sources
   interval for a binomial proportion.
 - Murphy, A. H. (1973), "A New Vector Partition of the Probability Score", Journal of
   Applied Meteorology 12(4), 595-600: Brier score = reliability - resolution + uncertainty.
+- Patton, A. J. (2011), "Volatility Forecast Comparison Using Imperfect Volatility
+  Proxies", Journal of Econometrics 160(1), 246-256: QLIKE, robust to a conditionally
+  unbiased noisy variance proxy (used by :func:`volatility_track_record`).
 
 Limitations common to the tests here: they treat observations as **independent**. That is
 appropriate for one-step-ahead forecasts under the null of correct specification, and not
@@ -154,6 +157,96 @@ def quantile_track_record(
                 kupiec_p=float(t.p_value),
             )
         intervals[f"{nominal:g}"] = entry
+    out["intervals"] = intervals
+    return out
+
+
+VOLATILITY_BANDS = (float(2.0 * stats.norm.cdf(1.0) - 1.0), 0.9)  # one sd, and 90%
+
+
+def volatility_track_record(
+    realised_var: ArrayLike,
+    forecast_var: ArrayLike,
+    outcome_return: ArrayLike,
+    *,
+    independent: ArrayLike | None = None,
+    bands: tuple[float, ...] = VOLATILITY_BANDS,
+) -> dict[str, Any]:
+    """How variance forecasts of an ``h``-bar horizon did against outcomes, one row per
+    forecast in time order: ``realised_var`` is the realised variance over the horizon
+    (sum of squared bar returns, the target the forecast was trained on), ``forecast_var``
+    the forecast of it, ``outcome_return`` the compounded ``h``-bar return.
+
+    Reported on all rows:
+
+    * ``variance_ratio``: sum of realised over sum of forecast variance (1 = right size
+      on average; 2 = realised twice the forecast). Shape-free: it assumes nothing about
+      the distribution of returns. ``volatility_ratio`` is its square root.
+    * ``qlike``: mean QLIKE loss (Patton 2011), over rows with a positive realised
+      variance (``qlike_rows`` says how many; a zero proxy has no logarithm).
+    * ``intervals``: for each band (default one standard deviation, 68.3%, and 90%), the
+      share of outcomes with ``|return| <= z * sqrt(forecast_var)``, ``z`` the normal
+      quantile of the band. This reads the variance as a normal distribution of the
+      ``h``-bar return with mean zero: with fat-tailed returns, a correct variance covers
+      *more* than 68.3% within one standard deviation and close to 90% within the 90%
+      band, so read the ratio first.
+
+    Overlapping outcomes are not independent. ``independent`` (one flag per row) names
+    rows whose outcomes do not overlap; on them the ratio is repeated
+    (``variance_ratio_independent``) and each band gets its Wilson interval and Kupiec
+    test (:func:`interval_coverage`). Without it every row is taken as independent. Rows
+    with a missing value are dropped first (forecasts that have not matured).
+    """
+    from quantlab.engines.forecast.scoring import qlike
+
+    ya = np.asarray(realised_var, dtype=np.float64).ravel()
+    fa = np.asarray(forecast_var, dtype=np.float64).ravel()
+    ra = np.asarray(outcome_return, dtype=np.float64).ravel()
+    if not (ya.shape == fa.shape == ra.shape):
+        raise StatsInputError("realised_var, forecast_var and outcome_return need the same length")
+    ok = np.isfinite(ya) & np.isfinite(fa) & np.isfinite(ra)
+    ind = np.ones(ya.shape, dtype=bool)
+    if independent is not None:
+        ind = np.asarray(independent, dtype=bool).ravel()
+        if ind.shape != ya.shape:
+            raise StatsInputError("independent must be one flag per row")
+    ya, fa, ra, ind = ya[ok], fa[ok], ra[ok], ind[ok]
+    if np.any(fa <= 0.0):
+        raise StatsInputError("forecast_var must be strictly positive")
+    if np.any(ya < 0.0):
+        raise StatsInputError("realised_var cannot be negative")
+    n = int(ya.shape[0])
+    sub = np.flatnonzero(ind)
+    out: dict[str, Any] = {"n": n, "n_independent": int(sub.shape[0])}
+    if n == 0:
+        return out
+    ratio = float(ya.sum() / fa.sum())
+    out["variance_ratio"] = ratio
+    out["volatility_ratio"] = float(np.sqrt(ratio))
+    if sub.shape[0]:
+        out["variance_ratio_independent"] = float(ya[sub].sum() / fa[sub].sum())
+    pos = ya > 0.0
+    out["qlike_rows"] = int(pos.sum())
+    out["qlike"] = float(np.mean(qlike(ya[pos], fa[pos]))) if pos.any() else float("nan")
+    sd = np.sqrt(fa)
+    intervals: dict[str, Any] = {}
+    for nominal in bands:
+        z = float(stats.norm.ppf(0.5 + nominal / 2.0))
+        inside = np.abs(ra) <= z * sd
+        entry: dict[str, Any] = {
+            "nominal": float(nominal),
+            "z": z,
+            "coverage": float(inside.mean()),
+        }
+        if sub.shape[0] >= 2:
+            t = interval_coverage(ra[sub], -z * sd[sub], z * sd[sub], float(nominal))
+            entry.update(
+                coverage_independent=float(t.estimate),
+                ci_low=float(t.ci_low),
+                ci_high=float(t.ci_high),
+                kupiec_p=float(t.p_value),
+            )
+        intervals[f"{nominal:.3g}"] = entry
     out["intervals"] = intervals
     return out
 

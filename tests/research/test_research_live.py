@@ -311,10 +311,110 @@ def test_track_record_scores_matured_forecasts_once_each(tmp_path: Path) -> None
     # Nothing was counted as a trial by scoring.
     family = HypothesisRegistry(ctx.conn, ctx.store).get(a1.hypothesis_id).family
     assert Ledger(ctx.conn).family_trial_count(family, synthetic=True) == 1
-    with pytest.raises(SpecError, match="quantile forecasts"):
-        live.track_record(ctx, _evaluated(ctx, garch(ctx)))
+    # A point forecast of returns has no track record (yet).
+    from researchkit import forecast_experiment
+
+    ret_spec = forecast_hypothesis(
+        ctx,
+        garch(ctx),
+        family="returns",
+        experiment=forecast_experiment(
+            ctx,
+            "syn_garch",
+            target="return",
+            horizon=1,
+            benchmark="zero",
+            models=[{"name": "zero"}, {"name": "ar1"}],
+        ),
+        model="ar1",
+        score="mse",
+    )
+    rid = HypothesisRegistry(ctx.conn, ctx.store).draft(ret_spec)
+    with pytest.raises(SpecError, match="quantile \\(range\\) and volatility forecasts"):
+        live.track_record(ctx, rid)
     from researchkit import hypothesis, planted
 
     sid = HypothesisRegistry(ctx.conn, ctx.store).draft(hypothesis(ctx, planted(ctx)))
     with pytest.raises(SpecError, match="strategy hypothesis"):
         live.track_record(ctx, sid)
+
+
+def test_volatility_track_record_scores_matured_forecasts_against_the_data(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The desk's volatility question, forecast as the data grows: each matured forecast
+    is compared with the realised variance and return computed from the closes."""
+    import dataclasses
+    import math
+
+    import polars as pl
+
+    from quantlab.data.synthetic import worlds
+    from quantlab.research import desk
+
+    ctx = make_ctx(tmp_path)
+    world = worlds.garch_world(seed=3, n_days=2000, n_assets=1, dataset_id="syn_vol")
+    bars = world.tables["bars"].sort("event_time")
+    times = bars["event_time"].to_list()
+
+    def reveal(n: int) -> None:
+        cut = times[n - 1]
+        dataclasses.replace(world, tables={"bars": bars.filter(pl.col("event_time") <= cut)}).write(
+            ctx.store
+        )
+
+    q = desk.DeskQuestion("q", "A0000", 30, kind="volatility")  # 21 bars
+    reveal(1900)
+    a1 = desk.ask(ctx, q, confirm=lambda p: True)
+    desk.ask(ctx, q, confirm=lambda p: True)  # a duplicate
+    reveal(1910)
+    desk.ask(ctx, q, confirm=lambda p: True)  # overlaps the first
+    reveal(1940)
+    desk.ask(ctx, q, confirm=lambda p: True)  # independent
+    reveal(2000)
+    desk.ask(ctx, q, confirm=lambda p: True)  # pending
+    model = a1.model_used
+    assert model is not None
+
+    rec = live.track_record(ctx, a1.hypothesis_id)
+    assert rec["kind"] == "volatility"
+    assert (rec["n_made"], rec["n_distinct"], rec["horizon"]) == (5, 4, 21)
+    m = rec["models"][model]
+    assert (m["n_matured"], m["n_pending"]) == (3, 1)
+    matured = [f for f in m["forecasts"] if f["matured"]]
+    assert [f["independent"] for f in matured] == [True, False, True]
+    close = bars["close"].to_numpy()
+    for f, n in zip(matured, (1900, 1910, 1940), strict=True):
+        rets = [close[n - 1 + j] / close[n - 2 + j] - 1.0 for j in range(1, 22)]
+        assert f["realised_variance"] == pytest.approx(sum(r * r for r in rets), rel=1e-9)
+        assert f["outcome"] == pytest.approx(close[n - 1 + 21] / close[n - 1] - 1.0, rel=1e-9)
+        assert f["realised_volatility"] == pytest.approx(
+            math.sqrt(f["realised_variance"] * 252 / 21), rel=1e-9
+        )
+        assert f["forecast_volatility"] > 0
+        assert f["variance_ratio"] == pytest.approx(
+            f["realised_variance"] / (f["forecast_volatility"] ** 2 * 21 / 252), rel=1e-9
+        )
+        assert set(f["inside"]) == {"0.683", "0.9"}
+    s = m["summary"]
+    assert (s["n"], s["n_independent"]) == (3, 2)
+    assert s["variance_ratio"] > 0
+    assert set(s["intervals"]) == {"0.683", "0.9"}
+    assert "coverage_independent" in s["intervals"]["0.9"]
+
+    # The command line reads the same record.
+    from typer.testing import CliRunner
+
+    from quantlab.entrypoints.cli import app
+
+    monkeypatch.setenv("QUANTLAB_HOME", str(tmp_path / "home"))
+    res = CliRunner().invoke(app, ["hypothesis", "track-record", a1.hypothesis_id])
+    assert res.exit_code == 0, res.output
+    text = " ".join(res.output.split())
+    assert "3 matured (2 independent), 1 pending" in text
+    assert "realised variance / forecast variance:" in text
+    assert "inside one standard deviation:" in text
+    assert "inside the 90% range:" in text
+    assert "forecast volatility" in text
+    assert "realised" in text
+    assert "Fewer than 30 independent outcomes" in text

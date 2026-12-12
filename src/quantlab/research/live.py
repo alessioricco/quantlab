@@ -29,6 +29,7 @@ from datetime import timedelta
 from typing import Any
 
 import numpy as np
+from scipy import stats
 
 from quantlab.clock import utc_now
 from quantlab.data.pit import load_panel
@@ -36,7 +37,12 @@ from quantlab.domain.errors import LifecycleError, SpecError
 from quantlab.domain.forecast import ModelRef
 from quantlab.domain.timeutil import from_us, parse_utc
 from quantlab.domain.verdicts import HypothesisStatus
-from quantlab.engines.forecast.calibration import pit_values_quantiles, quantile_track_record
+from quantlab.engines.forecast.calibration import (
+    VOLATILITY_BANDS,
+    pit_values_quantiles,
+    quantile_track_record,
+    volatility_track_record,
+)
 from quantlab.engines.forecast.driver import forecast_at, required_history
 from quantlab.engines.forecast.interface import Forecaster
 from quantlab.engines.forecast.targets import realised_target
@@ -308,7 +314,8 @@ def track_record(
     ctx: ResearchContext, hypothesis_id: str, *, model: str | None = None
 ) -> dict[str, Any]:
     """How a hypothesis's live forecasts did once their outcomes became known: the
-    "honest record of their own" of ADR 0010, for quantile forecasts.
+    "honest record of their own" of ADR 0010, for quantile (range) and volatility
+    (``realised_variance``) forecasts.
 
     Each live forecast was made at its last observation, before any of its outcome
     existed. A forecast has matured when the ``horizon`` bars after its last observation
@@ -318,8 +325,11 @@ def track_record(
     count once (the earliest). The independent set is chosen greedily in time: a matured
     forecast joins it when its last observation is at least ``horizon`` bars after the
     previous member's, so their outcomes do not overlap. The summary is
-    :func:`quantlab.engines.forecast.calibration.quantile_track_record`. Nothing is
-    fitted, chosen or recorded as a trial; each read is a ``live_scored`` lockbox event.
+    :func:`quantlab.engines.forecast.calibration.quantile_track_record` for quantiles, and
+    :func:`~quantlab.engines.forecast.calibration.volatility_track_record` for volatility
+    (outcome: the realised variance over the horizon, the target the model was trained
+    on, and the compounded return for the bands). Nothing is fitted, chosen or recorded
+    as a trial; each read is a ``live_scored`` lockbox event.
     """
     h = HypothesisRegistry(ctx.conn, ctx.store).get(hypothesis_id)
     if h.spec.kind != "forecast":
@@ -328,13 +338,13 @@ def track_record(
             "belong to forecast hypotheses"
         )
     exp = h.spec.forecast
-    if exp.target != "return_quantiles":
+    if exp.target not in ("return_quantiles", "realised_variance"):
         raise SpecError(
             f"{hypothesis_id} forecasts '{exp.target}'; the live track record covers quantile "
-            "forecasts"
+            "(range) and volatility forecasts"
         )
-    assert exp.quantile_levels is not None
-    levels = np.asarray(exp.quantile_levels, dtype=np.float64)
+    volatility = exp.target == "realised_variance"
+    levels = np.asarray(exp.quantile_levels or (), dtype=np.float64)
     keys = [f"{lv:g}" for lv in levels]
     made = [r for r in reversed(list_live(ctx, hypothesis_id)) if r["status"] == "finished"]
     if model is not None:
@@ -347,6 +357,7 @@ def track_record(
         "hypothesis_id": hypothesis_id,
         "dataset": exp.dataset,
         "horizon": exp.horizon,
+        "kind": "volatility" if volatility else "quantile",
         "levels": [float(x) for x in levels],
         "n_made": len(made),
         "n_distinct": len(unique),
@@ -372,12 +383,16 @@ def track_record(
     finally:
         scope.close()
     realised = realised_target(panel.raw("ret"), exp.target, exp.horizon)
+    returns = realised_target(panel.raw("ret"), "return", exp.horizon) if volatility else realised
+    ppy = panel.periods_per_year
     row_of = {int(t): i for i, t in enumerate(panel.times)}
     inst_col = {name: i for i, name in enumerate(panel.instruments)}
     step_days = 365.0 / panel.periods_per_year
     for m in sorted({r["model"] for r in unique}):
         ys: list[float] = []
         qs: list[list[float]] = []
+        fv: list[float] = []  # volatility: forecast variances
+        rs: list[float] = []  # volatility: h-bar returns
         flags: list[bool] = []
         listing: list[dict[str, Any]] = []
         last_member: dict[str, int] = {}
@@ -385,11 +400,23 @@ def track_record(
             t_obs = parse_utc(r["last_observation"])
             row = row_of.get(int(t_obs.timestamp() * 1_000_000))
             for inst, f in (r["forecast"] or {}).items():
-                q = [f["quantiles"].get(k) for k in keys]
-                y = float("nan")
+                y = ret_h = float("nan")
                 if row is not None and inst in inst_col:
                     y = float(realised[row, inst_col[inst]])
-                matured = math.isfinite(y) and all(v is not None for v in q)
+                    ret_h = float(returns[row, inst_col[inst]])
+                if volatility:
+                    var_f = f.get("variance")
+                    q: list[Any] = []
+                    matured = (
+                        math.isfinite(y)
+                        and math.isfinite(ret_h)
+                        and isinstance(var_f, (int, float))
+                        and var_f > 0
+                    )
+                else:
+                    var_f = None
+                    q = [f["quantiles"].get(k) for k in keys]
+                    matured = math.isfinite(y) and all(v is not None for v in q)
                 item: dict[str, Any] = {
                     "live_id": r["live_id"],
                     "instrument": inst,
@@ -399,7 +426,19 @@ def track_record(
                     .isoformat(),
                     "matured": matured,
                 }
-                if matured:
+                if matured and volatility:
+                    assert isinstance(var_f, (int, float))
+                    sd = math.sqrt(var_f)
+                    item["outcome"] = ret_h
+                    item["realised_variance"] = y
+                    item["forecast_volatility"] = math.sqrt(var_f * ppy / exp.horizon)
+                    item["realised_volatility"] = math.sqrt(y * ppy / exp.horizon)
+                    item["variance_ratio"] = y / var_f
+                    item["inside"] = {
+                        f"{b:.3g}": abs(ret_h) <= float(stats.norm.ppf(0.5 + b / 2)) * sd
+                        for b in VOLATILITY_BANDS
+                    }
+                elif matured:
                     qv = np.asarray(q, dtype=np.float64)
                     item["outcome"] = y
                     item["pit"] = float(pit_values_quantiles([y], qv[None, :], levels)[0])
@@ -407,6 +446,7 @@ def track_record(
                         f"{levels[-1 - j] - levels[j]:g}": bool(qv[j] <= y <= qv[-1 - j])
                         for j in range(len(levels) // 2)
                     }
+                if matured:
                     assert row is not None
                     prev = last_member.get(inst)
                     independent = prev is None or row - prev >= exp.horizon
@@ -414,16 +454,21 @@ def track_record(
                         last_member[inst] = row
                     item["independent"] = independent
                     ys.append(y)
-                    qs.append([float(v) for v in q])  # type: ignore[arg-type]
                     flags.append(independent)
+                    if volatility:
+                        fv.append(float(var_f))  # type: ignore[arg-type]
+                        rs.append(ret_h)
+                    else:
+                        qs.append([float(v) for v in q])
                 listing.append(item)
-        summary = (
-            quantile_track_record(
+        if not ys:
+            summary: dict[str, Any] = {"n": 0, "n_independent": 0}
+        elif volatility:
+            summary = volatility_track_record(ys, fv, rs, independent=np.asarray(flags))
+        else:
+            summary = quantile_track_record(
                 np.asarray(ys), np.asarray(qs), levels, independent=np.asarray(flags)
             )
-            if ys
-            else {"n": 0, "n_independent": 0}
-        )
         pending = [x for x in listing if not x["matured"]]
         out["models"][m] = {
             "summary": summary,

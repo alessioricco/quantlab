@@ -243,3 +243,53 @@ def test_quantile_track_record_with_an_explicit_independent_set() -> None:
     assert (r["above_highest_independent"], r["below_lowest_independent"]) == (1, 1)
     with pytest.raises(StatsInputError, match="one flag per row"):
         quantile_track_record(y, q, levels, independent=[True])
+
+
+# --------------------------------------------------------------- volatility track record
+
+
+def test_volatility_track_record_by_hand() -> None:
+    from quantlab.engines.forecast.calibration import volatility_track_record
+
+    # Two forecasts of variance 0.02; realised 0.04 and 0.01; h-bar returns +10% and -30%.
+    rec = volatility_track_record([0.04, 0.01], [0.02, 0.02], [0.10, -0.30])
+    assert rec["n"] == 2
+    assert rec["n_independent"] == 2
+    assert rec["variance_ratio"] == pytest.approx(0.05 / 0.04)  # sum realised / sum forecast
+    assert rec["volatility_ratio"] == pytest.approx((0.05 / 0.04) ** 0.5)
+    # QLIKE y/h - log(y/h) - 1: (2 - ln 2 - 1 + 0.5 - ln 0.5 - 1) / 2 = 0.25
+    assert rec["qlike"] == pytest.approx(0.25)
+    one_sd = rec["intervals"]["0.683"]
+    assert one_sd["nominal"] == pytest.approx(0.682689, abs=1e-6)  # +/- one standard deviation
+    assert one_sd["coverage"] == 0.5  # |0.10| <= sqrt(0.02) = 0.141; |0.30| is not
+    ninety = rec["intervals"]["0.9"]
+    assert ninety["coverage"] == 0.5  # 1.645 * 0.141 = 0.233
+    assert "coverage_independent" in ninety
+
+
+def test_volatility_track_record_uses_the_independent_subset_for_tests() -> None:
+    from quantlab.engines.forecast.calibration import volatility_track_record
+
+    y = [0.04, 0.01, 0.02, 0.02]
+    f = [0.02] * 4
+    r = [0.10, -0.30, 0.0, 0.05]
+    rec = volatility_track_record(y, f, r, independent=[True, False, True, True])
+    assert rec["n"] == 4
+    assert rec["n_independent"] == 3
+    assert rec["variance_ratio_independent"] == pytest.approx((0.04 + 0.02 + 0.02) / 0.06)
+    assert rec["intervals"]["0.683"]["coverage_independent"] == pytest.approx(1.0)
+    # A zero realised variance has no QLIKE (log 0): that row is left out and counted.
+    rec0 = volatility_track_record([0.0, 0.02], [0.02, 0.02], [0.0, 0.1])
+    assert rec0["qlike_rows"] == 1
+    assert rec0["qlike"] == pytest.approx(0.0)
+
+
+def test_volatility_track_record_refuses_bad_input() -> None:
+    from quantlab.engines.forecast.calibration import volatility_track_record
+
+    with pytest.raises(StatsInputError, match="same length"):
+        volatility_track_record([0.01], [0.01, 0.02], [0.1])
+    with pytest.raises(StatsInputError, match="strictly positive"):
+        volatility_track_record([0.01], [0.0], [0.1])
+    rec = volatility_track_record([float("nan")], [0.01], [0.1])  # not matured: dropped
+    assert rec == {"n": 0, "n_independent": 0}

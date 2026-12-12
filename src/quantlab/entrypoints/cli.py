@@ -653,9 +653,9 @@ def ask_cmd(
 def hyp_track_record(
     hypothesis_id: str, model: str | None = typer.Option(None, help="one model only")
 ) -> None:
-    """How this hypothesis's live forecasts did once their outcomes became known (quantile
-    forecasts). Each forecast counts once; the evidence is the independent subset, whose
-    outcomes do not overlap. Reads data, spends no trial."""
+    """How this hypothesis's live forecasts did once their outcomes became known (range and
+    volatility forecasts). Each forecast counts once; the evidence is the independent
+    subset, whose outcomes do not overlap. Reads data, spends no trial."""
     from quantlab.research.live import track_record
 
     ctx = _ctx()
@@ -677,6 +677,9 @@ def hyp_track_record(
             f"{r['n_pending']} pending"
             + (f"; next one matures about {r['next_maturity']}" if r["next_maturity"] else "")
         )
+        if rec.get("kind") == "volatility":
+            _print_volatility_record(r, rec["horizon"])
+            continue
         for k, e in sorted(s.get("intervals", {}).items(), key=lambda kv: -float(kv[0])):
             if k not in ("0.9", "0.8"):
                 continue
@@ -715,6 +718,54 @@ def hyp_track_record(
             "wrong, not as evidence of calibration.",
             markup=False,
         )
+
+
+def _print_volatility_record(r: dict[str, Any], horizon: int) -> None:
+    """The volatility part of ``hypothesis track-record``."""
+    s = r["summary"]
+    if s.get("n"):
+        line = (
+            f"  realised variance / forecast variance: {s['variance_ratio']:.2f} (1 = right size)"
+        )
+        if "variance_ratio_independent" in s:
+            line += f"; independent {s['variance_ratio_independent']:.2f}"
+        console.print(line, markup=False)
+        for key, label in (
+            ("0.683", "inside one standard deviation"),
+            ("0.9", "inside the 90% range"),
+        ):
+            e = s["intervals"].get(key)
+            if not e:
+                continue
+            line = f"  {label}: {e['coverage']:.0%} of matured (normal returns: {e['nominal']:.0%})"
+            if "coverage_independent" in e:
+                line += (
+                    f"; independent {e['coverage_independent']:.0%} "
+                    f"(95% interval {e['ci_low']:.0%} to {e['ci_high']:.0%})"
+                )
+            console.print(line, markup=False)
+        console.print(
+            "  (with fat-tailed returns a right-sized forecast covers more than 68% within one "
+            "standard deviation; read the ratio first)",
+            markup=False,
+        )
+    for f in r["forecasts"][-10:]:
+        if f["matured"]:
+            inside = f["inside"].get("0.683")
+            console.print(
+                f"  L{f['live_id']} {f['instrument']} from {f['last_observation']}: forecast "
+                f"volatility {f['forecast_volatility']:.0%} a year, realised "
+                f"{f['realised_volatility']:.0%}; {horizon}-bar return {f['outcome']:+.1%}"
+                + ("; within one sd" if inside else "; beyond one sd")
+                + ("" if f["independent"] else " (overlaps an earlier one)"),
+                markup=False,
+            )
+        else:
+            console.print(
+                f"  L{f['live_id']} {f['instrument']} from {f['last_observation']}: pending, "
+                f"matures about {f['matures_about']}",
+                markup=False,
+            )
 
 
 @hyp_app.command("report")

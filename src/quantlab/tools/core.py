@@ -541,7 +541,7 @@ def build_registry() -> ToolRegistry:
     add(
         Tool(
             "forecast_track_record",
-            "How a forecast hypothesis's live forecasts did once their outcomes became known (quantile forecasts): matured and pending forecasts, coverage of the forecast ranges, outcomes beyond the outermost quantiles, with an independent (non-overlapping) subset and its intervals. Reads data; spends no trial. Free.",
+            "How a forecast hypothesis's live forecasts did once their outcomes became known, for range (quantile) and volatility forecasts: matured and pending forecasts; for ranges, coverage of the forecast ranges and outcomes beyond the outermost quantiles; for volatility, realised over forecast variance (1 = right size) and coverage of the implied one-standard-deviation and 90% bands. Each with an independent (non-overlapping) subset and its intervals. Reads data; spends no trial. Free.",
             HypothesisIn,
             _track_record,
             "read",

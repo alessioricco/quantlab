@@ -170,7 +170,7 @@ On `build/core`, 2026-12-09:
 
 ## Next engineering steps, in order
 
-1. **Track record for volatility forecasts.** `track-record` scores only quantile (range) forecasts; H-2026-0007's daily volatility forecasts are being recorded but nothing will score them.
+1. ~~Track record for volatility forecasts~~: built 2026-12-12 (`hypothesis track-record` on H-2026-0007; variance ratio, QLIKE, implied-band coverage).
 2. The trading bridge (built): direction trading studies, then broad ETFs, then individual stocks; first decide on H-2026-0005 (see "Now").
 3. ~~A: probability forecasts~~: built on `feature/probability-forecasts` (target `return_quantiles`, `quantile_score`, four models, calibration diagnostics, lifecycle). Not built: Christoffersen conditional coverage; full density forecasts.
 4. ~~B: live forecasts per ADR 0010~~ and their track record (`hypothesis track-record`), built.

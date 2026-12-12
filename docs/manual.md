@@ -729,6 +729,28 @@ historical_quantiles: 0 matured (0 independent), 2 pending; next one matures abo
   L2 BTCUSDT from 2026-12-12: pending, matures about 2027-01-11
 ```
 
+**Volatility questions have a track record too.** Each matured forecast is compared with the realised variance over its horizon (the sum of squared daily returns, the quantity the model was trained on), and overall with:
+
+- **realised variance / forecast variance**: 1 means the forecasts were the right size on average; above 1, volatility came out higher than forecast. It assumes nothing about the shape of returns, so read it first;
+- **coverage of the implied bands**: how often the h-day return stayed within one standard deviation (the "typical move" the desk quotes) and within the 90% range, reading the forecast as a normal distribution. With fat-tailed returns a right-sized forecast covers *more* than 68% within one standard deviation.
+
+Here on the synthetic `garch` world, in a throwaway home, with forecasts made as the data grew:
+
+```
+H-2026-0001: 5 live forecasts made, 5 from distinct data; horizon 21 bars
+har: 4 matured (3 independent), 1 pending; next one matures about 2007-10-01
+  realised variance / forecast variance: 1.14 (1 = right size); independent 1.07
+  inside one standard deviation: 75% of matured (normal returns: 68%); independent 100% (95% interval 44% to 100%)
+  inside the 90% range: 100% of matured (normal returns: 90%); independent 100% (95% interval 44% to 100%)
+  (with fat-tailed returns a right-sized forecast covers more than 68% within one standard deviation; read the ratio first)
+  L1 A0000 from 2007-04-13: forecast volatility 16% a year, realised 14%; 21-bar return -2.1%; within one sd
+  L2 A0000 from 2007-04-27: forecast volatility 14% a year, realised 17%; 21-bar return -6.0%; beyond one sd (overlaps an earlier one)
+  L3 A0000 from 2007-06-08: forecast volatility 15% a year, realised 12%; 21-bar return +1.4%; within one sd
+  L4 A0000 from 2007-07-20: forecast volatility 17% a year, realised 23%; 21-bar return -2.3%; within one sd
+  L5 A0000 from 2007-08-31: pending, matures about 2007-10-01
+Fewer than 30 independent outcomes: read these as a check that nothing is badly wrong, not as evidence of calibration.
+```
+
 Forecasts made twice from the same data count once. Daily 30-day forecasts overlap, so the evidence is the *independent* subset (forecasts at least one horizon apart), about 12 a year for a 30-day question: enough to notice that something is badly wrong, not to prove calibration. The year-by-year review of the original test (`quantlab calibration`, section 6.4) holds far more outcomes. Watching the record is fine; switching models because of it is model choice outside the trial count, and belongs in a new hypothesis.
 
 ### 11.2 Chat and MCP
