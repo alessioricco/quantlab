@@ -227,6 +227,8 @@ __marimo__/
 .uv-python/
 .quantlab/
 .quantlab-mcp/
+# personal research notes, never committed
+/my-research/
 .DS_Store
 .sandbox-env
 /site/
