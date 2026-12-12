@@ -227,6 +227,7 @@ __marimo__/
 .uv-python/
 .quantlab/
 .quantlab-mcp/
+/.quantlab-moved-*/
 # personal research notes, never committed
 /my-research/
 .DS_Store

@@ -42,6 +42,11 @@ case "${1:-}" in
     mkdir -p "$QHOME"
     QHOME="$(cd "$QHOME" && pwd)"
     case "$QHOME$REPO" in *[%\"\\]*) die "paths containing %, \" or \\ are not supported by systemd units" ;; esac
+    # Our own server (on a reinstall) must not count as "another program".
+    systemctl --user stop "$UNIT" 2> /dev/null
+    if command -v ss > /dev/null && ss -ltn "( sport = :$port )" | grep -q LISTEN; then
+      die "port $port is in use by another program; choose another with --port"
+    fi
     env_file="$QHOME/mcp.env"
     if [ ! -f "$env_file" ]; then
       (umask 077 && printf 'QUANTLAB_MCP_HTTP_TOKEN=%s\n' \
@@ -65,6 +70,9 @@ WantedBy=default.target
 UNIT_EOF
     systemctl --user daemon-reload && systemctl --user enable --now "$UNIT" ||
       { echo "mcp_service.sh: systemctl could not start $UNIT" >&2; exit 1; }
+    sleep "${QUANTLAB_MCP_START_WAIT:-4}" # a server that cannot start exits within seconds
+    systemctl --user is-active --quiet "$UNIT" ||
+      { echo "mcp_service.sh: the server did not stay up; see: journalctl --user -u $UNIT" >&2; exit 1; }
     echo "the MCP server runs on 127.0.0.1:$port of this machine, path /mcp"
     echo "  token: scripts/mcp_service.sh token (kept in $env_file)"
     ;;

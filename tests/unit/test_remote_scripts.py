@@ -24,6 +24,11 @@ def call(tmp_path: Path, script: str, *args: str, **env: str) -> tuple[int, str,
     for name in ("systemctl", "ssh"):
         (bindir / name).write_text(FAKE)
         (bindir / name).chmod(0o755)
+    # A fake ss: the port in BUSY_PORT is taken by another program.
+    (bindir / "ss").write_text(
+        '#!/bin/bash\ncase "$*" in *":${BUSY_PORT:-none} "*) echo "LISTEN 0 1 127.0.0.1:$BUSY_PORT";; esac\n'
+    )
+    (bindir / "ss").chmod(0o755)
     calls = tmp_path / "calls.txt"
     full_env = {
         **os.environ,
@@ -31,6 +36,7 @@ def call(tmp_path: Path, script: str, *args: str, **env: str) -> tuple[int, str,
         "QUANTLAB_HOME": str(tmp_path / "home"),
         "QUANTLAB_SYSTEMD_USER_DIR": str(tmp_path / "units"),
         "FAKE_CALLS": str(calls),
+        "QUANTLAB_MCP_START_WAIT": "0",
         **env,
     }
     full_env.pop("QUANTLAB_REMOTE", None) if "QUANTLAB_REMOTE" not in env else None
@@ -57,7 +63,12 @@ def test_mcp_service_installs_on_loopback_with_a_private_token(tmp_path: Path) -
     assert f'ExecStart="{REPO / ".venv" / "bin" / "quantlab"}" mcp --http --port 8799' in unit
     assert "--host" not in unit  # the default, 127.0.0.1: reached through an SSH tunnel
     assert "Restart=on-failure" in unit
-    assert calls == ["--user daemon-reload", "--user enable --now quantlab-mcp.service"]
+    assert calls == [
+        "--user stop quantlab-mcp.service",
+        "--user daemon-reload",
+        "--user enable --now quantlab-mcp.service",
+        "--user is-active --quiet quantlab-mcp.service",
+    ]
     token_line = env_file.read_text().strip()
     assert token_line.startswith("QUANTLAB_MCP_HTTP_TOKEN=")
     token = token_line.split("=", 1)[1]
@@ -121,3 +132,13 @@ def test_ql_needs_the_remote_named(tmp_path: Path) -> None:
     code, out, calls = call(tmp_path, "ql", "trials", QUANTLAB_REMOTE="dgx;evil:dir")
     assert code == 2
     assert calls == []
+
+
+def test_mcp_service_refuses_a_port_another_program_uses(tmp_path: Path) -> None:
+    code, out, calls = call(
+        tmp_path, "mcp_service.sh", "install", "--port", "8765", BUSY_PORT="8765"
+    )
+    assert code == 2, out
+    assert "port 8765 is in use by another program" in out
+    assert "enable" not in " ".join(calls)  # nothing was started
+    assert not (tmp_path / "units" / "quantlab-mcp.service").exists()
