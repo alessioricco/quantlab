@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """``quantlab simulate scenario | sweep | montecarlo | family-overfit`` from spec files."""
 
 from __future__ import annotations

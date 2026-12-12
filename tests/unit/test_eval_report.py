@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """scripts/eval_report.py turns repeated eval rounds into pass rates."""
 
 from __future__ import annotations

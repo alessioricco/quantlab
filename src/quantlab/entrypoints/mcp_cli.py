@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """``quantlab mcp``: run the Model Context Protocol server.
 
 stdio by default (the client launches this command as a subprocess). stdout carries

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Adapter for the Anthropic Messages API over plain HTTP (no SDK dependency).
 
 Wire format checked against the official documentation on 2026-12-09 (details and

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """HTML export of a hypothesis report with figures drawn from stored run series.
 
 Self-contained: one file, inline CSS and inline SVG, no scripts and no external

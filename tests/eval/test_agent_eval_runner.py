@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Runs the behaviour scenarios against the configured model (``make test-eval``).
 
 Skipped, with the reason, when no model that can orchestrate is configured. No pass

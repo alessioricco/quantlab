@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The deterministic grounding check: no number without provenance, verdict words must
 match the computed verdict, and the product's banned wording is flagged."""
 

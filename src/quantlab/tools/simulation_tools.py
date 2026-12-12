@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Simulation tools: what would this look like in other worlds, and how good would the
 best of N look if nothing were real?
 

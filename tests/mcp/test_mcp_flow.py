@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Idea to evaluation over MCP, and the rules that must hold whatever a client does."""
 
 from __future__ import annotations

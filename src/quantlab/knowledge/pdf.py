@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """PDF text extraction for the knowledge library, behind the ``PdfTextExtractor`` port.
 
 ``pypdf`` is an optional dependency (extra ``pdf``; docs/adr/0006-knowledge-sources.md).

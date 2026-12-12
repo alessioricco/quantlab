@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """From a strategy card to a draft hypothesis: skeleton, differences, holdout note,
 required inputs; a full spec only once the user has decided everything."""
 

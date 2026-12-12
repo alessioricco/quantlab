@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Scenario and stress: run a strategy on a deliberately altered history.
 
 Shocks are applied to the panel's returns (or dollar volume, or the strategy's costs) in

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The registered primary test: one metric, one test, computed the same way on
 exploration and on holdout data.
 

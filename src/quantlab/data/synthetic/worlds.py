@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Synthetic markets with known truth (docs/03-methodology.md, "Synthetic data first").
 
 Each generator returns a :class:`SyntheticWorld`: tables in the standard schemas, a data

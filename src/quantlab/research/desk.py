@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The research desk: a plain question about an asset's future, answered through the full
 research workflow, with a report folder and an answer in plain words.
 
@@ -208,7 +210,7 @@ class DeskAnswer:
 def _base(instrument: str) -> str:
     for q in _QUOTES:
         if instrument.endswith(q) and len(instrument) > len(q):
-            return instrument[: -len(q)]
+            return instrument[: -len(q)].rstrip("-")  # BTCUSDT and BTC-USD are both BTC
     return instrument
 
 

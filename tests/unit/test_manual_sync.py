@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The user manual (docs/manual.md) stays true to the code.
 
 Every command, subcommand, make target and example file it names must exist; its lists of

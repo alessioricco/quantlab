@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Build the manual's web page from docs/manual.md (standard library only).
 
     python3 docs/site/build.py            # writes site/index.html

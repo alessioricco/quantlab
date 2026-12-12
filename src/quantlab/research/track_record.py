@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """How a recorded run's quantile forecasts did, period by period.
 
 A descriptive review of a finished, recorded forecast-evaluation run: its stored forecasts

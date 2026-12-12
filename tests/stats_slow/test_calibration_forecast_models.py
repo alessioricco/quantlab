@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """M5 acceptance on known-truth worlds (docs/10-roadmap.md): the forecast engine finds
 predictability where the generator put it and nowhere else.
 

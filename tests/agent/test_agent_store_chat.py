@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Conversation store (model-call log, purgeable prompts, budgets, pending
 confirmations) and the chat front end driven by scripted input."""
 

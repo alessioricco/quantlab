@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Factor attribution of a strategy's net returns (docs/05-engines.md, "attribution
 against available factor returns (alpha and betas with HAC errors)").
 

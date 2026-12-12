@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Per-client token bucket.
 
 The key is the client's *declared* name, which a client chooses for itself, so this is a

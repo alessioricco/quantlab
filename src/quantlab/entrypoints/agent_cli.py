@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Inspecting what the chat agent did: model-call log, spend against caps, stored prompts.
 
 Read-only except ``purge-prompts``, which deletes stored prompt and response text (the

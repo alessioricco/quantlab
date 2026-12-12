@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Simulations on the books: the recorded route from a spec to the simulation engines.
 
 Rule (docs/adr/0003-trial-counting.md): looking at a strategy through a simulation is a

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Fetchers: allow-list before every request, robots, rate limit, size cap, content types,
 HTTP errors, no cookies or credentials. No network: httpx is mocked with respx."""
 

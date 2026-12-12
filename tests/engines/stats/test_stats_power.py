@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Power: closed-form values, a z-test with known analytic power, search behaviour."""
 
 from __future__ import annotations

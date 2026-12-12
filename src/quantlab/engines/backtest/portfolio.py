@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Portfolio construction: scores to target weights (fractions of net asset value)."""
 
 from __future__ import annotations

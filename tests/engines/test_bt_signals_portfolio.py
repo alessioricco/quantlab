@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Built-in signals and portfolio rules: hand-computed answers."""
 
 from __future__ import annotations

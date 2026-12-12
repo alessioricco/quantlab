@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Agent settings and model construction.
 
 Model names, prices and endpoints live here as configuration (environment variables

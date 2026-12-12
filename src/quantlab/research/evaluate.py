@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Evaluating a hypothesis: exploration trials, the registered primary test with
 multiple-testing adjustment, power, the robustness plan, and the one-shot holdout.
 

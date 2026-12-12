@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Adapter for OpenAI-compatible chat-completions endpoints (local runtimes).
 
 Wire format checked on 2026-12-09 against the OpenAI chat-completions reference and

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Rebuilding in-memory panels for simulated histories.
 
 Simulators never hand strategy code anything but a point-in-time panel: an alternative

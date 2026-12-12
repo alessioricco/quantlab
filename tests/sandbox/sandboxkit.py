@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Custom-signal sources shared by the sandbox tests (these strings are the 'model-written
 code'; they are only ever executed inside the sandbox)."""
 

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Capability probes against a fake that fails each probe in turn, and the routing
 consequences, including private mode (docs/09-testing.md, "Model adapters")."""
 

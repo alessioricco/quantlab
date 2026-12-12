@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The program that runs INSIDE the sandbox, and the point-in-time client it gives to
 model-written code. A single file with no dependency on the rest of quantlab: it is copied
 into the sandbox image as ``quantlab_sandbox.py`` and imports only the standard library

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Proper scoring rules for point, quantile, interval, distributional and probability forecasts.
 
 Every rule returns the **per-observation loss array, negatively oriented (lower is

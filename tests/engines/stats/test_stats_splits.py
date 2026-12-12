@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Splitters: explicit small examples and brute-force purge/embargo definitions."""
 
 from __future__ import annotations

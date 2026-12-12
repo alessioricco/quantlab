@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Static rules from docs/09-testing.md, enforced by scanning the source tree.
 
 - engines, research, data and domain contain no unseeded randomness and no wall clock;

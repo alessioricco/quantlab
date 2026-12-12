@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """M10 acceptance: calibration of the simulation lab (slow).
 
 * the noise distribution of the best of N Sharpe ratios matches its exact and analytical

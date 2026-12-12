@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """A forecast hypothesis through the tool layer (the path the agent and MCP clients use)."""
 
 from __future__ import annotations

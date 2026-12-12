@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Model registry: the built-in forecasters by name (docs/05-engines.md, "Registry").
 
 ``build(ref)`` turns a ``ModelRef`` from a spec into a forecaster, rejecting unknown

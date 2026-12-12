@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Factor attribution of a strategy hypothesis: date alignment by hand, a known-answer
 regression, the factor dataset's lockbox, problems reported instead of raised, and the
 rule that attribution never touches the verdict."""

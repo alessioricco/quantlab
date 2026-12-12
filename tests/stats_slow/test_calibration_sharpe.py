@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Calibration and power of Sharpe-ratio tests, the Ledoit-Wolf comparison and PSR (slow)."""
 
 from __future__ import annotations

@@ -26,6 +26,8 @@ What it does:
 
 Daily data from Binance, Yahoo Finance and the Fama-French library. It places no trades and gives no investment advice: a verdict is evidence about the past under stated assumptions.
 
+By Alessio Ricco. Apache-2.0: reuse it freely, with attribution (keep the NOTICE file).
+
 ## Topics
 
 `quantitative-finance`, `backtesting`, `forecasting`, `statistics`, `research-reproducibility`, `multiple-testing`, `time-series`, `mcp`, `python`
@@ -34,3 +36,4 @@ Daily data from Binance, Yahoo Finance and the Fama-French library. It places no
 
 - Manual: https://alessioricco.github.io/quantlab/
 - Releases: https://github.com/alessioricco/quantlab/releases
+- Licence: Apache-2.0 (set automatically by GitHub from `LICENSE`)

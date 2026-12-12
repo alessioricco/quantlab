@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """quantlab: a research instrument for validating market forecasting tools.
 
 The core (domain, data, engines, research) is usable without any language model.

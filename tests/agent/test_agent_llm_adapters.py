@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Translation tests for the provider adapters, with request and response fixtures
 shaped as the official documentation shows (checked 2026-12-09):
 

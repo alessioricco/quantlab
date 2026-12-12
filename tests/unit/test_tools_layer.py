@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The tool layer: validation, confirmations, and that no tool can spend the holdout."""
 
 from __future__ import annotations

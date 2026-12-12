@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Simulations through the research layer: counted once, on the books, holdout unreachable
 (docs/adr/0003-trial-counting.md; docs/05-engines.md, "Simulation engine")."""
 

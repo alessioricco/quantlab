@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Free-form analysis code in the sandbox: small tables and captured text come back.
 
 The code runs at top level with three names bound: ``view`` (the point-in-time client at

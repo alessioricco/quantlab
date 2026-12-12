@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Live forecasts: the frozen model of an evaluated forecast hypothesis, fitted on all of
 its dataset's data, forecasting the dates after the last observation.
 

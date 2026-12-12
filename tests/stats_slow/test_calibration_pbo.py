@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Probability of backtest overfitting under noise and with a genuine edge (slow)."""
 
 from __future__ import annotations

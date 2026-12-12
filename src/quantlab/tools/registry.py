@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The tool layer: typed, validated, logged functions over the research core.
 
 One registry feeds both the conversational agent and the MCP server (docs/06-agent.md,

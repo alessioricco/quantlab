@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Walk-forward forecast evaluation (docs/05-engines.md, "Forecast evaluation engine").
 
 The driver owns the clock. For each model it walks the decision times of the period in

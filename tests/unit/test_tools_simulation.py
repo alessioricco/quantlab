@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Simulation tools: closed schemas, bounded inputs, one counted look per spec, and
 structured errors (docs/06-agent.md; docs/adr/0003-trial-counting.md)."""
 

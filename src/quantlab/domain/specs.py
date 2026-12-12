@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Declarative experiment specifications (decision D2).
 
 An experiment is a document, not code: easy to validate, diff, hash, store and re-run.

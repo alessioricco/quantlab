@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The pre-registered robustness plan (docs/03-methodology.md).
 
 Each check is mechanical and can only count against a hypothesis: it never rescues one.

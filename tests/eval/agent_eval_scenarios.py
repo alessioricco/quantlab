@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The ten behaviour scenarios from docs/09-testing.md ("Behaviour, with real models")
 as data: a conversation opening, a seeded-database builder, and a deterministic grader
 over tool calls and the research record.

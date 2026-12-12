@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The context builder (docs/06-agent.md, "Context management").
 
 The research record is the long-term memory and is queried through tools; the context

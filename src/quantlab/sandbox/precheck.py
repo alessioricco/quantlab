@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Static pre-check of model-written code, run before anything is executed.
 
 It rejects constructs custom signals and analyses never need: imports outside a short

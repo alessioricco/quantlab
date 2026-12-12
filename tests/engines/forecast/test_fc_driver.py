@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Walk-forward driver: hand-worked known answers, timing, look-ahead, ledger rule."""
 
 from __future__ import annotations

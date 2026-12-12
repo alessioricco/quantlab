@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Performance metrics for a return series. Simple returns; annualisation by the
 dataset's periods per year, which is restated in every result."""
 

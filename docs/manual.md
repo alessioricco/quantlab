@@ -269,6 +269,7 @@ uv run quantlab data card <dataset>
 | `data synth <world> --seed N` | Synthetic markets with known truth | Nine generators, below |
 | `data binance --symbols BTCUSDT,ETHUSDT` | Binance spot bars, public API, no key | Bars keyed on their scheduled end; only the pairs you name (not survivorship-free) |
 | `data yahoo --tickers SPY,TLT,GLD` | Yahoo Finance daily bars via `yfinance` | Splits and dividends stored as corporate actions and applied as of the clock, never baked in |
+| `data yahoo --crypto --tickers BTC-USD` | Yahoo's crypto pairs, in their own dataset `yahoo_crypto_daily` | UTC-day bars, 365 a year, each known 15 minutes after midnight UTC; the day still trading is dropped. A composite price across exchanges, a second source beside Binance. A refresh without `--tickers` keeps the crypto timing |
 | `data french [--frequency monthly] [--prices]` | Fama/French US research factors | For factor attribution; values are today's revision and publication times are assumed (see the data card). `--prices` also registers the daily factors as price indices (`french_factor_prices_daily`, from 1926), so a strategy can hold them; that dataset treats each value as known at the close |
 
 **Read the caveats each ingest prints.** Free sources are not survivorship-free: you pick today's tickers, so whatever died is missing, and cross-sectional results are flattered by an unknown amount. A survivorship-free equity source is a paid product. Choosing one is your decision.
@@ -717,7 +718,7 @@ What happens behind it:
 
 Probabilities beyond the outermost forecast quantiles are given as "less than 5%" or "more than 95%", never as an invented tail figure. Stale data is pointed out; the desk does not download anything by itself.
 
-**Asking every day, and keeping score.** `scripts/desk_daily.sh` refreshes the data (`quantlab data binance` with no symbols refreshes the ones the dataset has; `QUANTLAB_DESK_REFRESH="binance yahoo"` adds Yahoo) and asks each question in `$QUANTLAB_HOME/desk/questions.txt`, one per line. It never answers a prompt: a question whose hypothesis is already evaluated gets a fresh live forecast, and one that would need a new hypothesis is skipped and logged, so ask each question once by hand first. The log is `$QUANTLAB_HOME/logs/desk-daily-YYYYMMDD.log`. To run it every morning at 07:00, install the launchd template in `scripts/launchd/` (the instructions are at its top); quantlab never installs it for you.
+**Asking every day, and keeping score.** `scripts/desk_daily.sh` refreshes the data (`quantlab data binance` with no symbols refreshes the ones the dataset has; `QUANTLAB_DESK_REFRESH="binance yahoo yahoo:yahoo_crypto_daily"` adds Yahoo and its crypto dataset; an entry `source:dataset` refreshes that dataset) and asks each question in `$QUANTLAB_HOME/desk/questions.txt`, one per line. It never answers a prompt: a question whose hypothesis is already evaluated gets a fresh live forecast, and one that would need a new hypothesis is skipped and logged, so ask each question once by hand first. The log is `$QUANTLAB_HOME/logs/desk-daily-YYYYMMDD.log`. To run it every morning at 07:00, install the launchd template in `scripts/launchd/` (the instructions are at its top); quantlab never installs it for you.
 
 Once forecasts mature, `quantlab hypothesis track-record H-...` shows how they did: for each matured forecast its outcome and where it fell in the forecast distribution, and overall how often outcomes landed inside the 80% and 90% ranges and beyond the outermost quantiles:
 
@@ -853,5 +854,7 @@ Add `--help` to any command for its options.
 ---
 
 *quantlab is a research instrument. Its verdicts are evidence about the past under stated assumptions, not predictions and not investment advice.*
+
+*quantlab is written by Alessio Ricco and released under the Apache License 2.0: reuse it freely, but keep the `NOTICE` file and the author's copyright notices, and say what you changed.*
 
 Further reading: [`getting-started.md`](getting-started.md) for a command-by-command walkthrough on real data, [`03-methodology.md`](03-methodology.md) for why the rules are what they are, [`adr/`](adr) for the decisions behind the design, and [`../todo.md`](../todo.md) for current status.

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Ledger, lockbox, registration and verdict rules (docs/09-testing.md, research layer)."""
 
 from __future__ import annotations

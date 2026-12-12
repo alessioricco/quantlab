@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """M11: backup and restore reproduce a stored run exactly; HTML reports carry every section."""
 
 from __future__ import annotations

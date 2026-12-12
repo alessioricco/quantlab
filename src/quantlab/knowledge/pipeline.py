@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Ingestion pipeline (docs/07-knowledge.md).
 
 fetch -> store under ``sources/<sha256>`` -> text extraction -> screen for text addressed

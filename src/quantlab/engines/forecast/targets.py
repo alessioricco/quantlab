@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Realised forecast targets, built from the panel's point-in-time bar returns.
 
 Timing (the whole look-ahead argument rests on this)

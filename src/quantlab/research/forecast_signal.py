@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The ``forecast`` signal: a registered forecasting model, walked forward inside a
 backtest, so a forecast's economic value can be tested net of costs (docs/05-engines.md,
 "Economic value").

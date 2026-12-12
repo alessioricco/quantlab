@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """PDF text extraction behind the ``PdfTextExtractor`` port (docs/07-knowledge.md,
 "Extraction"): pages survive, limits hold, nothing embedded is touched, and the text is
 screened like any other document.

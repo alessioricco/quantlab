@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Release checks and notes (standard library only). See docs/releasing.md.
 
     python scripts/release.py check v0.2.0   # refuse a tag that disagrees with the repository

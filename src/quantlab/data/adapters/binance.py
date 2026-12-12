@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Binance spot klines through the public market-data endpoint (no API key).
 
 Checked 2026-12-09: ``GET https://data-api.binance.vision/api/v3/klines`` returns up to

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Vendor adapters, tested offline: mocked HTTP for Binance, synthetic arrays for Yahoo."""
 
 from __future__ import annotations
@@ -153,3 +155,105 @@ def test_yahoo_skips_empty_and_bad_rows() -> None:
     assert tables["bars"]["instrument_id"].unique().to_list() == ["XYZ"]
     with pytest.raises(ValueError, match="no usable price history"):
         yahoo.history_to_tables({"EMPTY": {k: v[:0] for k, v in h.items()}})
+
+
+def _crypto_history() -> dict[str, np.ndarray]:
+    """What Yahoo serves for BTC-USD: one bar per UTC calendar day, weekends included."""
+    n = 4
+    px = np.array([100.0, 101.0, 99.0, 103.0])
+    return {
+        "date": np.arange("2024-01-05", "2024-01-09", dtype="datetime64[D]"),  # Fri..Mon
+        "open": px,
+        "high": px,
+        "low": px,
+        "close": px,
+        "volume": np.full(n, 10.0),
+        "dividend": np.zeros(n),
+        "split": np.zeros(n),
+    }
+
+
+def test_yahoo_crypto_bars_end_at_utc_midnight_and_the_open_bar_is_dropped() -> None:
+    h = _crypto_history()
+    # 2024-01-08 06:00 UTC: the Monday bar is still trading and must not be stored.
+    now = datetime(2024, 1, 8, 6, tzinfo=UTC)
+    tables = yahoo.history_to_tables({"BTC-USD": h}, crypto=True, now=now)
+    bars = tables["bars"]
+    assert bars.height == 3
+    ends = bars["event_time"].to_list()
+    assert ends[0] == datetime(2024, 1, 6, tzinfo=UTC)  # Friday's bar ends at Saturday 00:00
+    assert ends[-1] == datetime(2024, 1, 8, tzinfo=UTC)  # Sunday's bar, complete at 'now'
+    kt = bars["knowledge_time"].to_list()
+    assert all(k - e == yahoo.KNOWLEDGE_MARGIN for k, e in zip(kt, ends, strict=True))
+    assert "corporate_actions" not in tables
+
+
+def test_yahoo_equity_timing_is_unchanged_by_the_crypto_mode() -> None:
+    bars = yahoo.history_to_tables({"XYZ": _yahoo_history()})["bars"]
+    assert bars["event_time"][0] == datetime(2024, 1, 2, yahoo.CLOSE_HOUR_UTC, tzinfo=UTC)
+
+
+def test_yahoo_crypto_card_counts_every_calendar_day() -> None:
+    card = yahoo.make_card("yahoo_crypto_daily", ["BTC-USD"], crypto=True)
+    assert card.asset_class == "crypto"
+    assert card.periods_per_year == 365.0
+    assert "00:00 UTC" in card.knowledge_time_rule
+    assert any("composite" in issue for issue in card.known_issues)
+    assert yahoo.make_card("yh", ["SPY"]).periods_per_year == 252.0
+
+
+def test_yahoo_crypto_ingest_writes_a_crypto_dataset(
+    store: DataStore, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(
+        yahoo, "fetch_histories", lambda tickers, start, end=None: {"BTC-USD": _crypto_history()}
+    )
+    m = yahoo.ingest(
+        store,
+        tickers=["BTC-USD"],
+        start=datetime(2024, 1, 1, tzinfo=UTC),
+        dataset_id="yc",
+        crypto=True,
+        now=datetime(2024, 1, 9, 1, tzinfo=UTC),
+    )
+    assert m.tables["bars"].rows == 4
+    assert store.card("yc").periods_per_year == 365.0
+
+
+def test_cli_yahoo_crypto_dataset_and_refresh_keep_the_crypto_timing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from typer.testing import CliRunner
+
+    from quantlab.entrypoints.cli import app
+
+    monkeypatch.setenv("QUANTLAB_HOME", str(tmp_path / "home"))
+    seen: list[dict[str, object]] = []
+    real = yahoo.ingest
+
+    def fake_ingest(store: DataStore, **kw: object) -> object:
+        seen.append(kw)
+        monkeypatch.setattr(
+            yahoo,
+            "fetch_histories",
+            lambda tickers, start, end=None: {"BTC-USD": _crypto_history()},
+        )
+        return real(store, **kw)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(yahoo, "ingest", fake_ingest)
+    runner = CliRunner()
+    res = runner.invoke(app, ["data", "yahoo", "--crypto", "--tickers", "BTC-USD"])
+    assert res.exit_code == 0, res.output
+    assert seen[-1]["dataset_id"] == "yahoo_crypto_daily"
+    assert seen[-1]["crypto"] is True
+    # A refresh without the flag keeps the dataset's crypto timing.
+    res = runner.invoke(app, ["data", "yahoo", "--dataset-id", "yahoo_crypto_daily"])
+    assert res.exit_code == 0, res.output
+    assert seen[-1]["crypto"] is True
+    assert seen[-1]["tickers"] == ["BTC-USD"]
+    # Mixing equity tickers into it is refused.
+    res = runner.invoke(
+        app, ["data", "yahoo", "--dataset-id", "yahoo_crypto_daily", "--tickers", "SPY"]
+    )
+    assert res.exit_code != 0
+    assert "add --crypto" in res.output

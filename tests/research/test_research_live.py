@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Live forecasts (docs/adr/0010-live-forecasts.md): who may ask, what is recorded, what
 is exposed, and that nothing here can look back."""
 

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Validation on ingest (docs/04-data.md). Failures block registration of a snapshot;
 flags are recorded as data and never remove observations."""
 

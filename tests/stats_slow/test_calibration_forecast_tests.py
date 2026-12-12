@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Calibration (size) and power of the forecast comparison tests and calibration diagnostics.
 
 Every test simulates many datasets with a fixed seed and compares a rejection or coverage

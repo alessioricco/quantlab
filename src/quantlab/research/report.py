@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Result reports with a fixed set of sections (docs/03-methodology.md), so that nothing
 can be left out by eloquence. Every figure comes from a stored evaluation or run.
 

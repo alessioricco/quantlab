@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Quantile (distribution) forecasts of the h-bar return, target ``return_quantiles``.
 
 Each model returns, per instrument, the forecast quantiles of the compounded h-bar return

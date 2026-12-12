@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Making sandboxed custom code resolvable for the duration of a run.
 
 Shared by every tool and command that executes a spec, so that a spec naming

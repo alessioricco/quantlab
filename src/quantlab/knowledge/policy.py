@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Source policy: which venues may be ingested, at which tier (docs/07-knowledge.md).
 
 The policy is a YAML file the user can edit. ``SourcePolicy.classify`` is the single

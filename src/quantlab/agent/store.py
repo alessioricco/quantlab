@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Persistence for conversations, tool calls, model calls, pending confirmations and
 budgets. Tables live in the metadata database and are created on demand by
 ``ensure_schema`` (the migration list in ``metadb.py`` belongs to another milestone).

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Running experiments on the books: the only route from a spec to an engine on real data.
 
 Every execution writes its ledger row first, runs, stores artefacts, and closes the row,

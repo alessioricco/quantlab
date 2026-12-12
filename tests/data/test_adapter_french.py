@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Kenneth French factor adapter, tested offline: a tiny zip built in memory in the format
 checked against the live site on 2026-12-09, served through mocked HTTP."""
 

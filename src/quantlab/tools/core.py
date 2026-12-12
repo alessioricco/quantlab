@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Core tools over data, hypotheses, experiments and results.
 
 Tool descriptions say what a tool does, what it costs and what to call next, because a

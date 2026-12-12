@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """``quantlab simulate`` commands for scenarios, cost sweeps, Monte Carlo and the
 family's own overfitting null.
 

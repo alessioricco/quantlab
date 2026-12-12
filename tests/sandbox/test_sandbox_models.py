@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Custom forecasting models in the sandbox (interface ``model/v1``): conformance at both
 isolation levels, the rejections it must make, state that never leaves the sandbox,
 time that only moves forward in a child, registration, and use in recorded forecast runs

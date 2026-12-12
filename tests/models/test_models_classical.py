@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """GARCH(1,1) and HAR: formulas checked against ``arch`` and a direct OLS."""
 
 from __future__ import annotations

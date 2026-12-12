@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Structured extraction: document text in, fixed card schema out (decision D10).
 
 Document text is untrusted. The extraction model is given **no tools**: the port is a

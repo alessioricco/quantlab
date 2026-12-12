@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Gradient-boosted trees on a small fixed set of point-in-time lag features.
 
 Model. ``sklearn.ensemble.HistGradientBoostingRegressor`` with squared-error loss: the

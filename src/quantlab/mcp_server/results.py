@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Tool results as MCP sees them: structured content plus a short summary.
 
 Every result is the tool layer's dict (always carrying ``ok``) with two additions made

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The conversational CLI (docs/06-agent.md, "Interfaces").
 
 A rich-based read-eval-print loop over ``quantlab.agent.loop.Agent``. Slash commands:

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Research layer: hypotheses, the trial ledger, evaluation, reports.
 
 Importing it registers the ``forecast`` signal with the backtest engine

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Dataset table schemas (docs/04-data.md).
 
 Every observation carries two times: ``event_time`` (the period it describes; for a bar,

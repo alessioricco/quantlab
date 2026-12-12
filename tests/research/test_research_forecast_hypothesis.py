@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Forecast hypotheses get the same lifecycle as strategy hypotheses: draft, register,
 power, evaluate on exploration data, one-shot holdout, verdict, report. Exercised on
 worlds where the truth is known (docs/09-testing.md)."""

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Nothing meant for the agent, MCP or the CLI returns source text: cards and references only.
 
 A document with a unique marker in its body is ingested (with a rule-based extractor and

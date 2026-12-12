@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Field-level scoring of an extraction against a hand-made expected card (docs/07, Evaluation).
 
 Summaries are written in the extractor's own words, so free-text fields are scored by the

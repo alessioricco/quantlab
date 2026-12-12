@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The lockbox: one-shot, user-approved access to the holdout period.
 
 A :class:`HoldoutToken` is issued only when every condition holds:

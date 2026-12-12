@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Declarative forecast-evaluation specification (docs/05-engines.md, "Forecast evaluation").
 
 A :class:`ForecastSpec` names a target, a horizon, the competing models, the benchmark

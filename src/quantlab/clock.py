@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Wall-clock access, kept in one place.
 
 Engines and research code never call ``datetime.now`` directly (a static test enforces

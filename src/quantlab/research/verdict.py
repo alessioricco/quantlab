@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Verdict rules (docs/03-methodology.md, "Verdict rules").
 
 Pure functions of computed quantities. No language model and no judgement call decides a

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The sandbox's data client cannot obtain holdout data or move its clock.
 
 The host answers every read from ``panel.view(t)`` for the ``t`` the HOST chose. The child

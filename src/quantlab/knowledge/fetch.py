@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Fetchers and the search port (docs/07-knowledge.md, docs/adr/0006-knowledge-sources.md).
 
 Every network fetcher asks the source policy before each request, including after every

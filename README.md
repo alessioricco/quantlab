@@ -1,5 +1,7 @@
 # quantlab
 
+By **Alessio Ricco**.
+
 A research instrument for testing ideas about markets without fooling yourself. You write a hypothesis down before testing it; every experiment is counted; the most recent data is locked away for a single final check; and the verdict is computed by fixed rules, not chosen.
 
 It does not place trades and does not give investment advice. "Supported" means evidence about the past under stated assumptions.
@@ -110,3 +112,7 @@ Both sources are free and both are biased: the instrument list is chosen today, 
 | Fast | `make check` | nothing (no network, no language model) |
 | Statistical calibration | `make test-stats` | a few minutes |
 | Vendor contracts | `make test-live` | network |
+
+## Author and licence
+
+quantlab is written by **Alessio Ricco** (<https://github.com/alessioricco>) and released under the [Apache License 2.0](LICENSE) (SPDX: `Apache-2.0`). You may use, modify and redistribute it, including commercially. Anything you redistribute, original or modified, must keep the [`NOTICE`](NOTICE) file and the copyright notices that name the author, and must say which files you changed. If you build on quantlab in published work, please credit it as "quantlab by Alessio Ricco".

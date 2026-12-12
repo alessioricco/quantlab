@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Agent logic with a scripted fake model (docs/09-testing.md, "Logic, with a scripted
 fake model"): validation errors go back to the model; round and spend caps stop the
 loop; confirmations block until given; job polling; grounding and review handling."""

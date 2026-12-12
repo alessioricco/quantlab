@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Model routing by task type (docs/02-architecture.md D8, docs/06-agent.md "Routing").
 
 A table maps each task type to an ordered list of model names. A model is eligible for

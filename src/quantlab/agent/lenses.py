@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Lens reviews (docs/02-architecture.md D7, docs/06-agent.md "Lenses").
 
 When a reply reports a result, a verdict or a method recommendation, the trader,

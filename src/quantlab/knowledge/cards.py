@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Strategy card schema (docs/07-knowledge.md).
 
 A card is a summary in our own words of what a source claims, with page references. It

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """``quantlab knowledge``: the user's side of the card library.
 
 The user reviews cards, retires them, resolves quarantined documents and changes the

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """US research factor returns from the Kenneth R. French Data Library.
 
 Checked against the live site on 2026-12-09

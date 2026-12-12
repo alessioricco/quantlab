@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Backtest engine: known answers, timing, costs, missing data, the ledger rule."""
 
 from __future__ import annotations

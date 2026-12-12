@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Common result type of the simulation lab, and Monte Carlo standard errors.
 
 Every simulator returns a :class:`SimulationResult`: the per-path draws of each outcome,

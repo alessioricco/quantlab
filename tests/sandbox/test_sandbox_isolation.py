@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Runtime isolation, proved with the static pre-check deliberately bypassed
 (``precheck=False``), so what stops the code is the runtime layer of each level.
 

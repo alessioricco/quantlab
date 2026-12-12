@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Stationary bootstrap index generation.
 
 Source: Politis, D. N. and Romano, J. P. (1994), "The Stationary Bootstrap", Journal of

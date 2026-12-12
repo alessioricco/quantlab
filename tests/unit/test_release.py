@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The version has one source, and a release tag must agree with the repository."""
 
 from __future__ import annotations

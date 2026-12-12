@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Backup and restore of the quantlab home directory.
 
 The metadata database is copied with SQLite's online-backup API (safe while in use);

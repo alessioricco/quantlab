@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Sandbox tools: custom signals, custom forecasting models and free-form analysis code.
 
 These are the only tools that accept code. The code is never run in this process: it goes

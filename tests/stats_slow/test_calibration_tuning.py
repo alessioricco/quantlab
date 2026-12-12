@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Hyperparameter tuning inside training windows on known-truth worlds.
 
 * Size: on a GARCH world the conditional mean of returns is zero. A gradient-boosted

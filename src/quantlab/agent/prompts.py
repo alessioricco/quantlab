@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """System instructions for the orchestrator and the review lenses.
 
 Written as a description of the situation and the reasons (docs/06-agent.md, "Conduct

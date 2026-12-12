@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Extraction eval against a real model (``make test-eval``; docs/07-knowledge.md, Evaluation).
 
 Measures field-level accuracy and the hallucinated-field rate on the synthetic papers and

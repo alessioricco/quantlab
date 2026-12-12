@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The two most important tests in the repository (docs/09-testing.md): the whole
 lifecycle on worlds where the truth is known."""
 

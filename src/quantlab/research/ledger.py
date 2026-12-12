@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The trial ledger: an append-only record of every experiment execution.
 
 Rules (docs/03-methodology.md):

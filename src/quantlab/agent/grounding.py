@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The deterministic grounding check (docs/06-agent.md, "Grounding check").
 
 No figure reaches the user without provenance. Before a reply is shown, this module

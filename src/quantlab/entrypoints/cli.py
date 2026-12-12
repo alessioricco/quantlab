@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Command-line entry point. Sub-commands are added per milestone."""
 
 from __future__ import annotations
@@ -201,15 +203,34 @@ def data_yahoo(
         None, help="comma-separated, e.g. SPY,TLT,GLD (default: the dataset's current ones)"
     ),
     start: str = typer.Option("2005-01-01"),
-    dataset_id: str = typer.Option("yahoo_daily"),
+    dataset_id: str | None = typer.Option(
+        None, help="default: yahoo_daily, or yahoo_crypto_daily with --crypto"
+    ),
+    crypto: bool = typer.Option(
+        False,
+        "--crypto",
+        help="crypto pairs such as BTC-USD: 24/7 UTC-day bars, the unfinished day dropped "
+        "(an existing crypto dataset is refreshed this way without the flag)",
+    ),
 ) -> None:
     """Download Yahoo Finance daily bars via yfinance and register a snapshot. Without
     --tickers, refreshes the tickers the dataset already has."""
     from quantlab.data.adapters import yahoo
 
     ctx = _ctx()
+    dataset_id = dataset_id or ("yahoo_crypto_daily" if crypto else "yahoo_daily")
+    exists = dataset_id in ctx.store.list_datasets()
+    if exists:
+        is_crypto = ctx.store.card(dataset_id).asset_class == "crypto"
+        if tickers is not None and crypto != is_crypto:
+            kind = "crypto" if is_crypto else "equity"
+            raise _fail(
+                f"dataset '{dataset_id}' holds {kind} bars; "
+                + ("add --crypto" if is_crypto else "drop --crypto or use another dataset")
+            )
+        crypto = is_crypto
     if tickers is None:
-        names = ctx.store.instruments(dataset_id) if dataset_id in ctx.store.list_datasets() else []
+        names = ctx.store.instruments(dataset_id) if exists else []
         if not names:
             raise _fail(f"dataset '{dataset_id}' does not exist yet; give --tickers")
         wanted = names
@@ -220,6 +241,7 @@ def data_yahoo(
         tickers=wanted,
         start=parse_utc(start),
         dataset_id=dataset_id,
+        crypto=crypto,
     )
     console.print(
         f"dataset {m.dataset_id} snapshot {m.snapshot_id}: {m.tables['bars'].rows} bars; "

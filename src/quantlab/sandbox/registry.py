@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Registering custom signals and models and opening them for use by an engine.
 
 Registration runs the conformance suite and stores the code by content hash with the

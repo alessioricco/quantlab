@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """EWMA variance shrunk toward the training window's long-run variance.
 
 A custom forecasting model, written against the sandbox view. Register it, then name the

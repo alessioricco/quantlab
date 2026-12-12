@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Custom signals executed in the sandbox, behind the built-in signal contract.
 
 A :class:`SignalSession` owns one live sandbox child holding one piece of custom code.

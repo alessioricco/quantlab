@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Everything a research operation needs: settings, the data store, the metadata DB."""
 
 from __future__ import annotations

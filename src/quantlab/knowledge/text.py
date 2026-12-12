@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Text extraction from stored documents, and section segmentation.
 
 Plain text and HTML are handled with the standard library. PDF text extraction is behind

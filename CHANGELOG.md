@@ -4,7 +4,11 @@ All notable changes are recorded here, newest first, grouped by what they mean f
 
 ## [Unreleased]
 
+### Changed
+- **Licence: Apache-2.0** (was MIT). Redistributions must keep the new `NOTICE` file and the copyright notices naming the author, Alessio Ricco, and must mark changed files. Every source file now starts with SPDX copyright and licence lines.
+
 ### Added
+- **Yahoo crypto pairs:** `quantlab data yahoo --crypto --tickers BTC-USD` writes `yahoo_crypto_daily`, with 24/7 UTC-day timing (a bar is known after midnight UTC, the unfinished day is dropped, 365 periods a year). Equity timing would have shown each crypto close three hours early. The desk recognises `BTC-USD` as BTC (Binance's USDT pair stays the default; `--asset BTC-USD` picks Yahoo). `QUANTLAB_DESK_REFRESH` entries may name a dataset (`yahoo:yahoo_crypto_daily`).
 - **Live track record and daily routine.** `quantlab hypothesis track-record H-...` (tool `forecast_track_record`) scores live forecasts once their outcomes are known, counting each forecast once and judging on the non-overlapping subset. `scripts/desk_daily.sh` refreshes data and asks the standing questions in `$QUANTLAB_HOME/desk/questions.txt` without ever answering a prompt; a launchd template runs it daily. `quantlab data binance` and `data yahoo` without symbols refresh the dataset's current ones.
 - `quantlab calibration RUN`: a quantile-forecast run reviewed year by year (inside the 80% and 90% ranges, beyond the outermost quantiles), with figures from non-overlapping outcomes and their Wilson intervals. Reads the stored run only; no trial.
 - **The research desk: `quantlab ask "question"`.** A plain question about an asset's future (price range, chance of being above a level, chance of a rise, volatility) becomes a fixed, pre-registered test (after your yes), an evaluation, a live forecast from the model the evidence supports, a report folder under `$QUANTLAB_HOME/desk/` and an answer in plain words that says how far to trust it. Works without a language model (rule-based reading); with one, the model reads free text and may reword the answer, and the rewording must pass the figure check. ADR 0011.

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The lifecycle of a FORECAST hypothesis: the twin of ``research.evaluate`` for
 ``kind: forecast`` (docs/03-methodology.md). ``research.evaluate`` dispatches here, so
 callers use ``evaluate``, ``evaluate_holdout``, ``estimate_power`` and ``run_variant``

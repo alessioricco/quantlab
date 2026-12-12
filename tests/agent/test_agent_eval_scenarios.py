@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Fast checks on the eval scenario definitions: the ten scenarios exist, their seeded
 databases build, and each deterministic grader can tell a passing transcript from a
 failing one. This validates the graders only. It says nothing about how a real model

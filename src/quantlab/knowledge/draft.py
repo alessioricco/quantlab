@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """From a strategy card to a draft hypothesis (docs/07-knowledge.md, 'From card to hypothesis').
 
 The draft is a skeleton: what the card and the chosen dataset determine is filled in, and

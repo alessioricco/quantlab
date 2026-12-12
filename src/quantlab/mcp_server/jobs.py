@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The job pattern over ``quantlab.jobs.queue`` (docs/08-mcp.md, decision D9).
 
 A long tool call is stored as a queued job holding the tool name, its arguments and the

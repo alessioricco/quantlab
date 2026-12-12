@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """scripts/desk_daily.sh, run against a fake quantlab that records its calls."""
 
 from __future__ import annotations
@@ -61,3 +63,15 @@ def test_failures_are_logged_and_reported(tmp_path: Path) -> None:
     code, calls, log = run(tmp_path / "none", None)
     assert code == 1
     assert "no questions file" in log
+
+
+def test_a_refresh_entry_can_name_its_dataset(tmp_path: Path) -> None:
+    code, calls, log = run(
+        tmp_path, "q in 1 day\n", refresh="binance yahoo yahoo:yahoo_crypto_daily"
+    )
+    assert code == 0, log
+    assert calls[:3] == [
+        "data binance",
+        "data yahoo",
+        "data yahoo --dataset-id yahoo_crypto_daily",
+    ]

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Quantile (distribution) forecasts: the spec, the driver's checks and scoring, and
 known answers for each model."""
 

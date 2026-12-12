@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Shared builders for agent tests (a helper module, not a test file)."""
 
 from __future__ import annotations

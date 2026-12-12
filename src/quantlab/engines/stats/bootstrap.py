@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Stationary-bootstrap inference: block-length selection, tests and intervals.
 
 Sources

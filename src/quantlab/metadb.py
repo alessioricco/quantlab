@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """SQLite metadata store: connection handling and forward-only migrations.
 
 One file (``meta.sqlite``, WAL mode) holds hypotheses, the trial ledger, lockbox state,

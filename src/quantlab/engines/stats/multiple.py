@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Multiple-testing corrections and data-snooping tests for the best of many strategies.
 
 Sources

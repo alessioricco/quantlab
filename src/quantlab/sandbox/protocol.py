@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Host side of the sandbox wire protocol.
 
 Frames are a 4-byte big-endian length followed by UTF-8 JSON, over the child's stdin and

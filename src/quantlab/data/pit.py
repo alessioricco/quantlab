@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The point-in-time API: the only way research code reads market data (decision D3).
 
 Two guarantees are enforced here, structurally rather than by care:

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The year-by-year review of a recorded quantile-forecast run."""
 
 from __future__ import annotations

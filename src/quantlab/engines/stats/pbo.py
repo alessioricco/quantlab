@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Probability of backtest overfitting by combinatorially symmetric cross-validation.
 
 Source: Bailey, D. H., Borwein, J. M., López de Prado, M. and Zhu, Q. J. (2017), "The

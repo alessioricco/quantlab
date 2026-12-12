@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Pipeline: untrusted text and quarantine, extraction with no tools, de-duplication,
 merging a working paper with its published version, version tracking, hygiene log."""
 

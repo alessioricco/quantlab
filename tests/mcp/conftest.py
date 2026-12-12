@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """MCP tests drive the SDK's in-process client, which needs an asyncio event loop.
 
 The loop's wake-up channel is an ``AF_UNIX`` socket pair, which the suite-wide

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The research desk: question -> hypothesis -> the user's yes -> evaluation -> live
 forecast -> report folder -> answer from recorded figures."""
 
@@ -41,11 +43,13 @@ def test_asset_names_resolve_to_real_instruments(monkeypatch: pytest.MonkeyPatch
     cards = {
         "binance_spot_1d": SimpleNamespace(synthetic=False),
         "yahoo_daily": SimpleNamespace(synthetic=False),
+        "yahoo_crypto_daily": SimpleNamespace(synthetic=False),
         "syn": SimpleNamespace(synthetic=True),
     }
     names = {
         "binance_spot_1d": ["BTCUSDC", "BTCUSDT", "ETHUSDT"],
         "yahoo_daily": ["QQQ", "SPY"],
+        "yahoo_crypto_daily": ["BTC-USD", "SOL-USD"],
         "syn": ["A0000", "SPYX"],
     }
     store = SimpleNamespace(
@@ -59,6 +63,8 @@ def test_asset_names_resolve_to_real_instruments(monkeypatch: pytest.MonkeyPatch
     assert desk.resolve_asset(ctx, "Ethereum") == ("binance_spot_1d", "ETHUSDT")
     assert desk.resolve_asset(ctx, "S&P 500") == ("yahoo_daily", "SPY")
     assert desk.resolve_asset(ctx, "btcusdc") == ("binance_spot_1d", "BTCUSDC")
+    assert desk.resolve_asset(ctx, "BTC-USD") == ("yahoo_crypto_daily", "BTC-USD")
+    assert desk.resolve_asset(ctx, "solana") == ("yahoo_crypto_daily", "SOL-USD")  # Yahoo pair
     assert desk.resolve_asset(ctx, "A0000") == ("syn", "A0000")  # exact synthetic id only
     with pytest.raises(DeskError, match="no dataset has 'DOGE'") as err:
         desk.resolve_asset(ctx, "DOGE")

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Parquet snapshot store (decision D6).
 
 A snapshot is an immutable set of Parquet files described by a manifest. The snapshot ID

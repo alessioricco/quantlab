@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Sharpe-ratio inference: standard errors, tests, comparison, PSR and deflated SR.
 
 All Sharpe ratios here are per period (mean / standard deviation with ``ddof=1``)

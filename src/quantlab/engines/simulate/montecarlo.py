@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Parametric Monte Carlo: fit a return process, simulate forward paths, summarise
 outcomes (terminal return, maximum drawdown, time under water).
 

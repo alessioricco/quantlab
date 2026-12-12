@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The forecast-to-trading bridge on known-truth worlds.
 
 The economic test of a volatility forecast is the one of Moreira and Muir (2017),

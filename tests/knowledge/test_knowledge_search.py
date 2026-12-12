@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Retrieval over cards with FTS5: fields returned, ranking, filters, the empty answer."""
 
 from __future__ import annotations

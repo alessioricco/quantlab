@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Validation rejects each malformed fixture (M1 acceptance)."""
 
 from __future__ import annotations

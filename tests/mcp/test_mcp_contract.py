@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Contract: the published tool list, its schemas, the snapshot, and the read tools.
 
 Regenerate the snapshot deliberately, after reviewing the interface change::

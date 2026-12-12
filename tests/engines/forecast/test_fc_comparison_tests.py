@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Forecast comparison tests: hand-computed values, references, invariances, edge cases.
 
 References used: ``scipy.stats.ttest_1samp`` (the HLN-corrected DM statistic at horizon 1

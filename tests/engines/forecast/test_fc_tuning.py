@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Hyperparameter tuning inside training windows (docs/05-engines.md, "Hyperparameters").
 
 Known answers on hand-built windows, the purge and embargo of every split, the

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The MCP server: a thin exposure of the tool registry (docs/08-mcp.md, ADR 0007).
 
 Built on the low-level ``Server`` of the official SDK (``mcp`` 2.x), which serves both the

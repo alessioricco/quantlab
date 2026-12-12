@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Cost and capacity sweeps: a strategy's net performance over a grid of cost multiples
 and capital levels.
 

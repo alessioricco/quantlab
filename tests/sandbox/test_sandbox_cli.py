@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Custom signals from the command line: register in the sandbox, then use in a spec."""
 
 from __future__ import annotations

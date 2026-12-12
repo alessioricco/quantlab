@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The language-model port: one internal message and tool-call representation.
 
 Adapters (``anthropic.py``, ``openai_compat.py``) translate this representation to and

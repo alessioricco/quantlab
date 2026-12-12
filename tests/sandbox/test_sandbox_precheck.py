@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The static pre-check rejects each disallowed construct with a message that names it.
 
 It is defence in depth and a source of clear errors, not the security boundary (ADR 0008).

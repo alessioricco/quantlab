@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Conformance suite for custom forecasting models (interface ``model/v1``).
 
 The suite runs the candidate through the engine's own walk-forward driver

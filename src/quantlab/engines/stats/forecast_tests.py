@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Tests of equal predictive accuracy on per-observation loss arrays.
 
 Sign convention used throughout this module

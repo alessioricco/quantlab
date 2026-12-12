@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The fixed verdict vocabulary (docs/01-product.md). Verdicts are computed by
 ``quantlab.research.verdict``; no language model chooses them."""
 

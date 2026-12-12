@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Hypothesis specification (docs/03-methodology.md).
 
 A hypothesis is a registered, falsifiable statement: one primary metric, one test, one

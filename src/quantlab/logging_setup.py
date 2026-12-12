@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Structured (JSON lines) logging to stderr. stdout is reserved for command output and,
 under the MCP stdio transport, for protocol messages only."""
 

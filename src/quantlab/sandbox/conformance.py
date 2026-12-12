@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Conformance suite for custom signals. Everything here runs the candidate in the sandbox
 on synthetic data; nothing touches real data, so nothing is a trial.
 

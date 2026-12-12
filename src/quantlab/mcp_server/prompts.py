@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Prompt templates a user can invoke from a client.
 
 Each walks through the tool sequence and restates the rules that keep a result honest.

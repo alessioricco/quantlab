@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """An idea-to-verdict conversation on synthetic data with a planted effect, driven by
 the scripted fake: propose, confirm registration, estimate power, evaluate, report with
 run IDs and the family trial count, file a holdout request that stays pending.

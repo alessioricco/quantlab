@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Backtest engine: point-in-time signal -> target weights -> execution -> costs -> returns.
 
 Written in-house so the timing and accounting guarantees can be owned and tested

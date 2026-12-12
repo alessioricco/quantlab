@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Capability probes (docs/06-agent.md, "Capability probing").
 
 Local models differ sharply in how reliably they call tools and follow schemas, so a

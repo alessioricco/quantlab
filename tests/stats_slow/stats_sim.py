@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Data generators and tolerances shared by the slow statistical calibration tests.
 
 Every generator takes an explicit ``numpy.random.Generator``; the tests seed them with

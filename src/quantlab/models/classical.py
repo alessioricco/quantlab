@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Classical volatility models: GARCH(1,1) and a HAR-style realised-variance regression.
 
 GARCH(1,1)

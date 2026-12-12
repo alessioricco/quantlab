@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Card store, source register, quarantine, change log and FTS5 retrieval (docs/07).
 
 Tables are created with ``CREATE TABLE IF NOT EXISTS`` in ``ensure_schema`` and live in

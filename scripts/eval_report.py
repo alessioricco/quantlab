@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Summarise repeated `make test-eval` rounds (JUnit XML files) as pass rates.
 
     QUANTLAB_EVAL_MODEL=<model> uv run pytest -m eval tests/eval --junitxml=round1.xml

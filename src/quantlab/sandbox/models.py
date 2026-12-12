@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Custom forecasting models executed in the sandbox, behind the engine's ``Forecaster``.
 
 Interface ``model/v1`` (what the model-written code defines)::

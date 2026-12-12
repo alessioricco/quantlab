@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """The overfitting demonstration: how good does the best of N strategies look when
 nothing is real, and where does an actual result fall in that distribution?
 

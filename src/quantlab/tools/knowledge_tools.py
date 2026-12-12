@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Knowledge tools: search and read cards, list sources, ingest, draft a hypothesis.
 
 Results are cards and references only. No tool returns the text of a stored document;

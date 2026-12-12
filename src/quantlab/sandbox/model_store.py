@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Registry of custom forecasting models, stored by content hash in the metadata database.
 
 The twin of ``quantlab.sandbox.store`` for interface ``model/v1``. The hash is of the

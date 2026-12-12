@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """UTC time helpers. All timestamps in quantlab are timezone-aware UTC."""
 
 from __future__ import annotations

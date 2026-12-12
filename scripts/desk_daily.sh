@@ -1,4 +1,6 @@
 #!/bin/bash
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 # The research desk's daily routine: refresh market data, then ask the standing questions.
 #
 #   scripts/desk_daily.sh
@@ -15,8 +17,9 @@
 # Environment (all optional):
 #   QUANTLAB_HOME          the research record (default: <repo>/.quantlab)
 #   QUANTLAB_BIN           the quantlab command (default: <repo>/.venv/bin/quantlab)
-#   QUANTLAB_DESK_REFRESH  data sources to refresh, space-separated: binance yahoo
-#                          (default: binance)
+#   QUANTLAB_DESK_REFRESH  data to refresh, space-separated; each entry is a source
+#                          (binance, yahoo) or source:dataset, e.g.
+#                          "binance yahoo yahoo:yahoo_crypto_daily" (default: binance)
 # Output is appended to $QUANTLAB_HOME/logs/desk-daily-YYYYMMDD.log. Exit status: 0 when
 # every step succeeded, 1 otherwise (the log says which).
 set -u
@@ -30,10 +33,16 @@ status=0
 
 {
   echo "== $(date -u +%Y-%m-%dT%H:%M:%SZ) desk daily routine (home $QUANTLAB_HOME)"
-  for source in ${QUANTLAB_DESK_REFRESH:-binance}; do
-    echo "-- refresh: $source"
-    if ! "$QL" data "$source" < /dev/null; then
-      echo "!! refresh of $source failed; questions use the data already there"
+  for entry in ${QUANTLAB_DESK_REFRESH:-binance}; do
+    source="${entry%%:*}"
+    echo "-- refresh: $entry"
+    if [ "$source" != "$entry" ]; then
+      set -- --dataset-id "${entry#*:}"
+    else
+      set --
+    fi
+    if ! "$QL" data "$source" "$@" < /dev/null; then
+      echo "!! refresh of $entry failed; questions use the data already there"
       status=1
     fi
   done

@@ -1,3 +1,5 @@
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
 """Compatibility smoke test (``make test-live``): the SDK's own client against the real
 server command, over stdio and over streamable HTTP on a loopback port.
 
