@@ -7,6 +7,7 @@ A routine has a name, such as `daily`, `equities` or `eth`. Everything it uses o
 | What | Where |
 |---|---|
 | Its questions | `$QUANTLAB_HOME/desk/questions.txt` for `daily`, `$QUANTLAB_HOME/desk/questions-NAME.txt` for any other |
+| Its shadow forecasts (optional) | `$QUANTLAB_HOME/desk/shadow.txt` for `daily`, `$QUANTLAB_HOME/desk/shadow-NAME.txt` for any other |
 | Its Telegram settings (optional) | `$QUANTLAB_HOME/desk/notify-NAME.conf`, or the shared `$QUANTLAB_HOME/desk/notify.conf` |
 | Its log | `$QUANTLAB_HOME/logs/desk-NAME-YYYYMMDD.log` |
 | Its once-a-day marker | `$QUANTLAB_HOME/logs/desk-NAME-YYYYMMDD.done` |
@@ -39,6 +40,15 @@ Read the proposal: the test, how much it could detect, and the trial it spends. 
 How volatile will SPY be over the next 30 days?
 where QQQ will be in a week
 ```
+
+**Optional: shadow forecasts.** The desk answers with the model the evidence supports: the candidate only after a *promising* or *supported* verdict, otherwise the simple benchmark, and a holdout verdict replaces the exploration one. To keep a forward record for a model the desk no longer answers with (for example one whose holdout was *inconclusive* only for lack of power), list its hypothesis in `shadow.txt`, one ID per line:
+
+```
+# HAR, 30-day BTC volatility: holdout inconclusive (2026-12-12)
+H-2026-0007
+```
+
+After the questions, each listed hypothesis gets a live forecast from its candidate model (`quantlab hypothesis forecast H-...`). It is recorded for `hypothesis track-record`, never sent, and spends no trial. The track record then scores the candidate and the benchmark on outcomes that did not exist when either was frozen. Lines that are not hypothesis IDs are skipped and logged.
 
 ### 3. Optional: send the answers to Telegram
 

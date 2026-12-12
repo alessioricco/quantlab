@@ -14,7 +14,7 @@ SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "desk_daily.sh"
 FAKE = """#!/bin/bash
 echo "$*" >> "$CALLS"
 if IFS= read -r line; then echo "STDIN:$line" >> "$CALLS"; fi
-case "$*" in *broken*) exit 1 ;; esac
+case "$*" in *broken*|*H-2026-0999*) exit 1 ;; esac
 if [ "$1" = ask ]; then  # like quantlab ask: one report folder per answer
   d="$(mktemp -d "$QUANTLAB_HOME/desk/20261212-000000-answer-XXXXXX")"
   printf 'Answer to: %s\nThe middle 80%% runs from 1 to 2.\n' "$2" > "$d/answer.md"
@@ -466,3 +466,56 @@ def test_a_key_file_others_can_read_turns_the_fallback_off(tmp_path: Path) -> No
     )
     assert code == 1
     assert "no Claude key" in log
+
+
+def _shadow(tmp_path: Path, text: str, name: str = "shadow.txt") -> None:
+    desk = tmp_path / "home" / "desk"
+    desk.mkdir(parents=True, exist_ok=True)
+    (desk / name).write_text(text)
+
+
+def test_shadow_forecasts_are_recorded_after_the_questions_and_not_sent(
+    tmp_path: Path,
+) -> None:
+    # A model whose holdout was inconclusive keeps a forward track record without the
+    # desk answering with it (2026-12-12, H-2026-0007).
+    _shadow(tmp_path, "# HAR, 30-day BTC volatility\nH-2026-0007\n\n")
+    _conf(tmp_path, f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=1\n")
+    code, calls, log = run(tmp_path, "BTC tomorrow\n")
+    assert code == 0, log
+    assert calls == [
+        "data binance",
+        "ask BTC tomorrow --no-model",
+        "hypothesis forecast H-2026-0007",
+    ]
+    assert "-- shadow forecast: H-2026-0007" in log
+    (msg,) = _sent(tmp_path)
+    assert "H-2026-0007" not in msg  # recorded only, never in the message
+
+
+def test_a_bad_or_failing_shadow_line_is_a_problem_but_the_day_is_done(tmp_path: Path) -> None:
+    _shadow(tmp_path, "H-2026-0007; rm -rf /\nH-2026-0999\nH-2026-0007\n")
+    code, calls, log = run(tmp_path, "BTC tomorrow\n")
+    assert code == 1
+    assert calls[-2:] == ["hypothesis forecast H-2026-0999", "hypothesis forecast H-2026-0007"]
+    assert not any("rm" in c for c in calls)
+    assert "not a hypothesis ID" in log
+    assert "shadow forecast of H-2026-0999 failed" in log
+    # Retrying could only resend the answers: the day is done, as for a question.
+    assert list((tmp_path / "home" / "logs").glob("*.done"))
+
+
+def test_no_shadow_forecast_from_stale_data_and_named_routines_have_their_own(
+    tmp_path: Path,
+) -> None:
+    _shadow(tmp_path, "H-2026-0007\n")
+    code, calls, _ = run(tmp_path, "BTC tomorrow\n", refresh="broken")
+    assert code == 1
+    assert not any(c.startswith("hypothesis forecast") for c in calls)
+    _shadow(tmp_path / "eq", "H-2026-0012\n", name="shadow-equities.txt")
+    (tmp_path / "eq" / "home" / "desk" / "questions-equities.txt").write_text("SPY in 30 days\n")
+    code, calls, _ = run(
+        tmp_path / "eq", None, refresh="yahoo", extra_env={"QUANTLAB_DESK_ROUTINE": "equities"}
+    )
+    assert code == 0
+    assert calls[-1] == "hypothesis forecast H-2026-0012"

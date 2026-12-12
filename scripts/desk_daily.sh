@@ -18,6 +18,12 @@
 # evaluated gets a fresh live forecast; one that would need a new hypothesis stops at the
 # registration prompt and registers nothing. Ask it once by hand first.
 #
+# Shadow forecasts: $QUANTLAB_HOME/desk/shadow.txt (shadow-NAME.txt for a routine NAME)
+# lists hypothesis IDs, one per line. After the questions, each gets a live forecast
+# from its candidate model (`quantlab hypothesis forecast ID`), recorded for its track
+# record and never sent. Use it for a model the desk does not answer with, such as one
+# whose holdout was inconclusive, so its forward record keeps growing.
+#
 # Environment (all optional):
 #   QUANTLAB_HOME          the research record (default: <repo>/.quantlab)
 #   QUANTLAB_BIN           the quantlab command (default: <repo>/.venv/bin/quantlab)
@@ -77,9 +83,11 @@ fi
 DESK="$QUANTLAB_HOME/desk"
 if [ "$ROUTINE" = daily ]; then
   QUESTIONS="$DESK/questions.txt"
+  SHADOW="$DESK/shadow.txt"
   TAG=""
 else
   QUESTIONS="$DESK/questions-$ROUTINE.txt"
+  SHADOW="$DESK/shadow-$ROUTINE.txt"
   TAG="[$ROUTINE] "
 fi
 minutes() { echo $((10#${1%%:*} * 60 + 10#${1##*:})); }
@@ -326,6 +334,19 @@ send_digest() {  # one message summarising every answer of this run
         fi
       done
     done < "$QUESTIONS"
+    if [ -f "$SHADOW" ]; then
+      while IFS= read -r hid || [ -n "$hid" ]; do
+        case "$hid" in ''|'#'*) continue ;; esac
+        if ! [[ "$hid" =~ ^H-[0-9]{4}-[0-9]{4}$ ]]; then
+          problem "shadow line '$hid' is not a hypothesis ID (H-YYYY-NNNN); skipped"
+          continue
+        fi
+        echo "-- shadow forecast: $hid"
+        if ! "$QL" hypothesis forecast "$hid" < /dev/null; then
+          problem "shadow forecast of $hid failed"
+        fi
+      done < "$SHADOW"
+    fi
   fi
   if [ -s "$ANSWERS" ] && [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT" ]; then
     send_digest
