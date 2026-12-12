@@ -179,3 +179,13 @@ def test_the_cli_prints_the_message_and_reports_how(
     assert out.out.startswith("BTC desk")
     assert "digest: code (no model configured)" in out.err
     assert digest.main([]) == 2
+
+
+def test_live_forecast_numbers_are_shown_as_their_ids(tmp_path: Path) -> None:
+    folder = _folder(tmp_path, "c", "where BTC will be tomorrow", DAY, "H-2026-0008", "L8")
+    data = json.loads((folder / "answer.json").read_text())
+    data["live"] = {"live_id": 12}  # as the desk stores it
+    (folder / "answer.json").write_text(json.dumps(data))
+    msg, _ = digest.compose([folder], model="", url="")
+    assert "(L12)" in msg
+    assert "live forecasts L12)" in msg

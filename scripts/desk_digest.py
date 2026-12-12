@@ -80,7 +80,9 @@ def _headline(a: dict[str, Any]) -> str:
 def _live(a: dict[str, Any]) -> str:
     live = a.get("live") or {}
     lid = live.get("live_id") if isinstance(live, dict) else None
-    return str(lid) if lid else ""
+    if lid is None or lid == "":
+        return ""
+    return f"L{lid}" if str(lid).isdigit() else str(lid)  # the record stores 11 for L11
 
 
 def evidence(answers: Sequence[dict[str, Any]]) -> grounding.Evidence:
