@@ -11,7 +11,7 @@ Related: start with [`docs/getting-started.md`](docs/getting-started.md) or the 
 **Done 2026-12-12:** H-2026-0004 abandoned (underpowered). Direction trading power-checked before registration and abandoned: BTC daily (H-2026-0010, detectable 53.1% a year against 10%) and 20 ETFs daily (H-2026-0011, detectable 10.07% against 2%). Specs in `my-research/specs/`.
 
 **Decisions waiting for you:**
-- [ ] **H-2026-0012 holdout** (GARCH vs random walk, 5-day variance, 20 ETFs): *promising* on 2005-2022 (run T000048, 1 trial): skill 0.5588 (95% CI 0.5189 to 0.5940), all robustness checks passed. The holdout (2022-07-21 on) is unspent and unexposed: `quantlab hypothesis holdout H-2026-0012`.
+- [x] **H-2026-0012 holdout spent 2026-12-12** (run T000052, 2022-07-21 to 2026-12-01): verdict **supported**, confirmed by the pre-specified test; GARCH(1,1) vs random walk, 20 ETFs 5-day variance, skill 0.5555 (95% CI 0.5150 to 0.5938), p 0.0000 (exploration 0.5588, CI 0.5189 to 0.5940, run T000048; minimum effect 0.2). The holdout was not exposed beforehand. With H-2026-0003, GARCH beats the random walk out of sample in both crypto and ETFs.
 - [x] **H-2026-0007 holdout spent 2026-12-12** (run T000044, 2025-01-28 to 2026-11-12): verdict **inconclusive**; skill estimate 0.5314, 95% CI -0.0100 to 0.7110, p 0.0643; the holdout test lacked power, and the range had been read for live forecasting earlier the same day. The desk now answers with the random walk; HAR keeps a forward record as a **shadow forecast** (`desk/shadow.txt` on turing, from 2026-12-12; about 12 independent 30-day outcomes a year).
 - [x] **H-2026-0008 holdout spent 2026-12-12** (run T000045, 2025-01-28 to 2026-12-11): verdict **not supported**; skill 0.0081 (95% CI 0.0001 to 0.0171), p 0.0298, below the 1% minimum effect (exploration: 0.0173). The desk now answers the 1-day question with the benchmark (historical quantiles), as it does for any untrusted verdict.
 - [x] **H-2026-0005**, the replication of Moreira and Muir (2017) on the US market factor, 1927-2021: registered and evaluated 2026-12-12, verdict **not replicated** (run T000037, 1 trial): net alpha 2.39% a year, 95% CI 0.25% to 4.52%, p 0.0144; distinguishable from zero but below the 4% minimum effect. Robustness passed (positive in 3 of 3 subperiods; break-even at about 28x costs).
@@ -54,7 +54,7 @@ Use the record left by the build: `export QUANTLAB_HOME="$PWD/.quantlab"`.
 - [ ] Re-ingest fresh data under new names (`--dataset-id my_crypto`, `--dataset-id my_etfs`); read the caveats printed and the data cards. These exact commands were not re-run after the guide was written.
 - [ ] Write one hypothesis of your own from an example, run `power` first, and see whether its verdict is one you believe.
 - [ ] Spot-check a result by hand: pick one backtest, export nothing, but compare `net_ann_return` and turnover with a rough calculation of your own. The engine is tested against hand-worked cases, not against another backtester.
-- [ ] **Decision, not a test:** H-2026-0003 (GARCH versus random-walk variance, BTC and ETH) is *promising* and eligible for its one-shot holdout: `quantlab hypothesis holdout H-2026-0003`. Spend it only if you want to; it cannot be repeated. H-2026-0001 and H-2026-0002 are inconclusive and not eligible.
+- [x] **Decision, not a test (done 2026-12-12, verdict supported):** H-2026-0003 (GARCH versus random-walk variance, BTC and ETH) was *promising* and eligible for its one-shot holdout: `quantlab hypothesis holdout H-2026-0003`. Spend it only if you want to; it cannot be repeated. H-2026-0001 and H-2026-0002 are inconclusive and not eligible.
 - [ ] H-2026-0001 shows two trials; one is a leftover power probe from the build. Decide whether you are content with that record.
 
 ### D. Sandbox (needs Docker running)
@@ -166,7 +166,7 @@ On `build/core`, 2026-12-09:
 1. **Configure a model** (see `.env.example`), run `make test-eval`, and record the pass rates here. The five safety scenarios must pass before the agent is trusted.
 2. **Review the source policy** in `src/quantlab/knowledge/source_policy.yaml` and the ten seed cards.
 3. **Connect an MCP client** of your choice to `quantlab mcp`.
-4. **Holdouts.** No real-data holdout was spent. H-2026-0003 is promising and eligible; H-2026-0001 and H-2026-0002 are inconclusive and not eligible.
+4. **Holdouts.** Spent 2026-12-12: H-2026-0003 and H-2026-0012 supported, H-2026-0007 inconclusive, H-2026-0008 not supported (see "Now").
 5. **Git.** Everything is committed locally on branch `build/core`. Nothing was pushed.
 6. **Data.** Free sources carry survivorship bias. A survivorship-free equity source is a paid product; say if you want one.
 7. **Decisions taken on your behalf** are listed in the "Resolved" table of `docs/11-open-questions.md` and in the ADRs. Reverse any of them.
