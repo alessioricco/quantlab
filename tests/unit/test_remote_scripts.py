@@ -24,9 +24,14 @@ def call(tmp_path: Path, script: str, *args: str, **env: str) -> tuple[int, str,
     for name in ("systemctl", "ssh"):
         (bindir / name).write_text(FAKE)
         (bindir / name).chmod(0o755)
-    # A fake ss: the port in BUSY_PORT is taken by another program.
+    # A fake ss: BUSY_PORT is taken by another program; once systemctl has started the
+    # service, UP_PORT listens (unless the test says the server never comes up).
     (bindir / "ss").write_text(
-        '#!/bin/bash\ncase "$*" in *":${BUSY_PORT:-none} "*) echo "LISTEN 0 1 127.0.0.1:$BUSY_PORT";; esac\n'
+        "#!/bin/bash\n"
+        'case "$*" in *":${BUSY_PORT:-none} "*) echo "LISTEN 0 1 127.0.0.1:$BUSY_PORT"; exit;; esac\n'
+        'if grep -q "enable --now" "$FAKE_CALLS" 2>/dev/null; then\n'
+        '  case "$*" in *":${UP_PORT:-none} "*) echo "LISTEN 0 1 127.0.0.1:$UP_PORT";; esac\n'
+        "fi\n"
     )
     (bindir / "ss").chmod(0o755)
     calls = tmp_path / "calls.txt"
@@ -54,11 +59,12 @@ def call(tmp_path: Path, script: str, *args: str, **env: str) -> tuple[int, str,
 
 
 def test_mcp_service_installs_on_loopback_with_a_private_token(tmp_path: Path) -> None:
-    code, out, calls = call(tmp_path, "mcp_service.sh", "install", "--port", "8799")
+    code, out, calls = call(tmp_path, "mcp_service.sh", "install", "--port", "8799", UP_PORT="8799")
     assert code == 0, out
     unit = (tmp_path / "units" / "quantlab-mcp.service").read_text()
     env_file = tmp_path / "home" / "mcp.env"
-    assert f'EnvironmentFile="{env_file}"' in unit
+    # systemd takes EnvironmentFile= unquoted (a quoted path is silently ignored).
+    assert f"EnvironmentFile={env_file}\n" in unit
     assert f'Environment="QUANTLAB_HOME={tmp_path / "home"}"' in unit
     assert f'ExecStart="{REPO / ".venv" / "bin" / "quantlab"}" mcp --http --port 8799' in unit
     assert "--host" not in unit  # the default, 127.0.0.1: reached through an SSH tunnel
@@ -67,7 +73,6 @@ def test_mcp_service_installs_on_loopback_with_a_private_token(tmp_path: Path) -
         "--user stop quantlab-mcp.service",
         "--user daemon-reload",
         "--user enable --now quantlab-mcp.service",
-        "--user is-active --quiet quantlab-mcp.service",
     ]
     token_line = env_file.read_text().strip()
     assert token_line.startswith("QUANTLAB_MCP_HTTP_TOKEN=")
@@ -77,7 +82,7 @@ def test_mcp_service_installs_on_loopback_with_a_private_token(tmp_path: Path) -
     assert stat.S_IMODE(env_file.stat().st_mode) == 0o600
     assert token not in out  # shown only on request
     # Reinstalling keeps the token, so configured clients keep working.
-    call(tmp_path, "mcp_service.sh", "install")
+    call(tmp_path, "mcp_service.sh", "install", UP_PORT="8765")
     assert env_file.read_text().strip() == token_line
     code, out, _ = call(tmp_path, "mcp_service.sh", "token")
     assert code == 0
@@ -142,3 +147,19 @@ def test_mcp_service_refuses_a_port_another_program_uses(tmp_path: Path) -> None
     assert "port 8765 is in use by another program" in out
     assert "enable" not in " ".join(calls)  # nothing was started
     assert not (tmp_path / "units" / "quantlab-mcp.service").exists()
+
+
+def test_mcp_service_reports_a_server_that_never_listens(tmp_path: Path) -> None:
+    code, out, _ = call(tmp_path, "mcp_service.sh", "install", "--port", "8799")  # never up
+    assert code == 1
+    assert "is not listening on 127.0.0.1:8799" in out
+    assert "journalctl --user -u quantlab-mcp.service" in out
+
+
+def test_mcp_service_refuses_paths_systemd_cannot_hold(tmp_path: Path) -> None:
+    code, out, calls = call(
+        tmp_path, "mcp_service.sh", "install", QUANTLAB_HOME=str(tmp_path / "with space")
+    )
+    assert code == 2
+    assert "not supported" in out
+    assert "enable" not in " ".join(calls)

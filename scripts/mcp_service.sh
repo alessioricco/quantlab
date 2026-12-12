@@ -41,7 +41,8 @@ case "${1:-}" in
       die "--port needs a number from 1024 to 65535"
     mkdir -p "$QHOME"
     QHOME="$(cd "$QHOME" && pwd)"
-    case "$QHOME$REPO" in *[%\"\\]*) die "paths containing %, \" or \\ are not supported by systemd units" ;; esac
+    # systemd reads % as a specifier, and EnvironmentFile= takes an unquoted path.
+    case "$QHOME$REPO" in *[%\"\\\ ]*) die "paths containing spaces, %, \" or \\ are not supported by systemd units" ;; esac
     # Our own server (on a reinstall) must not count as "another program".
     systemctl --user stop "$UNIT" 2> /dev/null
     if command -v ss > /dev/null && ss -ltn "( sport = :$port )" | grep -q LISTEN; then
@@ -60,7 +61,7 @@ case "${1:-}" in
 Description=quantlab MCP server (127.0.0.1:$port)
 
 [Service]
-EnvironmentFile="$env_file"
+EnvironmentFile=$env_file
 Environment="QUANTLAB_HOME=$QHOME"
 ExecStart="$REPO/.venv/bin/quantlab" mcp --http --port $port
 Restart=on-failure
@@ -70,9 +71,17 @@ WantedBy=default.target
 UNIT_EOF
     systemctl --user daemon-reload && systemctl --user enable --now "$UNIT" ||
       { echo "mcp_service.sh: systemctl could not start $UNIT" >&2; exit 1; }
-    sleep "${QUANTLAB_MCP_START_WAIT:-4}" # a server that cannot start exits within seconds
-    systemctl --user is-active --quiet "$UNIT" ||
-      { echo "mcp_service.sh: the server did not stay up; see: journalctl --user -u $UNIT" >&2; exit 1; }
+    # "active" is not enough: systemd restarts a failing server, which looks active in
+    # between. Wait until the port is actually listening.
+    up=0
+    for _ in $(seq 0 "${QUANTLAB_MCP_START_WAIT:-20}"); do
+      if ss -ltn "( sport = :$port )" | grep -q LISTEN; then up=1; break; fi
+      [ "${QUANTLAB_MCP_START_WAIT:-20}" = 0 ] || sleep 1
+    done
+    [ "$up" = 1 ] || {
+      echo "mcp_service.sh: the server is not listening on 127.0.0.1:$port; see: journalctl --user -u $UNIT" >&2
+      exit 1
+    }
     echo "the MCP server runs on 127.0.0.1:$port of this machine, path /mcp"
     echo "  token: scripts/mcp_service.sh token (kept in $env_file)"
     ;;
