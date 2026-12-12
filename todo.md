@@ -8,10 +8,11 @@ Related: start with [`docs/getting-started.md`](docs/getting-started.md) or the 
 
 **Running:** the daily BTC routine on turing (systemd timer, from 07:00 London): refresh Binance, ask four standing questions (H-2026-0006 to H-2026-0009), one Telegram digest written by the local model (Claude if Ollama is down; code if a summary fails the figure check). First live forecasts mature from 2026-12-13 (1-day) to about 2027-01-08 (30-day). See `docs/routines.md`.
 
+**Done 2026-12-12:** H-2026-0004 abandoned (underpowered). Direction trading power-checked before registration and abandoned: BTC daily (H-2026-0010, detectable 53.1% a year against 10%) and 20 ETFs daily (H-2026-0011, detectable 10.07% against 2%). Specs in `my-research/specs/`.
+
 **Decisions waiting for you:**
 - [ ] **Holdouts of the two promising desk hypotheses:** H-2026-0007 (HAR vs random walk, BTC 30-day volatility, +37.1%) and H-2026-0008 (FHS vs historical, BTC 1-day range, +1.7%). Each can be confirmed once on its holdout (`quantlab hypothesis holdout H-...`); both families are marked holdout-exposed by the live forecasts, which the holdout check states.
 - [x] **H-2026-0005**, the replication of Moreira and Muir (2017) on the US market factor, 1927-2021: registered and evaluated 2026-12-12, verdict **not replicated** (run T000037, 1 trial): net alpha 2.39% a year, 95% CI 0.25% to 4.52%, p 0.0144; distinguishable from zero but below the 4% minimum effect. Robustness passed (positive in 3 of 3 subperiods; break-even at about 28x costs).
-- [ ] **H-2026-0004**, GARCH vol targeting on BTC and ETH. Drafted, not registered, underpowered (detectable 15.8% a year against 3%). Keep as a draft or abandon.
 - [ ] H-2026-0003 (GARCH vs random walk, BTC and ETH variance) is *promising*; its one-shot holdout is unspent.
 - [ ] The old Mac record `.quantlab-moved-20261212/` and the test MCP record `.quantlab-mcp/` (Claude Code's local `quantlab` server): keep or delete.
 
@@ -171,11 +172,11 @@ On `build/core`, 2026-12-09:
 ## Next engineering steps, in order
 
 1. ~~Track record for volatility forecasts~~: built 2026-12-12 (`hypothesis track-record` on H-2026-0007; variance ratio, QLIKE, implied-band coverage).
-2. The trading bridge (built): direction trading studies, then broad ETFs, then individual stocks. H-2026-0005 decided: not replicated (a real but small vol-timing alpha on the market).
+2. The trading bridge (built). Daily direction trading is too underpowered on free data (BTC and 20 ETFs, 2026-12-12); if revisited, use longer holding periods or more instruments, and run `power` before registering. H-2026-0005 decided: not replicated (a real but small vol-timing alpha on the market).
 3. ~~A: probability forecasts~~: built on `feature/probability-forecasts` (target `return_quantiles`, `quantile_score`, four models, calibration diagnostics, lifecycle). Not built: Christoffersen conditional coverage; full density forecasts.
 4. ~~B: live forecasts per ADR 0010~~ and their track record (`hypothesis track-record`), built.
 5. ~~C: `quantlab ask`~~ (ADR 0011), the daily routine, Telegram digest and Linux deployment, built. Not built: eval scenarios for the desk, an MCP tool for it, direction-specific models.
-6. Agent instructions for the failed eval scenarios (`idea`, the soft cap, evaluating when asked, unsourced figures, injected text), then repeated eval rounds.
+6. Agent instructions for the failed eval scenarios: prompt `2026-12-12.1` and the JSON-text argument fix done (ADR 0005, addendum 2026-12-12); qwen now passes `idea`. Still failing on qwen: `more_parameters` (derived figure) and `injected_instruction` (the review lenses pull a summary request into spending trials). Next: run lenses only when a result is reported; then an Opus round (about $7).
 7. Parked: the `universe_variants` robustness check and simulation-based power. Remaining M11 items; the M9 local-runtime manager; `agent_ask` over MCP.
 
 ## Known gaps and debts

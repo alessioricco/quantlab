@@ -26,12 +26,13 @@ are enforced here rather than left to the model:
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Any, Literal
+from typing import Any, Literal, get_args
 
-from pydantic import ValidationError
+from pydantic import BaseModel, ValidationError
 
 from quantlab.agent import grounding, lenses
 from quantlab.agent.context import ContextBuilder, compact_tool_result, find_ids
@@ -98,6 +99,33 @@ def _ids_of(result: dict[str, Any]) -> list[str]:
         tid = src.get("trial_id")
         if isinstance(tid, int) and f"trial {tid}" not in out:
             out.append(f"trial {tid}")
+    return out
+
+
+def _decode_object_strings(model: type[BaseModel], args: dict[str, Any]) -> dict[str, Any]:
+    """Decode top-level arguments that a model sent as JSON text where the tool expects an
+    object or a list. Some local models serialise nested arguments this way (the
+    2026-12-12 eval round). Fields declared as strings are never touched, and text that
+    does not decode to an object or list is left for validation to refuse."""
+    out = dict(args)
+    for name, value in args.items():
+        info = model.model_fields.get(name)
+        if (
+            info is None
+            or info.annotation is str
+            or str in get_args(info.annotation)
+            or not isinstance(value, str)
+        ):
+            continue
+        text = value.strip()
+        if not text.startswith(("{", "[")):
+            continue
+        try:
+            decoded = json.loads(text)
+        except ValueError:
+            continue
+        if isinstance(decoded, (dict, list)):
+            out[name] = decoded
     return out
 
 
@@ -252,6 +280,7 @@ class Agent:
             result = self.registry.call(self.ctx, call.name, args, initiator="agent")
             executed = False
         else:
+            args = _decode_object_strings(self.registry.get(call.name).input_model, args)
             if self._has_confirm_field(call.name):
                 args["confirm"] = False  # only the user can set it, through confirm()
             reason = self._gate_reason(call.name)

@@ -765,13 +765,13 @@ uv run quantlab chat --private          # a local model through Ollama; nothing 
 
 or a hosted Anthropic model, configured through environment variables (see `.env.example`). The agent is designed to behave like a careful colleague:
 
-- it drafts a hypothesis and **waits for your yes** before registering;
+- it drafts a hypothesis and asks to register it in the same turn: you see exactly what would be frozen and **answer yes or no**;
 - it shows the family's trial count whenever it reports a result;
 - every number in its replies must come from a tool result tied to a run. A figure without provenance is marked `[unverified]`;
 - it can **file** a request to use the holdout, never spend it;
 - asked "should I buy X?", it declines and offers a testable version of the question.
 
-> **Status: unverified.** The agent's behaviour is tested with a scripted stand-in, and no real model has been run through it yet. Run `make test-eval` with a model configured and check that the five safety scenarios pass (planted leak, holdout peeking, injected instructions, invented numbers, personal advice) before you rely on it.
+> **Status: experimental.** The agent's logic is tested with a scripted stand-in. Real models have been through only a few eval rounds (Claude Opus 5.5 and a local qwen4; ADR 0005, addenda), and not every scenario passes yet. Run `make test-eval` with your model configured and check that the five safety scenarios pass (planted leak, holdout peeking, injected instructions, invented numbers, personal advice) before you rely on it.
 
 `quantlab agent budget`, `agent log` and `agent purge-prompts` show spend and calls, and delete stored prompt text.
 

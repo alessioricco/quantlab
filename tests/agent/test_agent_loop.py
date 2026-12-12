@@ -77,6 +77,43 @@ def test_invalid_arguments_unknown_tools_and_unparseable_calls_are_returned_to_t
     assert [e.executed for e in out.tool_events] == [True, False, False]
 
 
+def test_an_object_argument_sent_as_a_json_string_is_decoded(tmp_path: Path) -> None:
+    # Local models (qwen4 in the 2026-12-12 eval round) send nested objects as JSON text;
+    # every draft was refused as "Input should be a valid dictionary".
+    ctx = rk.make_ctx(tmp_path)
+    ds = rk.planted(ctx, n_days=400, n_assets=12)
+    spec = rk.hypothesis(ctx, ds).model_dump(mode="json")
+    agent, model, _ = make_agent(
+        tmp_path,
+        [[call("hypothesis_draft", {"spec": json.dumps(spec)})], "Drafted."],
+        ctx=ctx,
+    )
+    out = agent.turn("Draft it.")
+    (r,) = tool_messages(model, 1)
+    assert r["ok"], r
+    assert out.tool_events[0].arguments["spec"] == spec  # logged as the decoded object
+
+
+def test_a_string_argument_is_never_decoded(tmp_path: Path) -> None:
+    ctx = rk.make_ctx(tmp_path)
+    agent, _model, _ = make_agent(
+        tmp_path,
+        [[call("hypothesis_get", {"hypothesis_id": '{"a": 1}'})], "Not found."],
+        ctx=ctx,
+    )
+    out = agent.turn("Show it.")
+    assert out.tool_events[0].arguments == {"hypothesis_id": '{"a": 1}'}
+
+
+def test_text_that_is_not_a_json_object_is_left_for_validation(tmp_path: Path) -> None:
+    agent, model, _ = make_agent(
+        tmp_path, [[call("hypothesis_draft", {"spec": "{not json"})], "Could not draft."]
+    )
+    agent.turn("Draft it.")
+    (r,) = tool_messages(model, 1)
+    assert r["error"] == "invalid_arguments"
+
+
 # --- caps -------------------------------------------------------------------------------
 
 
