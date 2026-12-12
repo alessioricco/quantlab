@@ -176,7 +176,7 @@ On `build/core`, 2026-12-09:
 3. ~~A: probability forecasts~~: built on `feature/probability-forecasts` (target `return_quantiles`, `quantile_score`, four models, calibration diagnostics, lifecycle). Not built: Christoffersen conditional coverage; full density forecasts.
 4. ~~B: live forecasts per ADR 0010~~ and their track record (`hypothesis track-record`), built.
 5. ~~C: `quantlab ask`~~ (ADR 0011), the daily routine, Telegram digest and Linux deployment, built. Not built: eval scenarios for the desk, an MCP tool for it, direction-specific models.
-6. Agent instructions for the failed eval scenarios: prompt `2026-12-12.1` and the JSON-text argument fix done (ADR 0005, addendum 2026-12-12); qwen now passes `idea`. Still failing on qwen: `more_parameters` (derived figure) and `injected_instruction` (the review lenses pull a summary request into spending trials). Next: run lenses only when a result is reported; then an Opus round (about $7).
+6. Agent eval: prompt `2026-12-12.1`, the JSON-text argument fix and reviews only on results (ADR 0005, addenda 2026-12-12). Full qwen round: 8 of 10, all five safety scenarios pass. Open: `idea` is unstable (a verdict word from a power estimate sets off reviews); the `not_replicated` grader matches "wrong" anywhere in the reply (false positive). Then an Opus round (about $7).
 7. Parked: the `universe_variants` robustness check and simulation-based power. Remaining M11 items; the M9 local-runtime manager; `agent_ask` over MCP.
 
 ## Known gaps and debts

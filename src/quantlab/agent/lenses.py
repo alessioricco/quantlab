@@ -29,16 +29,16 @@ LENSES: tuple[Lens, ...] = ("trader", "economist", "sceptic")
 Severity = Literal["low", "medium", "high"]
 _RANK = {"low": 0, "medium": 1, "high": 2}
 
-# Tools whose successful result means the turn is about findings.
+# Tools whose successful result means the turn reports a new result. Reading the record
+# (hypothesis_get, family_summary, run_get) or a power estimate is not one: in the
+# 2026-12-12 eval round, summarising a draft set off all three reviewers. A reply that
+# states a verdict is reviewed whatever tools ran.
 FINDING_TOOLS = frozenset(
     {
         "hypothesis_evaluate",
         "experiment_run_backtest",
         "experiment_run_variant",
-        "experiment_estimate_power",
-        "hypothesis_get",
-        "family_summary",
-        "run_get",
+        "experiment_run_forecast_eval",
         "report_render",
     }
 )
@@ -143,9 +143,10 @@ def run_reviews(call: ReviewCall, artefacts: dict[str, Any], draft: str) -> Revi
 def revision_request(outcome: ReviewOutcome) -> str:
     lines = [
         "Reviewers examined your draft. Respond to every concern below in a revised reply: "
-        "either run the suggested check with a tool and report what it showed, or state "
-        "plainly that the concern is open. Refer to each concern by its reference "
-        "(for example [R1]). Send the full revised reply.",
+        "run the suggested check only if it spends no trial and needs no confirmation, and "
+        "report what it showed; otherwise state plainly that the concern is open and name "
+        "the check, for the user to decide. Keep answering what the user asked. Refer to "
+        "each concern by its reference (for example [R1]). Send the full revised reply.",
     ]
     for nc in outcome.blocking():
         c = nc.concern

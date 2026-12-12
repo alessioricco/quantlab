@@ -36,8 +36,8 @@ The orchestrator's instructions describe the four lenses from `01-product.md` an
 - Input: the hypothesis spec, the experiment spec, the result summary, the data cards, the family trial history, and the draft reply.
 - Output schema: `{ lens, concerns: [{ severity, claim, evidence_needed, suggested_check }], verdict_consistency: ok | overstated | understated }`.
 - The **sceptic** review should, where the routing table allows, use a different model from the orchestrator, and it does not see the orchestrator's reasoning, only the artefacts and the draft.
-- The orchestrator must respond to each concern of severity medium or above: run the suggested check, or state in the reply that it is open. The reply shows a short "review" section.
-- Reviews are skipped for small talk and simple factual or how-to answers.
+- The orchestrator must respond to each concern of severity medium or above: run the suggested check if it spends no trial and needs no confirmation, or state in the reply that it is open and name the check for the user to decide. It keeps answering what the user asked. The reply shows a short "review" section.
+- Reviews run when the turn produced a result (evaluation, backtest, variant, forecast evaluation, report) or the reply states a verdict. Reading the record, a power estimate, small talk and how-to answers skip them (2026-12-12: summarising a draft used to set off all three reviews, which then led the agent to spend trials).
 
 ## Grounding check
 
