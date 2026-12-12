@@ -10,7 +10,7 @@ Related: start with [`docs/getting-started.md`](docs/getting-started.md) or the 
 
 **Decisions waiting for you:**
 - [ ] **Holdouts of the two promising desk hypotheses:** H-2026-0007 (HAR vs random walk, BTC 30-day volatility, +37.1%) and H-2026-0008 (FHS vs historical, BTC 1-day range, +1.7%). Each can be confirmed once on its holdout (`quantlab hypothesis holdout H-...`); both families are marked holdout-exposed by the live forecasts, which the holdout check states.
-- [ ] **H-2026-0005**, the replication of Moreira and Muir (2017) on the US market factor, 1927-2021 (`examples/ff_market_vol_timing_replication.yaml`). Minimum effect 4% a year; power adequate (detectable 3.5%). Drafted, not registered.
+- [ ] **H-2026-0005**, the replication of Moreira and Muir (2017) on the US market factor, 1927-2021 (`examples/ff_market_vol_timing_replication.yaml`). Minimum effect 4% a year; power adequate (detectable 3.52% on 24,954 observations, rechecked on turing). **Registered 2026-12-12** (frozen); next: evaluate it (`quantlab hypothesis evaluate H-2026-0005`), one counted trial.
 - [ ] **H-2026-0004**, GARCH vol targeting on BTC and ETH. Drafted, not registered, underpowered (detectable 15.8% a year against 3%). Keep as a draft or abandon.
 - [ ] H-2026-0003 (GARCH vs random walk, BTC and ETH variance) is *promising*; its one-shot holdout is unspent.
 - [ ] The old Mac record `.quantlab-moved-20261212/` and the test MCP record `.quantlab-mcp/` (Claude Code's local `quantlab` server): keep or delete.
