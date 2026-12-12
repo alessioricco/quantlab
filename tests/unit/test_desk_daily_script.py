@@ -19,7 +19,10 @@ exit 0
 
 
 def run(
-    tmp_path: Path, questions: str | None, refresh: str = "binance"
+    tmp_path: Path,
+    questions: str | None,
+    refresh: str = "binance",
+    extra_env: dict[str, str] | None = None,
 ) -> tuple[int, list[str], str]:
     home = tmp_path / "home"
     (home / "desk").mkdir(parents=True, exist_ok=True)
@@ -35,6 +38,7 @@ def run(
         "QUANTLAB_BIN": str(fake),
         "QUANTLAB_DESK_REFRESH": refresh,
         "CALLS": str(calls),
+        **(extra_env or {}),
     }
     res = subprocess.run([str(SCRIPT)], env=env, input="y\n", text=True, timeout=60, check=False)
     log = "".join(p.read_text() for p in sorted((home / "logs").glob("desk-daily-*.log")))
@@ -75,3 +79,47 @@ def test_a_refresh_entry_can_name_its_dataset(tmp_path: Path) -> None:
         "data yahoo",
         "data yahoo --dataset-id yahoo_crypto_daily",
     ]
+
+
+def test_a_day_already_done_is_skipped_so_extra_starts_are_harmless(tmp_path: Path) -> None:
+    code, calls, _ = run(tmp_path, "q in 1 day\n")
+    assert code == 0
+    assert len(calls) == 2
+    markers = list((tmp_path / "home" / "logs").glob("desk-daily-*.done"))
+    assert len(markers) == 1
+    # A second start the same UTC day (login, hourly retry) does nothing.
+    code, calls, log = run(tmp_path, "q in 1 day\n")
+    assert code == 0
+    assert len(calls) == 2
+    assert "already done today" in log
+    # Forcing it runs again.
+    code, calls, _ = run(tmp_path, "q in 1 day\n", extra_env={"QUANTLAB_DESK_FORCE": "1"})
+    assert code == 0
+    assert len(calls) == 4
+
+
+def test_a_failed_refresh_leaves_the_day_open_for_a_retry(tmp_path: Path) -> None:
+    code, calls, _ = run(tmp_path, "q in 1 day\n", refresh="broken")
+    assert code == 1
+    assert not list((tmp_path / "home" / "logs").glob("*.done"))
+    code, calls, _ = run(tmp_path, "q in 1 day\n")
+    assert code == 0
+    assert calls[-2:] == ["data binance", "ask q in 1 day --no-model"]
+
+
+def test_a_question_that_needs_a_yes_does_not_cause_hourly_repeats(tmp_path: Path) -> None:
+    # The data was fresh, so retrying cannot help: the day is done, the exit still 1.
+    code, _, _log = run(tmp_path, "a broken question\n")
+    assert code == 1
+    assert list((tmp_path / "home" / "logs").glob("*.done"))
+
+
+def test_the_launchd_template_also_starts_at_login_and_retries_hourly() -> None:
+    import plistlib
+
+    plist = SCRIPT.parent / "launchd" / "com.quantlab.desk-daily.plist"
+    spec = plistlib.loads(plist.read_bytes())
+    assert spec["RunAtLoad"] is True
+    assert spec["StartInterval"] == 3600
+    assert spec["StartCalendarInterval"] == {"Hour": 7, "Minute": 0}
+    assert spec["ProgramArguments"] == ["__REPO__/scripts/desk_daily.sh"]

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Runs scripts/desk_daily.sh every day at 07:00 local time (after the 00:00 UTC close of
-     the daily crypto bar in Europe and the Americas). Install, from the repository:
+     the daily crypto bar in Europe and the Americas), and also at login and every hour, so
+     a day missed while the Mac was off is caught up after the next start. The script runs
+     once per UTC day; the extra starts exit at once. (A LaunchAgent needs you logged in.)
+     Install, from the repository:
        sed "s#__REPO__#$PWD#g" scripts/launchd/com.quantlab.desk-daily.plist \
          > ~/Library/LaunchAgents/com.quantlab.desk-daily.plist
        launchctl load ~/Library/LaunchAgents/com.quantlab.desk-daily.plist
@@ -14,6 +17,10 @@
   <array>
     <string>__REPO__/scripts/desk_daily.sh</string>
   </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>StartInterval</key>
+  <integer>3600</integer>
   <key>StartCalendarInterval</key>
   <dict>
     <key>Hour</key>
