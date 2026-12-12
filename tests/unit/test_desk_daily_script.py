@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+import sys
 from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "desk_daily.sh"
@@ -17,6 +18,7 @@ case "$*" in *broken*) exit 1 ;; esac
 if [ "$1" = ask ]; then  # like quantlab ask: one report folder per answer
   d="$(mktemp -d "$QUANTLAB_HOME/desk/20261212-000000-answer-XXXXXX")"
   printf 'Answer to: %s\nThe middle 80%% runs from 1 to 2.\n' "$2" > "$d/answer.md"
+  "$QUANTLAB_PYTHON" -c 'import json, sys; json.dump({"status": "answered", "question": {"text": sys.argv[1]}, "instrument": "BTCUSDT", "hypothesis_id": "H-2026-0001", "verdict": "promising", "figures": {}, "live": {"live_id": "L1"}, "answer": "- Answer to: " + sys.argv[1] + "\\n- The middle 80% runs from 1 to 2."}, open(sys.argv[2], "w"))' "$2" "$d/answer.json"
 fi
 exit 0
 """
@@ -69,6 +71,7 @@ def run(
         **os.environ,
         "PATH": f"{bindir}:{os.environ['PATH']}",
         "TG_CALLS": str(tmp_path / "telegram.txt"),
+        "QUANTLAB_PYTHON": sys.executable,  # the repository's Python, for desk_digest.py
         "QUANTLAB_HOME": str(home),
         "QUANTLAB_BIN": str(fake),
         "QUANTLAB_DESK_REFRESH": refresh,
@@ -172,7 +175,10 @@ def test_without_a_notify_file_nothing_is_sent(tmp_path: Path) -> None:
 
 
 def test_each_answer_is_sent_to_telegram_and_the_token_stays_secret(tmp_path: Path) -> None:
-    _conf(tmp_path, f"# telegram\nTELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=-100123\n")
+    _conf(
+        tmp_path,
+        f"# telegram\nTELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=-100123\nTELEGRAM_FORMAT=each\n",
+    )
     code, _, log = run(tmp_path, "BTC tomorrow\nBTC in a week\n")
     assert code == 0, log
     sent = _sent(tmp_path)
@@ -241,7 +247,7 @@ def test_bad_or_exposed_settings_are_refused(tmp_path: Path) -> None:
 
 
 def test_a_long_answer_is_cut_to_telegrams_limit(tmp_path: Path) -> None:
-    _conf(tmp_path, f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=42\n")
+    _conf(tmp_path, f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=42\nTELEGRAM_FORMAT=each\n")
     code, _, log = run(tmp_path, "BTC " + "very " * 1200 + "long\n")
     assert code == 0, log
     (sent,) = _sent(tmp_path)
@@ -274,7 +280,8 @@ def test_a_named_routine_has_its_own_questions_log_marker_and_chat(tmp_path: Pat
     assert "chat_id=1" in daily_msg
     assert "[daily]" not in daily_msg
     assert "chat_id=2" in equities_msg
-    assert "[equities] SPY volatility in 30 days" in equities_msg
+    assert "[equities]" in equities_msg
+    assert "SPY volatility in 30 days" in equities_msg
 
 
 def test_a_routine_name_is_checked(tmp_path: Path) -> None:
@@ -314,3 +321,50 @@ def test_hourly_starts_before_the_scheduled_time_do_nothing(tmp_path: Path) -> N
     bad = {"QUANTLAB_DESK_NOT_BEFORE": "7am"}
     code, _, _ = run(tmp_path / "bad", "q\n", extra_env=bad)
     assert code == 2
+
+
+def test_by_default_one_digest_message_summarises_all_answers(tmp_path: Path) -> None:
+    _conf(tmp_path, f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=42\n")
+    code, _, log = run(tmp_path, "BTC tomorrow\nBTC in a week\n")
+    assert code == 0, log
+    (msg,) = _sent(tmp_path)  # one message, not one per question
+    assert "BTC desk" in msg
+    assert "BTC tomorrow" in msg
+    assert "BTC in a week" in msg
+    assert "not investment advice" in msg
+    assert "digest: code (no model configured)" in log
+    assert log.count("-- telegram: sent") == 1
+
+
+def test_the_digest_model_must_be_local_and_its_failure_falls_back(tmp_path: Path) -> None:
+    _conf(
+        tmp_path,
+        f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=42\n"
+        "DIGEST_MODEL=qwen4:35b-a3b-q4_K_M\nDIGEST_URL=https://api.example.com/v1\n",
+    )
+    code, _, log = run(tmp_path, "BTC tomorrow\nBTC in a week\n")
+    assert code == 1
+    assert "digest failed" in log
+    assert "only a local model" in log
+    assert len(_sent(tmp_path)) == 3  # each answer on its own, then the problem notice
+    # An unreachable local model is not a failure: code writes the summary instead.
+    _conf(
+        tmp_path / "down",
+        f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=42\n"
+        "DIGEST_MODEL=qwen4:35b-a3b-q4_K_M\nDIGEST_URL=http://127.0.0.1:9/v1\n",
+    )
+    code, _, log = run(tmp_path / "down", "BTC tomorrow\n")
+    assert code == 0, log
+    assert "digest: code (the model was not reachable" in log
+    assert len(_sent(tmp_path / "down")) == 1
+
+
+def test_digest_settings_are_checked(tmp_path: Path) -> None:
+    _conf(
+        tmp_path,
+        f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=42\nTELEGRAM_FORMAT=weekly\nDIGEST_MODEL=a b\n",
+    )
+    code, _, log = run(tmp_path, "BTC tomorrow\n")
+    assert code == 1
+    assert "TELEGRAM_FORMAT must be digest or each" in log
+    assert "DIGEST_MODEL is not a model name" in log

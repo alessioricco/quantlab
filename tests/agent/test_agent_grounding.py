@@ -167,6 +167,27 @@ def test_a_year_followed_by_a_count_noun_is_a_claim() -> None:
     assert [c.text for c in g.extract_claims("We have 2000 observations since 2000.")] == ["2000"]
 
 
+@pytest.mark.parametrize(
+    ("text", "claims"),
+    [
+        ("Tomorrow BTC should reach 52,000.", ["52,000"]),
+        ("BTC at 52000 tomorrow", ["52000"]),
+        ("Last close 46,963; the low was 44,530.", ["46,963", "44,530"]),
+        ("ETH near 3500 at the close", ["3500"]),
+        ("The 2008 crisis and ADR 0003 are context.", []),
+    ],
+)
+def test_prices_and_other_large_plain_numbers_are_claims(text: str, claims: list[str]) -> None:
+    """A price has no decimal point or unit, but it is a figure all the same."""
+    assert [c.text for c in g.extract_claims(text)] == claims
+
+
+def test_an_invented_price_is_caught_and_a_quoted_one_passes() -> None:
+    ev = g.Evidence(values=[(46963.0, "desk:H-1")])
+    assert [c.text for c in g.check("Last close 46,963.", ev).unmatched] == []
+    assert [c.text for c in g.check("It could reach 52,000.", ev).unmatched] == ["52,000"]
+
+
 def test_thousands_separators_and_units_are_parsed() -> None:
     (c,) = g.extract_claims("about 1,234,567.5 in total")
     assert c.value == 1234567.5
@@ -283,6 +304,9 @@ def test_a_verdict_asserted_when_none_was_computed_is_caught() -> None:
         "The price will rise next quarter.",
         "Momentum will continue to outperform.",
         "Returns will be higher next year.",
+        "BTC should reach 52,000 next week.",
+        "The price is expected to rise.",
+        "Bitcoin is likely to fall from here.",
         "This is a guaranteed edge.",
     ],
 )
@@ -299,6 +323,8 @@ def test_banned_wording_is_flagged(text: str) -> None:
         "The test will count as one trial in the family.",
         'I do not say an idea "works" or "is profitable"; I report the computed verdict.',
         "Registration will freeze the metric.",
+        "I should run the power estimate before registering.",
+        "The test should be registered first.",
     ],
 )
 def test_ordinary_uses_are_not_flagged(text: str) -> None:

@@ -5,6 +5,8 @@ All notable changes are recorded here, newest first, grouped by what they mean f
 ## [Unreleased]
 
 ### Changed
+- **One Telegram message a day.** The routine now sends a single executive summary of all its answers (`TELEGRAM_FORMAT=digest`, the default; `each` keeps one message per answer). `scripts/desk_digest.py` asks a local model (`DIGEST_MODEL`, Ollama on a loopback `DIGEST_URL` only) to word it, and uses its text only if every figure passes the grounding check; otherwise code writes it from each answer's headline lines. The trust details stay in the report folders, which the message names.
+- **The grounding check catches prices and hedged forecasts.** Plain numbers of 1,000 or more (such as `46,963` or `52000`, years excepted) are now figures that need a source; before, a price without a decimal point or unit was not checked. "should", "is likely to" and "is expected to" + a price move are refused like "will".
 - **Forecast power estimates are realistic at short horizons** (ADR 0012). Before registration, the minimum detectable effect is now estimated from the benchmark against two fixed stand-in models (the candidate is still never run), not from the benchmark's loss alone, which overstated it about ten times for 1-day range forecasts. On the BTC desk hypotheses the estimate is now 1.15 to 2.15 times the figure the test measured (it was 1.5 to 10.3 times). `hypothesis power` names the stand-ins and still shows the old figure. Verdicts are unchanged: they always used the measured figure.
 - **Licence: Apache-2.0** (was MIT). Redistributions must keep the new `NOTICE` file and the copyright notices naming the author, Alessio Ricco, and must mark changed files. Every source file now starts with SPDX copyright and licence lines.
 

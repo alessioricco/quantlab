@@ -43,18 +43,25 @@
 # your yes does not (retrying cannot answer it). Problems are notified at most once a day.
 #
 # Telegram (optional, a function of this script, not of quantlab): if the notify file
-# exists, each answer is also sent (prefixed [NAME] for routines other than daily), as plain text, to a Telegram chat when it is ready,
-# and a short notice when the run had problems. The report folders are written as
-# before. The file holds KEY=VALUE lines ('#' comments); it is read, never executed:
+# exists, the run's answers are also sent, as plain text, to a Telegram chat (prefixed
+# [NAME] for routines other than daily), and a short notice when the run had problems.
+# The report folders are written as before. By default one message, an executive
+# summary of all answers, is sent at the end (scripts/desk_digest.py): a local model
+# words it if its figures pass quantlab's grounding check, otherwise code does. The
+# file holds KEY=VALUE lines ('#' comments); it is read, never executed:
 #   TELEGRAM_BOT_TOKEN=123456:ABC...   from @BotFather
 #   TELEGRAM_CHAT_ID=123456789         your chat with the bot (see getUpdates)
 #   TELEGRAM_SEND_FAILURES=yes         yes (default) or no
+#   TELEGRAM_FORMAT=digest             digest (default: one summary) or each (one per answer)
+#   DIGEST_MODEL=qwen4:35b-a3b-q4_K_M  a local model for the summary (empty: code writes it)
+#   DIGEST_URL=http://127.0.0.1:11434/v1   its OpenAI-compatible URL; loopback only
 # Keep it private (chmod 600). The token is passed to curl on stdin, never on its
 # command line, and never written to the log.
 set -u
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 export QUANTLAB_HOME="${QUANTLAB_HOME:-$REPO/.quantlab}"
 QL="${QUANTLAB_BIN:-$REPO/.venv/bin/quantlab}"
+PY="${QUANTLAB_PYTHON:-$REPO/.venv/bin/python}"
 ROUTINE="${QUANTLAB_DESK_ROUTINE:-daily}"
 if ! printf '%s' "$ROUTINE" | grep -Eq '^[a-z0-9][a-z0-9-]{0,39}$'; then
   echo "desk_daily.sh: bad routine name '$ROUTINE' (lower-case letters, digits, '-')" >&2
@@ -100,7 +107,6 @@ if [ -n "$NOT_BEFORE" ] && [ "${QUANTLAB_DESK_FORCE:-0}" != "1" ]; then
 fi
 refreshed=1
 PROBLEMS="$(mktemp "${TMPDIR:-/tmp}/desk-problems.XXXXXX")"
-trap 'rm -f "$PROBLEMS"' EXIT
 
 problem() {  # log a problem and remember it for the failure notice
   echo "!! $*"
@@ -111,6 +117,9 @@ problem() {  # log a problem and remember it for the failure notice
 TG_TOKEN=""
 TG_CHAT=""
 TG_FAILURES=yes
+TG_FORMAT=digest
+DIGEST_MODEL=""
+DIGEST_URL="http://127.0.0.1:11434/v1"
 read_notify() {  # parse the notify file without executing it
   [ -f "$NOTIFY" ] || return 0
   case "$(ls -l "$NOTIFY" | cut -c5-10)" in
@@ -126,6 +135,9 @@ read_notify() {  # parse the notify file without executing it
       TELEGRAM_BOT_TOKEN) TG_TOKEN="$value" ;;
       TELEGRAM_CHAT_ID) TG_CHAT="$value" ;;
       TELEGRAM_SEND_FAILURES) TG_FAILURES="$value" ;;
+      TELEGRAM_FORMAT) TG_FORMAT="$value" ;;
+      DIGEST_MODEL) DIGEST_MODEL="$value" ;;
+      DIGEST_URL) DIGEST_URL="$value" ;;
       *) echo "!! notify.conf: unknown setting $key (ignored)" ;;
     esac
   done < "$NOTIFY"
@@ -140,6 +152,14 @@ read_notify() {  # parse the notify file without executing it
   fi
   if [ -n "$TG_TOKEN" ] && [ -z "$TG_CHAT" ]; then
     problem "notify.conf: TELEGRAM_CHAT_ID is missing; nothing will be sent"
+  fi
+  case "$TG_FORMAT" in
+    digest|each) ;;
+    *) problem "notify.conf: TELEGRAM_FORMAT must be digest or each; using digest"; TG_FORMAT=digest ;;
+  esac
+  if [ -n "$DIGEST_MODEL" ] && ! printf '%s' "$DIGEST_MODEL" | grep -Eq '^[A-Za-z0-9._:/-]{1,100}$'; then
+    problem "notify.conf: DIGEST_MODEL is not a model name; code will write the summary"
+    DIGEST_MODEL=""
   fi
 }
 
@@ -171,6 +191,33 @@ tg_send() {  # $1: a file holding the message (plain text)
 }
 
 answer_folders() { ls -1 "$DESK" 2>/dev/null; }
+ANSWERS="$(mktemp "${TMPDIR:-/tmp}/desk-answers.XXXXXX")"
+trap 'rm -f "$PROBLEMS" "$ANSWERS"' EXIT
+
+send_answer() {  # $1: a report folder; one message with that answer
+  local text
+  text="$(mktemp "${TMPDIR:-/tmp}/desk-text.XXXXXX")"
+  { printf '%s%s\n\n' "$TAG" "$2"; sed 's/\*\*//g' "$1/answer.md"; } > "$text"
+  tg_send "$text" < /dev/null
+  rm -f "$text"
+}
+
+send_digest() {  # one message summarising every answer of this run
+  local out err folders=()
+  while IFS= read -r line; do folders+=("${line%%$'\t'*}"); done < "$ANSWERS"
+  out="$(mktemp "${TMPDIR:-/tmp}/desk-digest.XXXXXX")"
+  err="$(mktemp "${TMPDIR:-/tmp}/desk-digest-err.XXXXXX")"
+  if "$PY" "$REPO/scripts/desk_digest.py" --model "$DIGEST_MODEL" --url "$DIGEST_URL" \
+    "${folders[@]}" > "$out" 2> "$err" < /dev/null; then
+    cat "$err"
+    { printf '%s' "$TAG"; cat "$out"; } > "$out.tagged"
+    tg_send "$out.tagged" < /dev/null
+  else
+    problem "digest failed ($(tail -1 "$err")); sending each answer instead"
+    while IFS=$'\t' read -r folder question; do send_answer "$folder" "$question"; done < "$ANSWERS"
+  fi
+  rm -f "$out" "$out.tagged" "$err"
+}
 
 {
   echo "== $(date -u +%Y-%m-%dT%H:%M:%SZ) desk routine $ROUTINE (home $QUANTLAB_HOME)"
@@ -206,13 +253,17 @@ answer_folders() { ls -1 "$DESK" 2>/dev/null; }
       # The answer is in the report folder this ask created.
       for folder in $(answer_folders); do
         if ! printf '%s\n' "$before" | grep -qxF "$folder" && [ -f "$DESK/$folder/answer.md" ]; then
-          text="$(mktemp "${TMPDIR:-/tmp}/desk-text.XXXXXX")"
-          { printf '%s%s\n\n' "$TAG" "$question"; sed 's/\*\*//g' "$DESK/$folder/answer.md"; } > "$text"
-          tg_send "$text" < /dev/null
-          rm -f "$text"
+          if [ "$TG_FORMAT" = each ]; then
+            send_answer "$DESK/$folder" "$question"
+          else
+            printf '%s\t%s\n' "$DESK/$folder" "$question" >> "$ANSWERS"
+          fi
         fi
       done
     done < "$QUESTIONS"
+  fi
+  if [ -s "$ANSWERS" ] && [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT" ]; then
+    send_digest
   fi
   if [ "$refreshed" = 1 ] && [ -f "$QUESTIONS" ]; then
     date -u +%Y-%m-%dT%H:%M:%SZ > "$DONE"

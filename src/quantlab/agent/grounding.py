@@ -6,14 +6,16 @@ No figure reaches the user without provenance. Before a reply is shown, this mod
 
 1. extracts the numeric claims in the draft (numbers with a financial or statistical
    meaning: anything with a decimal point, a percent / basis-point / multiple unit or a
-   currency sign, and integers that count something or follow a statistical term);
+   currency sign, prices and other plain numbers of 1,000 or more (with or without
+   thousands separators; years excepted), and integers that count something or follow a
+   statistical term);
 2. checks each against the numbers in the tool results of this conversation, within the
    rounding shown (``14%`` matches ``0.13997``; ``1,500`` matches ``1500``), or accepts it
    when its sentence carries a citation to a card or document (``[card:ID]``), or when it
    repeats a number the user wrote;
 3. checks every verdict word against the verdict the engine computed for the hypothesis;
-4. flags wording the product never uses ("works", "is profitable", "will" + a price or
-   return claim; docs/01-product.md).
+4. flags wording the product never uses ("works", "is profitable", "will", "should" or
+   "is likely/expected to" + a price or return claim; docs/01-product.md).
 
 Identifiers (``H-2026-0001``, ``T000123``, "trial 12"), dates and bare years are not
 claims. The check is deliberately conservative: a general-knowledge figure without a
@@ -208,9 +210,14 @@ def extract_claims(text: str) -> list[NumericClaim]:
         has_decimal = "." in num
         after = masked[m.end() : m.end() + 60]
         counts = bool(_COUNT_NOUNS.match(after))
+        # A price ("46,963", "52000") has no decimal point or unit but is a figure all the
+        # same: plain numbers of 1,000 or more are claims, years excepted.
+        large = "," in num or (num.isdigit() and int(num) >= 1000)
         if not (has_decimal or unit):
             if _is_year(m) and not counts:
                 continue
+            if large:
+                counts = True
             line_start = masked.rfind("\n", 0, m.start()) + 1
             before = masked[max(line_start, m.start() - 48) : m.start()]
             if not (counts or _STAT_BEFORE.search(before)):
@@ -369,7 +376,8 @@ _BANNED: tuple[re.Pattern[str], ...] = (
     ),
     re.compile(r"\b(?:un)?profitable\b|\bprofitability\b|\bmakes?\s+money\b", re.I),
     re.compile(
-        r"\b(?<!\bi\s)(?<!\bwe\s)(?<!\byou\s)will\s+(?:\w+\s+){0,3}?"
+        r"\b(?<!\bi\s)(?<!\bwe\s)(?<!\byou\s)"
+        r"(?:will|should|(?:is|are)\s+(?:likely|expected)\s+to)\s+(?:\w+\s+){0,3}?"
         r"(?:rise|fall|go\s+up|go\s+down|increase|decrease|outperform|underperform|earn|gain|"
         r"lose|beat|continue|persist|rally|crash|drop|recover|double|reach|deliver|generate|"
         r"keep\s+working|pay\s+off|make\s+money|be\s+(?:higher|lower|up|down|positive|negative))\b",

@@ -55,7 +55,15 @@ where QQQ will be in a week
   2. Send your bot any message.
   3. Read the chat id from `https://api.telegram.org/bot<TOKEN>/getUpdates`.
 - **Keep the file private:** `chmod 600`.
-- **What gets sent:** each answer as plain text, with `[NAME]` in front for routines other than `daily`, plus a short notice when a run had problems.
+- **What gets sent:** by default, **one message per run**: an executive summary of all the answers, with `[NAME]` in front for routines other than `daily`, plus a short notice when a run had problems. `TELEGRAM_FORMAT=each` sends every answer on its own instead.
+- **A local model can write the summary:**
+  ```
+  DIGEST_MODEL=qwen4:35b-a3b-q4_K_M
+  DIGEST_URL=http://127.0.0.1:11434/v1
+  ```
+  Ollama's OpenAI-compatible endpoint on the same machine is used; only loopback addresses are accepted, so nothing goes to a hosted model.
+- **The summary is checked:** its text is used only if every figure in it appears in that day's answers and no verdict or forecasting wording is wrong. Otherwise, or if the model is unreachable, code writes the summary from each answer's headline lines. The log says which (`digest: model ... (figures checked)` or `digest: code (...)`).
+- **The trust details** (verdicts, intervals, data caveats) are in the report folders, which the message names.
 - **Nothing is sent without the file.**
 
 ### 4. Try it by hand
