@@ -717,9 +717,22 @@ What happens behind it:
 
 Probabilities beyond the outermost forecast quantiles are given as "less than 5%" or "more than 95%", never as an invented tail figure. Stale data is pointed out; the desk does not download anything by itself.
 
+**Asking every day, and keeping score.** `scripts/desk_daily.sh` refreshes the data (`quantlab data binance` with no symbols refreshes the ones the dataset has; `QUANTLAB_DESK_REFRESH="binance yahoo"` adds Yahoo) and asks each question in `$QUANTLAB_HOME/desk/questions.txt`, one per line. It never answers a prompt: a question whose hypothesis is already evaluated gets a fresh live forecast, and one that would need a new hypothesis is skipped and logged, so ask each question once by hand first. The log is `$QUANTLAB_HOME/logs/desk-daily-YYYYMMDD.log`. To run it every morning at 07:00, install the launchd template in `scripts/launchd/` (the instructions are at its top); quantlab never installs it for you.
+
+Once forecasts mature, `quantlab hypothesis track-record H-...` shows how they did: for each matured forecast its outcome and where it fell in the forecast distribution, and overall how often outcomes landed inside the 80% and 90% ranges and beyond the outermost quantiles:
+
+```
+H-2026-0006: 2 live forecasts made, 2 from distinct data; horizon 30 bars
+historical_quantiles: 0 matured (0 independent), 2 pending; next one matures about 2027-01-08
+  L1 BTCUSDT from 2026-12-09: pending, matures about 2027-01-08
+  L2 BTCUSDT from 2026-12-12: pending, matures about 2027-01-11
+```
+
+Forecasts made twice from the same data count once. Daily 30-day forecasts overlap, so the evidence is the *independent* subset (forecasts at least one horizon apart), about 12 a year for a 30-day question: enough to notice that something is badly wrong, not to prove calibration. The year-by-year review of the original test (`quantlab calibration`, section 6.4) holds far more outcomes. Watching the record is fine; switching models because of it is model choice outside the trial count, and belongs in a new hypothesis.
+
 ### 11.2 Chat and MCP
 
-The same 38 tools (data, hypotheses, experiments, simulations, knowledge, reports, jobs) are available to a conversational agent and to any Model Context Protocol client.
+The same 39 tools (data, hypotheses, experiments, simulations, knowledge, reports, jobs) are available to a conversational agent and to any Model Context Protocol client.
 
 #### The chat agent
 
@@ -805,7 +818,7 @@ Every refusal below closes a specific way that researchers, human or AI, fool th
 | Ask | `ask "question" [--yes] [--no-model] [--asset A --days N --kind K --above P]` |
 | State | `status`, `trials [--family F]`, `version` |
 | Data | `data synth`, `data binance`, `data yahoo`, `data french`, `data list`, `data card` |
-| Hypotheses | `hypothesis validate / draft / revise / power / register / variant / evaluate / holdout / forecast / report / list / abandon` |
+| Hypotheses | `hypothesis validate / draft / revise / power / register / variant / evaluate / holdout / forecast / track-record / report / list / abandon` |
 | Experiments | `backtest spec.yaml --family F`, `forecast spec.yaml --family F`, `calibration RUN`, `models` |
 | Simulation | `simulate overfit / bootstrap / scenario / sweep / montecarlo / family-overfit` |
 | Custom code | `signal register / list / status`, `model register / list` |

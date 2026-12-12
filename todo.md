@@ -6,7 +6,7 @@ Related: start with [`docs/getting-started.md`](docs/getting-started.md) or the 
 
 ## Now
 
-**Agreed order:** (1) the trading bridge (built; first real studies in progress), (2) A: probability forecasts (built), (3) B: live forecasts per ADR 0010 (built), (4) C: `quantlab ask`, the research desk (built; eval scenarios for it still to write). Agent prompt fixes in parallel when convenient.
+**Agreed order:** (1) the trading bridge (built; first real studies in progress), (2) A: probability forecasts (built), (3) B: live forecasts per ADR 0010 (built), (4) C: `quantlab ask`, the research desk (built; eval scenarios for it still to write). Live track record and daily routine built 2026-12-12; the routine is not installed (the user installs the launchd template). First live BTC forecast matures about 2027-01-08. Agent prompt fixes in parallel when convenient.
 
 **Decisions waiting for you:**
 - [ ] **H-2026-0005**, the replication of Moreira and Muir (2017) on the US market factor, 1927-2021 (`examples/ff_market_vol_timing_replication.yaml`). Revised on your instruction to a minimum effect of 4% a year; power is now adequate (detectable 3.5%). Drafted, not registered: register it (`quantlab hypothesis register H-2026-0005`) when you want to spend the family's first trial, then evaluate.

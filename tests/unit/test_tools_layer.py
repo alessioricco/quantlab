@@ -17,7 +17,7 @@ REG = build_registry()
 def test_every_tool_has_a_closed_schema_and_a_useful_description() -> None:
     schemas = REG.schemas(mcp_only=True)
     assert [s["name"] for s in schemas] == REG.names()
-    assert len(schemas) == 35  # 32 + model_register_custom, model_list_custom, forecast_live
+    assert len(schemas) == 36  # 32 + model custom x2, forecast_live, forecast_track_record
     for s in schemas:
         assert len(s["description"]) > 30
         assert s["input_schema"].get("additionalProperties") is False

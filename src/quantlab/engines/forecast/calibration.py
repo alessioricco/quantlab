@@ -84,7 +84,12 @@ def pit_values_quantiles(y: ArrayLike, quantiles: ArrayLike, levels: ArrayLike) 
 
 
 def quantile_track_record(
-    y: ArrayLike, quantiles: ArrayLike, levels: ArrayLike, *, step: int = 1
+    y: ArrayLike,
+    quantiles: ArrayLike,
+    levels: ArrayLike,
+    *,
+    step: int = 1,
+    independent: ArrayLike | None = None,
 ) -> dict[str, Any]:
     """How quantile forecasts did against outcomes: ``y`` [n] and ``quantiles`` [n, Q] in
     time order, one row per forecast.
@@ -98,7 +103,9 @@ def quantile_track_record(
     overlap): for each central interval, its coverage with the Wilson interval and
     Kupiec's test (:func:`interval_coverage`), and the count of outcomes beyond the
     outermost quantiles. With few independent rows these intervals are wide, and say so.
-    Rows with a missing outcome or forecast are dropped first.
+    ``independent`` (a boolean mask over the rows) names the independent rows explicitly
+    instead, for forecasts made at irregular times. Rows with a missing outcome or
+    forecast are dropped first.
     """
     from quantlab.engines.forecast.scoring import quantile_score
 
@@ -110,9 +117,15 @@ def quantile_track_record(
     if step < 1:
         raise StatsInputError("step must be at least 1")
     ok = np.isfinite(ya) & np.isfinite(qa).all(axis=1)
+    ind: NDArray[np.bool_] | None = None
+    if independent is not None:
+        ind = np.asarray(independent, dtype=bool).ravel()
+        if ind.shape != ya.shape:
+            raise StatsInputError("independent must be one flag per row")
+        ind = ind[ok]
     ya, qa = ya[ok], qa[ok]
     n = int(ya.shape[0])
-    sub = np.arange(0, n, step)
+    sub = np.flatnonzero(ind) if ind is not None else np.arange(0, n, step)
     out: dict[str, Any] = {"n": n, "n_independent": int(sub.shape[0]), "step": step}
     if n == 0:
         return out

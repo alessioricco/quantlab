@@ -26,14 +26,18 @@ from dataclasses import asdict, dataclass, field
 from datetime import timedelta
 from typing import Any
 
+import numpy as np
+
 from quantlab.clock import utc_now
 from quantlab.data.pit import load_panel
 from quantlab.domain.errors import LifecycleError, SpecError
 from quantlab.domain.forecast import ModelRef
 from quantlab.domain.timeutil import from_us, parse_utc
 from quantlab.domain.verdicts import HypothesisStatus
+from quantlab.engines.forecast.calibration import pit_values_quantiles, quantile_track_record
 from quantlab.engines.forecast.driver import forecast_at, required_history
 from quantlab.engines.forecast.interface import Forecaster
+from quantlab.engines.forecast.targets import realised_target
 from quantlab.models import registry
 from quantlab.research import lockbox
 from quantlab.research.context import ResearchContext
@@ -298,4 +302,142 @@ def list_live(ctx: ResearchContext, hypothesis_id: str | None = None) -> list[di
     return out
 
 
-__all__ = ["EXPOSURE_EVENT", "LiveForecast", "exposure_note", "list_live", "live_forecast"]
+def track_record(
+    ctx: ResearchContext, hypothesis_id: str, *, model: str | None = None
+) -> dict[str, Any]:
+    """How a hypothesis's live forecasts did once their outcomes became known: the
+    "honest record of their own" of ADR 0010, for quantile forecasts.
+
+    Each live forecast was made at its last observation, before any of its outcome
+    existed. A forecast has matured when the ``horizon`` bars after its last observation
+    are in the data; its outcome is the compounded return over those bars, read through
+    a :class:`LiveScope` from the dataset's latest snapshot (the same convention as the
+    walk-forward driver). Forecasts made more than once from the same last observation
+    count once (the earliest). The independent set is chosen greedily in time: a matured
+    forecast joins it when its last observation is at least ``horizon`` bars after the
+    previous member's, so their outcomes do not overlap. The summary is
+    :func:`quantlab.engines.forecast.calibration.quantile_track_record`. Nothing is
+    fitted, chosen or recorded as a trial; each read is a ``live_scored`` lockbox event.
+    """
+    h = HypothesisRegistry(ctx.conn, ctx.store).get(hypothesis_id)
+    if h.spec.kind != "forecast":
+        raise SpecError(
+            f"{hypothesis_id} is a strategy hypothesis; live forecasts and their track record "
+            "belong to forecast hypotheses"
+        )
+    exp = h.spec.forecast
+    if exp.target != "return_quantiles":
+        raise SpecError(
+            f"{hypothesis_id} forecasts '{exp.target}'; the live track record covers quantile "
+            "forecasts"
+        )
+    assert exp.quantile_levels is not None
+    levels = np.asarray(exp.quantile_levels, dtype=np.float64)
+    keys = [f"{lv:g}" for lv in levels]
+    made = [r for r in reversed(list_live(ctx, hypothesis_id)) if r["status"] == "finished"]
+    if model is not None:
+        made = [r for r in made if r["model"] == model]
+    first: dict[tuple[str, str], dict[str, Any]] = {}
+    for r in made:  # oldest first, so the earliest of duplicates is kept
+        first.setdefault((r["model"], r["last_observation"]), r)
+    unique = sorted(first.values(), key=lambda r: (r["model"], r["last_observation"]))
+    out: dict[str, Any] = {
+        "hypothesis_id": hypothesis_id,
+        "dataset": exp.dataset,
+        "horizon": exp.horizon,
+        "levels": [float(x) for x in levels],
+        "n_made": len(made),
+        "n_distinct": len(unique),
+        "models": {},
+    }
+    if not unique:
+        return out
+    snapshot = ctx.store.latest_snapshot(exp.dataset)
+    last = parse_utc(ctx.store.card(exp.dataset, snapshot).coverage["last"])
+    start = min(parse_utc(r["last_observation"]) for r in unique) - timedelta(days=7)
+    lockbox._log(ctx, "live_scored", dataset=exp.dataset, hypothesis_id=hypothesis_id)
+    scope = lockbox.LiveScope(exp.dataset)
+    try:
+        panel = load_panel(
+            ctx.store,
+            exp.dataset,
+            snapshot=snapshot,
+            start=start,
+            end=last + timedelta(seconds=1),
+            instruments=exp.instruments,
+            scope=scope,
+        )
+    finally:
+        scope.close()
+    realised = realised_target(panel.raw("ret"), exp.target, exp.horizon)
+    row_of = {int(t): i for i, t in enumerate(panel.times)}
+    inst_col = {name: i for i, name in enumerate(panel.instruments)}
+    step_days = 365.0 / panel.periods_per_year
+    for m in sorted({r["model"] for r in unique}):
+        ys: list[float] = []
+        qs: list[list[float]] = []
+        flags: list[bool] = []
+        listing: list[dict[str, Any]] = []
+        last_member: dict[str, int] = {}
+        for r in (x for x in unique if x["model"] == m):
+            t_obs = parse_utc(r["last_observation"])
+            row = row_of.get(int(t_obs.timestamp() * 1_000_000))
+            for inst, f in (r["forecast"] or {}).items():
+                q = [f["quantiles"].get(k) for k in keys]
+                y = float("nan")
+                if row is not None and inst in inst_col:
+                    y = float(realised[row, inst_col[inst]])
+                matured = math.isfinite(y) and all(v is not None for v in q)
+                item: dict[str, Any] = {
+                    "live_id": r["live_id"],
+                    "instrument": inst,
+                    "last_observation": r["last_observation"][:10],
+                    "matures_about": (t_obs + timedelta(days=exp.horizon * step_days))
+                    .date()
+                    .isoformat(),
+                    "matured": matured,
+                }
+                if matured:
+                    qv = np.asarray(q, dtype=np.float64)
+                    item["outcome"] = y
+                    item["pit"] = float(pit_values_quantiles([y], qv[None, :], levels)[0])
+                    item["inside"] = {
+                        f"{levels[-1 - j] - levels[j]:g}": bool(qv[j] <= y <= qv[-1 - j])
+                        for j in range(len(levels) // 2)
+                    }
+                    assert row is not None
+                    prev = last_member.get(inst)
+                    independent = prev is None or row - prev >= exp.horizon
+                    if independent:
+                        last_member[inst] = row
+                    item["independent"] = independent
+                    ys.append(y)
+                    qs.append([float(v) for v in q])  # type: ignore[arg-type]
+                    flags.append(independent)
+                listing.append(item)
+        summary = (
+            quantile_track_record(
+                np.asarray(ys), np.asarray(qs), levels, independent=np.asarray(flags)
+            )
+            if ys
+            else {"n": 0, "n_independent": 0}
+        )
+        pending = [x for x in listing if not x["matured"]]
+        out["models"][m] = {
+            "summary": summary,
+            "n_matured": sum(1 for x in listing if x["matured"]),
+            "n_pending": len(pending),
+            "next_maturity": min((x["matures_about"] for x in pending), default=None),
+            "forecasts": listing,
+        }
+    return out
+
+
+__all__ = [
+    "EXPOSURE_EVENT",
+    "LiveForecast",
+    "exposure_note",
+    "list_live",
+    "live_forecast",
+    "track_record",
+]

@@ -227,3 +227,17 @@ def test_quantile_track_record_by_hand() -> None:
     with pytest.raises(StatsInputError):
         quantile_track_record(y, q, levels, step=0)
     assert quantile_track_record([], np.empty((0, 5)), levels)["n"] == 0
+
+
+def test_quantile_track_record_with_an_explicit_independent_set() -> None:
+    from quantlab.engines.forecast.calibration import quantile_track_record
+
+    levels = [0.1, 0.5, 0.9]
+    q = np.tile([-1.0, 0.0, 1.0], (4, 1))
+    y = np.array([2.0, 0.0, np.nan, -2.0])
+    r = quantile_track_record(y, q, levels, independent=[True, False, True, True])
+    # Row 2 has no outcome and is dropped with its flag: independent rows are 0 and 3.
+    assert (r["n"], r["n_independent"]) == (3, 2)
+    assert (r["above_highest_independent"], r["below_lowest_independent"]) == (1, 1)
+    with pytest.raises(StatsInputError, match="one flag per row"):
+        quantile_track_record(y, q, levels, independent=[True])

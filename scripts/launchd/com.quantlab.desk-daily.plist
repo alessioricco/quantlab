@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Runs scripts/desk_daily.sh every day at 07:00 local time (after the 00:00 UTC close of
+     the daily crypto bar in Europe and the Americas). Install, from the repository:
+       sed "s#__REPO__#$PWD#g" scripts/launchd/com.quantlab.desk-daily.plist \
+         > ~/Library/LaunchAgents/com.quantlab.desk-daily.plist
+       launchctl load ~/Library/LaunchAgents/com.quantlab.desk-daily.plist
+     Remove: launchctl unload (same path), then delete the file. -->
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.quantlab.desk-daily</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>__REPO__/scripts/desk_daily.sh</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Hour</key>
+    <integer>7</integer>
+    <key>Minute</key>
+    <integer>0</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>__REPO__/.quantlab/logs/launchd-desk-daily.out</string>
+  <key>StandardErrorPath</key>
+  <string>__REPO__/.quantlab/logs/launchd-desk-daily.err</string>
+</dict>
+</plist>

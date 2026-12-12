@@ -30,4 +30,4 @@ The user wants to ask simple questions ("how likely is BTC to be above X in N da
 
 - Answers are reproducible and auditable: each has a hypothesis ID, an evaluation run ID and a live-forecast ID.
 - With the default 1% minimum effect, many desk tests at long horizons will be *inconclusive*; the answer then uses the historical distribution and says so. Changing the templates changes the experiment hash, so earlier desk hypotheses stop being reused; record such a change in this ADR.
-- Not built: an MCP tool for the desk, direction questions with their own model (direction is answered from the distribution), and scoring matured live forecasts.
+- Not built: an MCP tool for the desk, and direction questions with their own model (direction is answered from the distribution). The daily routine (`scripts/desk_daily.sh`, a launchd template) and the live track record were added on 2026-12-12; the routine lives outside quantlab and only calls its command line, with no input, so it can never register anything.

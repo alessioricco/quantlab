@@ -12,7 +12,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field
 
 from quantlab.clock import utc_now
-from quantlab.domain.errors import LifecycleError
+from quantlab.domain.errors import LifecycleError, SpecError
 from quantlab.domain.forecast import ForecastSpec
 from quantlab.domain.hypothesis import HypothesisSpec
 from quantlab.domain.specs import BacktestSpec
@@ -29,7 +29,7 @@ from quantlab.research.evaluate import (
 from quantlab.research.forecast_runner import run_forecast_trial
 from quantlab.research.hypotheses import HypothesisRegistry
 from quantlab.research.ledger import Ledger
-from quantlab.research.live import live_forecast
+from quantlab.research.live import live_forecast, track_record
 from quantlab.research.report import render_report
 from quantlab.research.runner import run_backtest_trial
 from quantlab.sandbox.runner import sandbox_status
@@ -301,6 +301,20 @@ def _forecast_live(ctx: ResearchContext, a: HypothesisIn, who: str) -> dict[str,
     }
 
 
+def _track_record(ctx: ResearchContext, a: HypothesisIn, who: str) -> dict[str, Any]:
+    try:
+        rec = track_record(ctx, a.hypothesis_id)
+    except SpecError as exc:  # not a quantile forecast hypothesis: nothing to score
+        return {"hypothesis_id": a.hypothesis_id, "models": {}, "note": str(exc)}
+    return {
+        **rec,
+        "how_to_report": (
+            "the evidence is the independent subset (outcomes that do not overlap); with fewer "
+            "than 30 of them, say the record is too short to judge calibration"
+        ),
+    }
+
+
 def _holdout_request(ctx: ResearchContext, a: HypothesisIn, who: str) -> dict[str, Any]:
     h = _registry(ctx).get(a.hypothesis_id)  # raises not_found for an unknown id
     cur = ctx.conn.execute(
@@ -520,6 +534,15 @@ def build_registry() -> ToolRegistry:
             HypothesisIn,
             _forecast_live,
             "write-record",
+        )
+    )
+    add(
+        Tool(
+            "forecast_track_record",
+            "How a forecast hypothesis's live forecasts did once their outcomes became known (quantile forecasts): matured and pending forecasts, coverage of the forecast ranges, outcomes beyond the outermost quantiles, with an independent (non-overlapping) subset and its intervals. Reads data; spends no trial. Free.",
+            HypothesisIn,
+            _track_record,
+            "read",
         )
     )
     add(

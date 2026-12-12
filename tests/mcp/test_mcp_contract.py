@@ -184,6 +184,7 @@ def test_every_read_tool_answers_on_a_seeded_database(env: McpEnv) -> None:
         "family_summary": {"family": "seed", "synthetic": True},
         "run_get": {"trial_id": run["trial_id"]},
         "report_render": {"hypothesis_id": hid},
+        "forecast_track_record": {"hypothesis_id": hid},
         "system_status": {},
         "job_get": {"job_id": 1},
         "job_list": {},

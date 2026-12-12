@@ -146,6 +146,12 @@ def render_report(ctx: ResearchContext, hypothesis_id: str) -> str:
         note = live.exposure_note(ctx, h.hypothesis_id)
         if note is not None:
             out += [f"- Live forecasting: {note}."]
+        n_live = len(live.list_live(ctx, h.hypothesis_id))
+        if n_live:
+            out += [
+                f"- Live forecasts made: {n_live}. Their record once outcomes are known: "
+                f"`quantlab hypothesis track-record {h.hypothesis_id}`."
+            ]
     except Exception:  # pragma: no cover - reporting must not fail on accounting
         pass
     out += [""]

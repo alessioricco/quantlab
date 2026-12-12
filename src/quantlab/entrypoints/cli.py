@@ -160,18 +160,28 @@ def data_synth(
 
 @data_app.command("binance")
 def data_binance(
-    symbols: str = typer.Option(..., help="comma-separated, e.g. BTCUSDT,ETHUSDT"),
+    symbols: str | None = typer.Option(
+        None, help="comma-separated, e.g. BTCUSDT,ETHUSDT (default: the dataset's current ones)"
+    ),
     start: str = typer.Option("2017-08-01"),
     interval: str = typer.Option("1d"),
     dataset_id: str = typer.Option("binance_spot_1d"),
 ) -> None:
-    """Download Binance spot bars (public market-data API, no key) and register a snapshot."""
+    """Download Binance spot bars (public market-data API, no key) and register a snapshot.
+    Without --symbols, refreshes the symbols the dataset already has."""
     from quantlab.data.adapters import binance
 
     ctx = _ctx()
+    if symbols is None:
+        names = ctx.store.instruments(dataset_id) if dataset_id in ctx.store.list_datasets() else []
+        if not names:
+            raise _fail(f"dataset '{dataset_id}' does not exist yet; give --symbols")
+        wanted = names
+    else:
+        wanted = [s.strip().upper() for s in symbols.split(",") if s.strip()]
     m = binance.ingest(
         ctx.store,
-        symbols=[s.strip().upper() for s in symbols.split(",") if s.strip()],
+        symbols=wanted,
         start=parse_utc(start),
         interval=interval,
         dataset_id=dataset_id,
@@ -187,17 +197,27 @@ def data_binance(
 
 @data_app.command("yahoo")
 def data_yahoo(
-    tickers: str = typer.Option(..., help="comma-separated, e.g. SPY,TLT,GLD"),
+    tickers: str | None = typer.Option(
+        None, help="comma-separated, e.g. SPY,TLT,GLD (default: the dataset's current ones)"
+    ),
     start: str = typer.Option("2005-01-01"),
     dataset_id: str = typer.Option("yahoo_daily"),
 ) -> None:
-    """Download Yahoo Finance daily bars via yfinance and register a snapshot."""
+    """Download Yahoo Finance daily bars via yfinance and register a snapshot. Without
+    --tickers, refreshes the tickers the dataset already has."""
     from quantlab.data.adapters import yahoo
 
     ctx = _ctx()
+    if tickers is None:
+        names = ctx.store.instruments(dataset_id) if dataset_id in ctx.store.list_datasets() else []
+        if not names:
+            raise _fail(f"dataset '{dataset_id}' does not exist yet; give --tickers")
+        wanted = names
+    else:
+        wanted = [t.strip().upper() for t in tickers.split(",") if t.strip()]
     m = yahoo.ingest(
         ctx.store,
-        tickers=[t.strip().upper() for t in tickers.split(",") if t.strip()],
+        tickers=wanted,
         start=parse_utc(start),
         dataset_id=dataset_id,
     )
@@ -593,6 +613,74 @@ def ask_cmd(
     console.print(f"(read by {use.interpreted_by}; worded by {use.phrased_by})", markup=False)
     for note in use.notes:
         console.print(f"note: {note}", markup=False)
+
+
+@hyp_app.command("track-record")
+def hyp_track_record(
+    hypothesis_id: str, model: str | None = typer.Option(None, help="one model only")
+) -> None:
+    """How this hypothesis's live forecasts did once their outcomes became known (quantile
+    forecasts). Each forecast counts once; the evidence is the independent subset, whose
+    outcomes do not overlap. Reads data, spends no trial."""
+    from quantlab.research.live import track_record
+
+    ctx = _ctx()
+    try:
+        rec = track_record(ctx, hypothesis_id, model=model)
+    except (QuantlabError, KeyError) as exc:
+        raise _fail(str(exc)) from None
+    console.print(
+        f"{hypothesis_id}: {rec['n_made']} live forecasts made, {rec['n_distinct']} from distinct "
+        f"data; horizon {rec['horizon']} bars",
+        markup=False,
+    )
+    if not rec["models"]:
+        console.print("No live forecasts yet: `quantlab ask` or `quantlab hypothesis forecast`.")
+    for m, r in rec["models"].items():
+        s = r["summary"]
+        console.print(
+            f"[bold]{m}[/bold]: {r['n_matured']} matured ({s.get('n_independent', 0)} independent), "
+            f"{r['n_pending']} pending"
+            + (f"; next one matures about {r['next_maturity']}" if r["next_maturity"] else "")
+        )
+        for k, e in sorted(s.get("intervals", {}).items(), key=lambda kv: -float(kv[0])):
+            if k not in ("0.9", "0.8"):
+                continue
+            line = f"  inside the {float(k):.0%} range: {e['coverage']:.0%} of matured"
+            if "coverage_independent" in e:
+                line += (
+                    f"; independent {e['coverage_independent']:.0%} "
+                    f"(95% interval {e['ci_low']:.0%} to {e['ci_high']:.0%})"
+                )
+            console.print(line, markup=False)
+        if s.get("n"):
+            console.print(
+                f"  beyond the outermost quantiles (independent): "
+                f"{s['below_lowest_independent']} below, {s['above_highest_independent']} above",
+                markup=False,
+            )
+        for f in r["forecasts"][-10:]:
+            if f["matured"]:
+                inside = f["inside"].get("0.8")
+                console.print(
+                    f"  L{f['live_id']} {f['instrument']} from {f['last_observation']}: outcome "
+                    f"{f['outcome']:+.1%}, at the {f['pit']:.0%} point of the forecast"
+                    + ("" if inside is None else ("; inside 80%" if inside else "; outside 80%"))
+                    + ("" if f["independent"] else " (overlaps an earlier one)"),
+                    markup=False,
+                )
+            else:
+                console.print(
+                    f"  L{f['live_id']} {f['instrument']} from {f['last_observation']}: pending, "
+                    f"matures about {f['matures_about']}",
+                    markup=False,
+                )
+    if any(r["summary"].get("n_independent", 0) < 30 for r in rec["models"].values()):
+        console.print(
+            "Fewer than 30 independent outcomes: read these as a check that nothing is badly "
+            "wrong, not as evidence of calibration.",
+            markup=False,
+        )
 
 
 @hyp_app.command("report")
