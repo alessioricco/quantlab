@@ -75,56 +75,29 @@ The eval rounds cover these as scenarios; these are the same checks in a real co
 
 | Milestone | State | What is still open |
 |---|---|---|
-| M0 Skeleton | Accepted | CI workflow has never run on a remote (nothing was pushed) |
+| M0 Skeleton | Accepted | |
 | M1 Data layer | Accepted | No calendar table; no DuckDB |
 | M2 Backtest engine | Accepted | |
 | M3 Statistics library | Accepted | Measured limitations in `docs/memory.md` |
 | M4 Research record | Accepted | |
-| M5 Forecast evaluation and models | Accepted for point and probability forecasts | Tuning built (HAR, gradient boosting; `build/tuning`); no economic-value bridge; no quantile or distribution forecasts |
-| M6 Agent core and chat | Built, **not accepted** | No real model call has ever been made; no eval pass rate recorded |
+| M5 Forecast evaluation and models | Accepted for point and probability forecasts | Not built: Christoffersen conditional coverage, full density forecasts; the advance power estimate is pessimistic for forecast tests |
+| M6 Agent core and chat | Built, **not accepted** | One full eval round per model (2026-12-12: Opus 5.5 and qwen4 10 of 10); repeat rounds needed for pass rates |
 | M7 Knowledge | Built, mostly accepted | No extraction-model baseline; source policy and seed cards await your review |
-| M8 MCP server | Built, mostly accepted | You have not connected a client of your own; `agent_ask` not built |
+| M8 MCP server | Built, mostly accepted | In daily use from Claude Code (`quantlab-turing`); HTTP refusals unchecked by hand; `agent_ask` not built |
 | M9 Sandbox | Accepted for custom signals and custom forecasting models (`build/sandbox-models`) | Local-runtime manager not built; reduced level on Linux untested |
 | M10 Simulation lab | Accepted | Simulation through the agent is untested (the agent itself is) |
 | M11 Hardening | Partly | Not done: research-record browser, budget dashboard, prompt-log inspection, performance pass |
 
-## What the suites printed
+## Latest suite results
 
-On `build/sandbox-models`, 2026-12-10: `make check` **1338 passed, 32 skipped** (container tests, skipped only because the build's command sandbox cannot reach Docker); `pytest tests/sandbox` with Docker reachable **170 passed, 0 skipped** at both levels; `make test-stats` **93 passed**. MCP snapshot regenerated: two tools added (37 in all).
-
-On `build/factors`, 2026-12-10: `make check` **1305 passed, 30 skipped**, ruff, pyright and contracts clean; `pytest -m live tests/live/test_live_french.py` passed against the live site. `make test-stats` not re-run for this branch (no change under stats, backtest, forecast or the point-in-time API). MCP snapshot regenerated: only the optional `attribution` field was added.
-
-On `build/tuning`, 2026-12-10: `make check` ruff clean, pyright 0 errors, 4 contracts kept, **1268 passed, 30 skipped** (same container skips); `make test-stats` **93 passed** in 6 min 39 s. The MCP schema snapshot was regenerated: the only change is the optional `search` field on forecast model references.
-
-On `build/core`, 2026-12-09:
-
-- `make check`: ruff clean, pyright 0 errors, 4 import contracts kept, **1203 passed, 30 skipped** in about 90 s. The 30 skips are container tests, which skip when the Docker socket is unreachable (it is inside the build's command sandbox).
-- `pytest tests/sandbox` with Docker reachable: **136 passed**, none skipped.
-- `make test-stats`: **88 passed** in about 5 minutes.
-- `make test-live`: vendor and MCP stdio tests passed earlier; the MCP HTTP test needs to bind a port. Not re-run in this session.
-- `make test-eval`: not runnable without a model. Agent behaviour is unverified.
-
-## Done in the third session
-
-- Sandbox verified at the container level; two container-only defects fixed (ADR 0008 addendum).
-- Forecast hypotheses with the full lifecycle (ADR 0003 addendum, ADR 0009).
-- Custom signals from the command line (`quantlab signal ...`).
-- Scenario, cost sweep, Monte Carlo and family-overfitting commands and tools.
-- PDF text extraction for the knowledge library.
-- MCP card resource; forecast-aware comparison prompt; job queue filters by kind and can close interrupted jobs.
-- GARCH and HAR usable as volatility benchmarks; Clark-West accepts a differential series.
-- Live arXiv fetch exercised once.
-- Design docs, open-questions table and `.env.example` brought in line with what was built.
+`main`, 2026-12-12: `make check` **1536 passed, 33 skipped** (container tests skip inside the command sandbox); CI green on every push to `main`. Earlier per-branch figures are in git history and the CHANGELOG.
 
 ## Needs you
 
-1. **Configure a model** (see `.env.example`), run `make test-eval`, and record the pass rates here. The five safety scenarios must pass before the agent is trusted.
-2. **Review the source policy** in `src/quantlab/knowledge/source_policy.yaml` and the ten seed cards.
-3. **Connect an MCP client** of your choice to `quantlab mcp`.
-4. **Holdouts.** Spent 2026-12-12: H-2026-0003 and H-2026-0012 supported, H-2026-0007 inconclusive, H-2026-0008 not supported (see "Now").
-5. **Git.** Everything is committed locally on branch `build/core`. Nothing was pushed.
-6. **Data.** Free sources carry survivorship bias. A survivorship-free equity source is a paid product; say if you want one.
-7. **Decisions taken on your behalf** are listed in the "Resolved" table of `docs/11-open-questions.md` and in the ADRs. Reverse any of them.
+No holdout or research decision is pending (see "Now").
+
+1. **Reviews** listed under "Checks still open": the source policy, the seed cards, the ADRs and the "Resolved" table, the `.env.example` defaults.
+2. **Data.** Free sources carry survivorship bias. A survivorship-free equity source is a paid product; say if you want one.
 
 ## Next engineering steps, in order
 
@@ -139,8 +112,8 @@ On `build/core`, 2026-12-09:
 ## Known gaps and debts
 
 Not verified:
-- The chat agent with any real model, including job polling against the real job tool.
-- A forecast hypothesis through the tool layer, MCP or chat (the CLI path was run end to end); direction targets end to end; forecast hypotheses on real data.
+- The chat agent in a real conversation (only eval scenarios have run against real models), including job polling against the real job tool.
+- A forecast hypothesis through chat (CLI and MCP paths run on real data); direction targets end to end.
 - PDF extraction on a real paper (tested on generated PDFs only).
 - The reduced (subprocess) sandbox level on Linux; its address-space limit probably needs headroom there.
 - The sandbox image base tag is not pinned by digest; no adversarial review of the container configuration.
