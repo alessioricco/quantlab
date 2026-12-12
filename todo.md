@@ -11,7 +11,8 @@ Related: start with [`docs/getting-started.md`](docs/getting-started.md) or the 
 **Done 2026-12-12:** H-2026-0004 abandoned (underpowered). Direction trading power-checked before registration and abandoned: BTC daily (H-2026-0010, detectable 53.1% a year against 10%) and 20 ETFs daily (H-2026-0011, detectable 10.07% against 2%). Specs in `my-research/specs/`.
 
 **Decisions waiting for you:**
-- [ ] **Holdouts of the two promising desk hypotheses:** H-2026-0007 (HAR vs random walk, BTC 30-day volatility, +37.1%) and H-2026-0008 (FHS vs historical, BTC 1-day range, +1.7%). Each can be confirmed once on its holdout (`quantlab hypothesis holdout H-...`); both families are marked holdout-exposed by the live forecasts, which the holdout check states.
+- [x] **H-2026-0007 holdout spent 2026-12-12** (run T000044, 2025-01-28 to 2026-11-12): verdict **inconclusive**; skill estimate 0.5314, 95% CI -0.0100 to 0.7110, p 0.0643; the holdout test lacked power, and the range had been read for live forecasting earlier the same day. Further evidence comes only from the live track record (about 12 independent 30-day outcomes a year).
+- [ ] **H-2026-0008 holdout** (FHS vs historical, BTC 1-day range, +1.7%): unspent; 1-day outcomes give far more independent observations, so its holdout has more power than H-2026-0007's.
 - [x] **H-2026-0005**, the replication of Moreira and Muir (2017) on the US market factor, 1927-2021: registered and evaluated 2026-12-12, verdict **not replicated** (run T000037, 1 trial): net alpha 2.39% a year, 95% CI 0.25% to 4.52%, p 0.0144; distinguishable from zero but below the 4% minimum effect. Robustness passed (positive in 3 of 3 subperiods; break-even at about 28x costs).
 - [ ] H-2026-0003 (GARCH vs random walk, BTC and ETH variance) is *promising*; its one-shot holdout is unspent.
 - [ ] The old Mac record `.quantlab-moved-20261212/` and the test MCP record `.quantlab-mcp/` (Claude Code's local `quantlab` server): keep or delete.
