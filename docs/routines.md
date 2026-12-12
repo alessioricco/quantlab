@@ -94,6 +94,9 @@ The routine now starts daily at 06:30 local time, at login and every hour. It do
 - **Yahoo's US bar** is final after about 21:00 UTC, so a morning run in Europe sees the previous session.
 
 **What launchd can't do:**
+- **It can't read protected folders.** If the repository is in `~/Documents`, `~/Desktop` or `~/Downloads`, macOS blocks background jobs from reading it. The routine then fails with exit code 126, and `launchd-desk-NAME.err` in the logs says "Operation not permitted"; `scripts/routine.sh status NAME` shows the exit code. There are two fixes:
+  - **Move the repository** to a folder that isn't protected, such as `~/Developer/quantlab`. Run `make setup` there to rebuild the Python environment, then install the routine again. The research record moves with the repository.
+  - **Give `/bin/bash` Full Disk Access** in System Settings → Privacy & Security → Full Disk Access. This is quicker, but broader: every bash script started in the background could then read all your files.
 - **It needs you logged in.** A routine runs only while you're logged in to the Mac.
 - **Waking the Mac:** to have the Mac wake itself, or start up if it's shut down, before a morning run, run once (it needs your password): `sudo pmset repeat wakeorpoweron MTWRFSU 06:55:00`. Starting up from fully off may not work on every Mac (laptops may need to be plugged in); waking from sleep is the reliable part.
 
