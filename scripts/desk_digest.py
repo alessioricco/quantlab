@@ -2,25 +2,35 @@
 # SPDX-License-Identifier: Apache-2.0
 """One Telegram message summarising a routine's answers (used by scripts/desk_daily.sh).
 
-    .venv/bin/python scripts/desk_digest.py [--model NAME --url http://127.0.0.1:11434/v1] FOLDER...
+    .venv/bin/python scripts/desk_digest.py [--model NAME [--url URL]]
+        [--claude-model claude-opus-5-5] [--html-out FILE] FOLDER...
 
-Each FOLDER is a desk report folder (its answer.json). The message is:
-- a header and a footer written by code (asset, date, where the report files are);
-- an executive summary in between. A local model writes it (Ollama's OpenAI-compatible
-  endpoint; only loopback URLs are accepted, so nothing leaves the machine) if its text
-  passes quantlab's grounding check: every figure must appear in that day's answers,
-  verdict words must match the computed verdicts, and forecasting wording ("works",
-  "will reach") is refused. Otherwise, or without a model, code writes it from each
-  answer's headline lines.
+Each FOLDER is a desk report folder (its answer.json). The message, in Markdown, is a
+header and a footer written by code (asset, date, where the report files are) around an
+executive summary. The summary is written by, in order:
 
-The message goes to stdout; one line saying how it was written goes to stderr. The
-trust details (verdicts, intervals, data caveats) stay in the report files.
+1. a local model (``--model``; Ollama's OpenAI-compatible endpoint, loopback URLs only);
+2. Claude (``--claude-model``, key in ANTHROPIC_API_KEY), only when the local model is
+   unreachable or failed, so the answers leave the machine only then;
+3. code, from each answer's headline lines, when neither gave a usable summary.
+
+A model's summary is used only if it passes quantlab's grounding check: every figure
+appears in that day's answers, verdict words match the computed verdicts, and
+forecasting wording ("will reach", "should reach") is refused. A local summary that
+fails the check goes to code, not to Claude.
+
+Markdown goes to stdout; ``--html-out`` also writes it rendered for Telegram's HTML
+parse mode. One line saying who wrote the summary goes to stderr. The trust details
+(verdicts, intervals, data caveats) stay in the report files.
 """
 
 from __future__ import annotations
 
 import argparse
+import html
 import json
+import os
+import re
 import sys
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
@@ -30,6 +40,7 @@ from urllib.parse import urlsplit
 
 from quantlab.agent import grounding
 
+Writer = Callable[[str, str], str]  # (system prompt, user prompt) -> Markdown text
 Post = Callable[[str, dict[str, Any]], str]
 LIMIT = 4000  # Telegram allows 4096 characters
 TRUST = "**How much to trust this**"
@@ -38,10 +49,15 @@ SYSTEM = (
     "message. Use ONLY figures that appear in the answers, copied exactly as written "
     "(same rounding, same units, same thousands separators). Do not compute, round, add "
     "or infer any number. Do not predict, advise, or say whether anything works or will "
-    "happen; report the estimates as estimates. No emojis, no markdown. Plain text, at "
-    "most 8 short lines: one line per question with its key figures."
+    "happen; report the estimates as estimates. Format in Markdown: one line per "
+    "question, starting with a short bold label such as **Tomorrow:** followed by its "
+    "key figures. Use only **bold**; no headings, tables, links, code or emojis. At most "
+    "8 lines, no introduction and no closing remark."
 )
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
+
+
+# --------------------------------------------------------------------------- writers
 
 
 def check_url(url: str) -> None:
@@ -56,6 +72,49 @@ def _httpx_post(url: str, payload: dict[str, Any]) -> str:
     resp = httpx.post(url, json=payload, timeout=600.0)
     resp.raise_for_status()
     return str(resp.json()["choices"][0]["message"]["content"] or "")
+
+
+def local_writer(model: str, url: str, post: Post = _httpx_post) -> Writer:
+    """A model on this machine, through an OpenAI-compatible endpoint (Ollama)."""
+    check_url(url)
+
+    def write(system: str, user: str) -> str:
+        payload = {
+            "model": model,
+            "temperature": 0,
+            "reasoning_effort": "low",
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        }
+        return post(url.rstrip("/") + "/chat/completions", payload)
+
+    return write
+
+
+def claude_writer(model: str, api_key: str) -> Writer:
+    """Claude over the Messages API, through quantlab's own adapter (ADR 0005)."""
+    from quantlab.llm.anthropic import AnthropicModel
+    from quantlab.llm.port import Message, ModelInfo
+
+    client = AnthropicModel(
+        ModelInfo(name=model, provider="anthropic", context_window=1_000_000),
+        api_key=api_key,
+        effort="low",  # a short summary; thinking stays on (it cannot be turned off)
+        cache=False,
+    )
+
+    def write(system: str, user: str) -> str:
+        resp = client.complete(
+            [Message(role="system", content=system), Message(role="user", content=user)],
+            max_tokens=4000,
+        )
+        if resp.stop_reason != "end":
+            raise RuntimeError(f"stopped: {resp.raw_stop_reason or resp.stop_reason}")
+        return resp.text
+
+    return write
+
+
+# --------------------------------------------------------------------------- answers
 
 
 def load(folders: Sequence[Path]) -> list[dict[str, Any]]:
@@ -73,8 +132,8 @@ def _question(a: dict[str, Any]) -> str:
 
 
 def _headline(a: dict[str, Any]) -> str:
-    """The answer's figures, without the trust section, as plain text."""
-    return str(a.get("answer", "")).split(TRUST)[0].replace("**", "").strip()
+    """The answer's figures, without the trust section."""
+    return str(a.get("answer", "")).split(TRUST)[0].strip()
 
 
 def _live(a: dict[str, Any]) -> str:
@@ -89,7 +148,10 @@ def evidence(answers: Sequence[dict[str, Any]]) -> grounding.Evidence:
     """The figures and verdicts the summary may use: those of the day's answers."""
     ev = grounding.build_evidence(
         [
-            (f"desk:{a.get('hypothesis_id')}", {"figures": a.get("figures") or {}, "live": a.get("live") or {}})
+            (
+                f"desk:{a.get('hypothesis_id')}",
+                {"figures": a.get("figures") or {}, "live": a.get("live") or {}},
+            )
             for a in answers
         ],
         [_question(a) for a in answers],
@@ -107,20 +169,8 @@ def code_summary(answers: Sequence[dict[str, Any]]) -> str:
     for a in answers:
         lines = [ln for ln in _headline(a).splitlines() if ln.startswith("- ")]
         live = f" ({_live(a)})" if _live(a) else ""
-        blocks.append(f"{_question(a)}{live}\n" + "\n".join(lines))
+        blocks.append(f"**{_question(a)}**{live}\n" + "\n".join(lines))
     return "\n\n".join(blocks)
-
-
-def model_summary(answers: Sequence[dict[str, Any]], model: str, url: str, post: Post) -> str:
-    check_url(url)
-    user = "\n\n".join(f"QUESTION: {_question(a)}\nANSWER:\n{_headline(a)}" for a in answers)
-    payload = {
-        "model": model,
-        "temperature": 0,
-        "reasoning_effort": "low",
-        "messages": [{"role": "system", "content": SYSTEM}, {"role": "user", "content": user}],
-    }
-    return post(url.rstrip("/") + "/chat/completions", payload).strip()
 
 
 def _problems(report: grounding.GroundingReport) -> str:
@@ -141,7 +191,7 @@ def _header(answers: Sequence[dict[str, Any]]) -> str:
         if name and name not in assets:
             assets.append(name)
     who = "/".join(assets) if assets else "quantlab"
-    return f"{who} desk, {datetime.now(UTC).date().isoformat()}"
+    return f"**{who} desk, {datetime.now(UTC).date().isoformat()}**"
 
 
 def _footer(answers: Sequence[dict[str, Any]]) -> str:
@@ -154,51 +204,127 @@ def _footer(answers: Sequence[dict[str, Any]]) -> str:
     )
 
 
-def compose(folders: Sequence[Path], *, model: str, url: str, post: Post = _httpx_post) -> tuple[str, str]:
-    """``(message, how it was written)``."""
+# --------------------------------------------------------------------------- compose
+
+
+def _try(
+    name: str, writer: Writer, user: str, ev: grounding.Evidence
+) -> tuple[str | None, str | None, str | None]:
+    """``(summary, failure to fall back on, failure to report)``: a model that could not
+    be reached or errored gives the first kind; a summary that failed the check, the
+    second."""
+    try:
+        draft = writer(SYSTEM, user).strip()
+    except Exception as exc:  # transport, HTTP, decoding or refusal: try the next writer
+        return None, str(exc) or type(exc).__name__, None
+    if not draft:
+        return None, f"{name} returned nothing", None
+    report = grounding.check(draft, ev)
+    if not report.ok:
+        return None, None, f"{name}'s summary failed the figure check: {_problems(report)}"
+    return draft, None, None
+
+
+def compose(
+    folders: Sequence[Path], *, local: Writer | None, claude: Writer | None
+) -> tuple[str, str]:
+    """``(Markdown message, who wrote the summary)``."""
     answers = load(folders)
-    summary = ""
-    if not model:
+    user = "\n\n".join(f"QUESTION: {_question(a)}\nANSWER:\n{_headline(a)}" for a in answers)
+    ev = evidence(answers)
+    summary: str | None = None
+    if local is None and claude is None:
         how = "code (no model configured)"
     else:
-        try:
-            draft = model_summary(answers, model, url, post)
-        except ValueError:
-            raise
-        except Exception as exc:  # any transport or decoding failure: fall back
-            how = f"code (the model was not reachable: {exc})"
-        else:
-            report = grounding.check(draft, evidence(answers))
-            if not draft:
-                how = "code (the model returned nothing)"
-            elif report.ok:
-                summary, how = draft, f"model {model} (figures checked)"
+        down: str | None = None
+        how = ""
+        if local is not None:
+            summary, down, failed = _try("the local model", local, user, ev)
+            if summary:
+                how = "local model (figures checked)"
+            elif failed:
+                how = f"code ({failed})"
+        if summary is None and not how:  # the local model is unreachable or absent
+            why = f"the local model was not reachable: {down}" if local else "no local model"
+            if claude is None:
+                how = f"code ({why})"
             else:
-                how = f"code (the model's summary failed the figure check: {_problems(report)})"
-    if not summary:
-        summary = code_summary(answers)
-    msg = f"{_header(answers)}\n\n{summary}\n\n{_footer(answers)}"
+                summary, cdown, cfailed = _try("Claude", claude, user, ev)
+                if summary:
+                    how = f"Claude (figures checked; {why})"
+                elif cfailed:
+                    how = f"code ({cfailed})"
+                else:
+                    how = f"code ({why}; Claude failed: {cdown})"
+    body = summary or code_summary(answers)
+    msg = f"{_header(answers)}\n\n{body}\n\n{_footer(answers)}"
     if len(msg) > LIMIT:
-        cut = LIMIT - len(_footer(answers)) - 40
-        msg = f"{_header(answers)}\n\n{summary[:cut].rstrip()}\n(cut)\n\n{_footer(answers)}"
+        cut = LIMIT - len(_footer(answers)) - len(_header(answers)) - 20
+        msg = f"{_header(answers)}\n\n{body[:cut].rstrip()}\n(cut)\n\n{_footer(answers)}"
     return msg, how
 
 
+# --------------------------------------------------------------------------- Telegram
+
+_BOLD = re.compile(r"\*\*(.+?)\*\*")
+_ITALIC = re.compile(r"(?<![\w*])[*_]([^*_\n]+)[*_](?![\w*])")
+
+
+def to_telegram_html(markdown: str) -> str:
+    """The small Markdown subset used here (bold, italics, bullets, headings) for
+    Telegram's HTML parse mode. Everything is escaped first, so the text cannot carry
+    tags of its own."""
+    out = []
+    for line in markdown.splitlines():
+        text = html.escape(line, quote=False)
+        heading = re.match(r"#{1,6}\s+(.*)", text)
+        if heading:
+            text = f"**{heading.group(1)}**"
+        bullet = re.match(r"\s*[-*]\s+(.*)", text)
+        if bullet:
+            text = "• " + bullet.group(1)
+        text = _BOLD.sub(r"<b>\1</b>", text)
+        text = _ITALIC.sub(r"<i>\1</i>", text)
+        out.append(text)
+    return "\n".join(out)
+
+
+# --------------------------------------------------------------------------- CLI
+
+
 def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--model", default="", help="a local model name, e.g. qwen4:35b-a3b-q4_K_M")
-    parser.add_argument("--url", default="http://127.0.0.1:11434/v1", help="its OpenAI-compatible base URL")
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("--model", default="", help="local model, e.g. qwen4:35b-a3b-q4_K_M")
+    parser.add_argument("--url", default="http://127.0.0.1:11434/v1", help="its local URL")
+    parser.add_argument(
+        "--claude-model", default="", help="Claude fallback, e.g. claude-opus-5-5 (needs ANTHROPIC_API_KEY)"
+    )
+    parser.add_argument("--html-out", type=Path, help="also write the message as Telegram HTML")
     parser.add_argument("folders", nargs="*", type=Path)
     args = parser.parse_args(argv)
     if not args.folders:
         print("desk_digest.py: give at least one report folder", file=sys.stderr)
         return 2
     try:
-        msg, how = compose(args.folders, model=args.model, url=args.url)
+        local = local_writer(args.model, args.url) if args.model else None
+    except ValueError as exc:
+        print(f"desk_digest.py: {exc}", file=sys.stderr)
+        return 1
+    claude = None
+    if args.claude_model:
+        key = os.environ.get("ANTHROPIC_API_KEY", "")
+        if key:
+            claude = claude_writer(args.claude_model, key)
+        else:
+            print("digest: Claude fallback off: no ANTHROPIC_API_KEY", file=sys.stderr)
+    try:
+        msg, how = compose(args.folders, local=local, claude=claude)
     except (OSError, ValueError, KeyError) as exc:
         print(f"desk_digest.py: {exc}", file=sys.stderr)
         return 1
     print(msg)
+    if args.html_out:
+        args.html_out.write_text(to_telegram_html(msg) + "\n", encoding="utf-8")
     print(f"digest: {how}", file=sys.stderr)
     return 0
 

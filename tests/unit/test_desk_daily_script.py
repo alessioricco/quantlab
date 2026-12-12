@@ -18,7 +18,7 @@ case "$*" in *broken*) exit 1 ;; esac
 if [ "$1" = ask ]; then  # like quantlab ask: one report folder per answer
   d="$(mktemp -d "$QUANTLAB_HOME/desk/20261212-000000-answer-XXXXXX")"
   printf 'Answer to: %s\nThe middle 80%% runs from 1 to 2.\n' "$2" > "$d/answer.md"
-  "$QUANTLAB_PYTHON" -c 'import json, sys; json.dump({"status": "answered", "question": {"text": sys.argv[1]}, "instrument": "BTCUSDT", "hypothesis_id": "H-2026-0001", "verdict": "promising", "figures": {}, "live": {"live_id": "L1"}, "answer": "- Answer to: " + sys.argv[1] + "\\n- The middle 80% runs from 1 to 2."}, open(sys.argv[2], "w"))' "$2" "$d/answer.json"
+  "$FAKE_QUANTLAB_PYTHON" -c 'import json, sys; json.dump({"status": "answered", "question": {"text": sys.argv[1]}, "instrument": "BTCUSDT", "hypothesis_id": "H-2026-0001", "verdict": "promising", "figures": {}, "live": {"live_id": "L1"}, "answer": "- Answer to: " + sys.argv[1] + "\\n- The middle 80% runs from 1 to 2."}, open(sys.argv[2], "w"))' "$2" "$d/answer.json"
 fi
 exit 0
 """
@@ -41,6 +41,9 @@ while [ $# -gt 0 ]; do
   esac
 done
 { echo "ARGS:${args[*]}"; echo "CONFIG:$(cat)"; echo "--"; } >> "$TG_CALLS"
+if [ -n "${TG_REJECT_HTML:-}" ] && [[ "${args[*]}" == *parse_mode=HTML* ]]; then
+  echo '{"ok":false,"error_code":400,"description":"Bad Request: can not parse entities"}' > "$out"; printf 400; exit 0
+fi
 if [ -n "${TG_FAIL:-}" ]; then
   echo '{"ok":false,"error_code":401,"description":"Unauthorized"}' > "$out"; printf 401
 else
@@ -72,6 +75,7 @@ def run(
         "PATH": f"{bindir}:{os.environ['PATH']}",
         "TG_CALLS": str(tmp_path / "telegram.txt"),
         "QUANTLAB_PYTHON": sys.executable,  # the repository's Python, for desk_digest.py
+        "FAKE_QUANTLAB_PYTHON": sys.executable,
         "QUANTLAB_HOME": str(home),
         "QUANTLAB_BIN": str(fake),
         "QUANTLAB_DESK_REFRESH": refresh,
@@ -355,7 +359,7 @@ def test_the_digest_model_must_be_local_and_its_failure_falls_back(tmp_path: Pat
     )
     code, _, log = run(tmp_path / "down", "BTC tomorrow\n")
     assert code == 0, log
-    assert "digest: code (the model was not reachable" in log
+    assert "digest: code (the local model was not reachable" in log
     assert len(_sent(tmp_path / "down")) == 1
 
 
@@ -368,3 +372,97 @@ def test_digest_settings_are_checked(tmp_path: Path) -> None:
     assert code == 1
     assert "TELEGRAM_FORMAT must be digest or each" in log
     assert "DIGEST_MODEL is not a model name" in log
+
+
+def test_the_digest_is_sent_formatted_and_plain_if_telegram_refuses_the_format(
+    tmp_path: Path,
+) -> None:
+    _conf(tmp_path, f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=42\n")
+    code, _, log = run(tmp_path, "BTC tomorrow\n")
+    assert code == 0, log
+    (msg,) = _sent(tmp_path)
+    assert "parse_mode=HTML" in msg
+    assert "<b>BTC desk" in msg
+    # If Telegram rejects the formatting, the same text goes out unformatted.
+    _conf(tmp_path / "plain", f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=42\n")
+    code, _, log = run(tmp_path / "plain", "BTC tomorrow\n", extra_env={"TG_REJECT_HTML": "1"})
+    assert code == 0, log
+    rejected, plain = _sent(tmp_path / "plain")
+    assert "parse_mode=HTML" in rejected
+    assert "parse_mode" not in plain
+    assert "BTC desk" in plain
+    assert "<b>" not in plain
+    assert "**" not in plain
+    assert "sent as plain text" in log
+
+
+# A fake desk_digest.py runner: records its arguments and whether it got a key.
+FAKE_PY = """#!/bin/bash
+{ echo "ARGS:$*"; echo "KEY:${ANTHROPIC_API_KEY:+set}"; } >> "$PY_CALLS"
+for a in "$@"; do case "$prev" in --html-out) echo "<b>digest</b>" > "$a";; esac; prev="$a"; done
+echo "**digest**"
+echo "digest: local model (figures checked)" >&2
+"""
+
+KEY = "sk-ant-api03-testtesttest_TEST-1234"
+
+
+def _fake_python(tmp_path: Path) -> dict[str, str]:
+    fake = tmp_path / "fakepy"
+    fake.write_text(FAKE_PY)
+    fake.chmod(0o755)
+    return {"QUANTLAB_PYTHON": str(fake), "PY_CALLS": str(tmp_path / "py.txt")}
+
+
+def test_the_claude_fallback_gets_the_key_only_when_enabled_and_private(tmp_path: Path) -> None:
+    desk = tmp_path / "home" / "desk"
+    desk.mkdir(parents=True)
+    key_file = desk / "anthropic.key"
+    key_file.write_text(KEY + "\n")
+    key_file.chmod(0o600)
+    env = _fake_python(tmp_path)
+    # Off by default: no Claude model, no key.
+    _conf(tmp_path, f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=42\nDIGEST_MODEL=qwen4:35b\n")
+    code, _, log = run(tmp_path, "BTC tomorrow\n", extra_env=env)
+    assert code == 0, log
+    calls = (tmp_path / "py.txt").read_text()
+    assert "--claude-model" not in calls
+    assert "KEY:set" not in calls
+    # On: the model is named and the key arrives in the environment, nowhere else.
+    _conf(
+        tmp_path,
+        f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=42\nDIGEST_MODEL=qwen4:35b\nCLAUDE_FALLBACK=yes\n",
+    )
+    code, _, log = run(tmp_path, "BTC tomorrow\n", extra_env={**env, "QUANTLAB_DESK_FORCE": "1"})
+    assert code == 0, log
+    last = (tmp_path / "py.txt").read_text().split("ARGS:")[-1]
+    assert "--claude-model claude-opus-5-5" in last
+    assert "KEY:set" in last
+    assert KEY not in last
+    assert KEY not in log
+    assert KEY not in (tmp_path / "telegram.txt").read_text()
+
+
+def test_a_key_file_others_can_read_turns_the_fallback_off(tmp_path: Path) -> None:
+    desk = tmp_path / "home" / "desk"
+    desk.mkdir(parents=True)
+    (desk / "anthropic.key").write_text(KEY)
+    (desk / "anthropic.key").chmod(0o644)
+    env = _fake_python(tmp_path)
+    _conf(tmp_path, f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=42\nCLAUDE_FALLBACK=yes\n")
+    code, _, log = run(tmp_path, "BTC tomorrow\n", extra_env=env)
+    assert code == 1
+    assert "anthropic.key is readable by other users; Claude fallback off" in log
+    calls = (tmp_path / "py.txt").read_text()
+    assert "--claude-model" not in calls
+    assert "KEY:set" not in calls
+    # A missing key file is reported the same way.
+    _conf(
+        tmp_path / "nokey",
+        f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=42\nCLAUDE_FALLBACK=yes\n",
+    )
+    code, _, log = run(
+        tmp_path / "nokey", "BTC tomorrow\n", extra_env=_fake_python(tmp_path / "nokey")
+    )
+    assert code == 1
+    assert "no Claude key" in log

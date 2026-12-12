@@ -55,6 +55,13 @@
 #   TELEGRAM_FORMAT=digest             digest (default: one summary) or each (one per answer)
 #   DIGEST_MODEL=qwen4:35b-a3b-q4_K_M  a local model for the summary (empty: code writes it)
 #   DIGEST_URL=http://127.0.0.1:11434/v1   its OpenAI-compatible URL; loopback only
+#   CLAUDE_FALLBACK=no                 yes: Claude writes the summary when the local model
+#                                      is unreachable (the answers then go to Anthropic)
+#   CLAUDE_MODEL=claude-opus-5-5       the Claude model for that fallback
+#   CLAUDE_KEY_FILE=...                default $QUANTLAB_HOME/desk/anthropic.key: one line,
+#                                      the API key; must be readable only by you
+# The digest is sent formatted (Telegram HTML, from the summary's Markdown); if Telegram
+# refuses the formatting, the same text goes out as plain text.
 # Keep it private (chmod 600). The token is passed to curl on stdin, never on its
 # command line, and never written to the log.
 set -u
@@ -120,6 +127,9 @@ TG_FAILURES=yes
 TG_FORMAT=digest
 DIGEST_MODEL=""
 DIGEST_URL="http://127.0.0.1:11434/v1"
+CLAUDE_FALLBACK=no
+CLAUDE_MODEL="claude-opus-5-5"
+CLAUDE_KEY_FILE="$DESK/anthropic.key"
 read_notify() {  # parse the notify file without executing it
   [ -f "$NOTIFY" ] || return 0
   case "$(ls -l "$NOTIFY" | cut -c5-10)" in
@@ -138,6 +148,9 @@ read_notify() {  # parse the notify file without executing it
       TELEGRAM_FORMAT) TG_FORMAT="$value" ;;
       DIGEST_MODEL) DIGEST_MODEL="$value" ;;
       DIGEST_URL) DIGEST_URL="$value" ;;
+      CLAUDE_FALLBACK) CLAUDE_FALLBACK="$value" ;;
+      CLAUDE_MODEL) CLAUDE_MODEL="$value" ;;
+      CLAUDE_KEY_FILE) CLAUDE_KEY_FILE="$value" ;;
       *) echo "!! notify.conf: unknown setting $key (ignored)" ;;
     esac
   done < "$NOTIFY"
@@ -161,11 +174,41 @@ read_notify() {  # parse the notify file without executing it
     problem "notify.conf: DIGEST_MODEL is not a model name; code will write the summary"
     DIGEST_MODEL=""
   fi
+  case "$CLAUDE_FALLBACK" in
+    yes|no) ;;
+    *) problem "notify.conf: CLAUDE_FALLBACK must be yes or no; using no"; CLAUDE_FALLBACK=no ;;
+  esac
+  if ! printf '%s' "$CLAUDE_MODEL" | grep -Eq '^claude-[a-z0-9.-]{1,60}$'; then
+    problem "notify.conf: CLAUDE_MODEL is not a Claude model name; Claude fallback off"
+    CLAUDE_FALLBACK=no
+  fi
 }
 
-tg_send() {  # $1: a file holding the message (plain text)
-  [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT" ] || return 0
-  local msg resp code
+CLAUDE_KEY=""
+claude_key() {  # set CLAUDE_KEY if the fallback is on and the key file is private
+  CLAUDE_KEY=""
+  [ "$CLAUDE_FALLBACK" = yes ] || return 1
+  if [ ! -f "$CLAUDE_KEY_FILE" ]; then
+    problem "no Claude key at $CLAUDE_KEY_FILE; Claude fallback off"
+    return 1
+  fi
+  case "$(ls -l "$CLAUDE_KEY_FILE" | cut -c5-10)" in
+    ------) ;;
+    *) problem "$(basename "$CLAUDE_KEY_FILE") is readable by other users; Claude fallback off (chmod 600 $CLAUDE_KEY_FILE)"
+       return 1 ;;
+  esac
+  local key
+  key="$(head -1 "$CLAUDE_KEY_FILE" | tr -d '[:space:]')"
+  if ! printf '%s' "$key" | grep -Eq '^sk-ant-[A-Za-z0-9_-]{10,}$'; then
+    problem "$(basename "$CLAUDE_KEY_FILE") does not hold an Anthropic API key; Claude fallback off"
+    return 1
+  fi
+  CLAUDE_KEY="$key"
+}
+
+tg_post() {  # $1: message file, $2: parse mode or empty; sets TG_WHY; 0 when sent
+  local msg resp code mode=()
+  [ -n "${2:-}" ] && mode=(--data-urlencode "parse_mode=$2")
   msg="$(mktemp "${TMPDIR:-/tmp}/desk-msg.XXXXXX")"
   resp="$(mktemp "${TMPDIR:-/tmp}/desk-resp.XXXXXX")"
   if [ "$(wc -c < "$1")" -gt "$TG_LIMIT" ]; then
@@ -179,15 +222,26 @@ tg_send() {  # $1: a file holding the message (plain text)
     curl -sS --max-time 30 -o "$resp" -w '%{http_code}' -K - \
       --data-urlencode "chat_id=$TG_CHAT" \
       --data-urlencode "text@$msg" \
+      ${mode[@]+"${mode[@]}"} \
       --data-urlencode 'link_preview_options={"is_disabled":true}' 2>&1)"
+  local ok=1 why
   if grep -q '"ok":true' "$resp" 2>/dev/null; then
-    echo "-- telegram: sent"
+    ok=0
   else
-    local why
     why="$(grep -o '"description":"[^"]*"' "$resp" 2>/dev/null | cut -d'"' -f4)"
-    problem "telegram: not sent (HTTP $code${why:+: $why})"
+    TG_WHY="HTTP $code${why:+: $why}"
   fi
   rm -f "$msg" "$resp"
+  return $ok
+}
+
+tg_send() {  # $1: a file holding the message (plain text)
+  [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT" ] || return 0
+  if tg_post "$1" ""; then
+    echo "-- telegram: sent"
+  else
+    problem "telegram: not sent ($TG_WHY)"
+  fi
 }
 
 answer_folders() { ls -1 "$DESK" 2>/dev/null; }
@@ -203,20 +257,31 @@ send_answer() {  # $1: a report folder; one message with that answer
 }
 
 send_digest() {  # one message summarising every answer of this run
-  local out err folders=()
+  local out err html folders=() claude=()
   while IFS= read -r line; do folders+=("${line%%$'\t'*}"); done < "$ANSWERS"
+  claude_key && claude=(--claude-model "$CLAUDE_MODEL")
   out="$(mktemp "${TMPDIR:-/tmp}/desk-digest.XXXXXX")"
   err="$(mktemp "${TMPDIR:-/tmp}/desk-digest-err.XXXXXX")"
-  if "$PY" "$REPO/scripts/desk_digest.py" --model "$DIGEST_MODEL" --url "$DIGEST_URL" \
+  html="$(mktemp "${TMPDIR:-/tmp}/desk-digest-html.XXXXXX")"
+  # The key reaches the helper in its environment only: not argv, not the log.
+  if ANTHROPIC_API_KEY="$CLAUDE_KEY" "$PY" "$REPO/scripts/desk_digest.py" \
+    --model "$DIGEST_MODEL" --url "$DIGEST_URL" ${claude[@]+"${claude[@]}"} --html-out "$html" \
     "${folders[@]}" > "$out" 2> "$err" < /dev/null; then
     cat "$err"
-    { printf '%s' "$TAG"; cat "$out"; } > "$out.tagged"
-    tg_send "$out.tagged" < /dev/null
+    { printf '%s' "$TAG"; cat "$html"; } > "$html.tagged"
+    if tg_post "$html.tagged" HTML; then
+      echo "-- telegram: sent"
+    else
+      echo "-- telegram: formatting refused ($TG_WHY); sent as plain text"
+      { printf '%s' "$TAG"; sed 's/\*\*//g' "$out"; } > "$out.tagged"
+      tg_send "$out.tagged"
+    fi
   else
     problem "digest failed ($(tail -1 "$err")); sending each answer instead"
     while IFS=$'\t' read -r folder question; do send_answer "$folder" "$question"; done < "$ANSWERS"
   fi
-  rm -f "$out" "$out.tagged" "$err"
+  rm -f "$out" "$out.tagged" "$err" "$html" "$html.tagged"
+  CLAUDE_KEY=""
 }
 
 {

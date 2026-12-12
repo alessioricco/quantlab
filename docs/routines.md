@@ -63,6 +63,17 @@ where QQQ will be in a week
   ```
   Ollama's OpenAI-compatible endpoint on the same machine is used; only loopback addresses are accepted, so nothing goes to a hosted model.
 - **The summary is checked:** its text is used only if every figure in it appears in that day's answers and no verdict or forecasting wording is wrong. Otherwise, or if the model is unreachable, code writes the summary from each answer's headline lines. The log says which (`digest: model ... (figures checked)` or `digest: code (...)`).
+- **Formatting:** the message is written in Markdown and sent with Telegram's HTML formatting (bold labels, bullets). If Telegram refuses the formatting, the same text is sent plain.
+- **Optional: Claude when the local model is down.** The answers then go to Anthropic, so it's off by default:
+  ```
+  CLAUDE_FALLBACK=yes
+  CLAUDE_MODEL=claude-opus-5-5        # the default; claude-haiku-5-5 is cheaper
+  ```
+  - **The API key** goes in `$QUANTLAB_HOME/desk/anthropic.key`, on one line, readable only by you (`chmod 600`; the routine refuses the file otherwise). To copy it from your laptop's shell without it appearing on screen:
+    ```
+    zsh -ic 'printf "%s\n" "$ANTHROPIC_API_KEY"' | ssh SERVER 'umask 077; cat > ~/Zettabyte/quantlab/.quantlab/desk/anthropic.key'
+    ```
+  - **When Claude is used:** only when the local model can't be reached. A local summary that fails the figure check goes to code, not to Claude. Claude's summary gets the same check.
 - **The trust details** (verdicts, intervals, data caveats) are in the report folders, which the message names.
 - **Nothing is sent without the file.**
 

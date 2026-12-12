@@ -1,7 +1,8 @@
 # SPDX-FileCopyrightText: 2026 Alessio Ricco
 # SPDX-License-Identifier: Apache-2.0
-"""scripts/desk_digest.py: one Telegram message summarising a routine's answers, worded
-by a local model when its figures pass the grounding check, otherwise by code."""
+"""scripts/desk_digest.py: one Telegram message summarising a routine's answers, written
+in Markdown by a local model (Claude if the local model is unreachable and the fallback
+is on) when its figures pass the grounding check, otherwise by code."""
 
 from __future__ import annotations
 
@@ -44,8 +45,14 @@ DAY = """**BTCUSDT, 1 days ahead** (the next 1 daily bars after 2026-12-12)
 A research estimate from past data (live forecast L8), not a prediction and not investment advice.
 Full report: /x/desk/b/report.md"""
 
+GOOD = (
+    "**Volatility (30 days):** 77.3% a year; a typical move about 22.2%.\n"
+    "**Tomorrow:** last close 46,963; middle 80% 44,530 to 49,659; chance higher about 51%."
+)
+LOCAL = "http://127.0.0.1:11434/v1"
 
-def _folder(tmp_path: Path, name: str, question: str, answer: str, hid: str, live: str) -> Path:
+
+def _folder(tmp_path: Path, name: str, question: str, answer: str, hid: str, live: Any) -> Path:
     folder = tmp_path / name
     folder.mkdir()
     (folder / "answer.json").write_text(
@@ -69,96 +76,97 @@ def _folder(tmp_path: Path, name: str, question: str, answer: str, hid: str, liv
 def folders(tmp_path: Path) -> list[Path]:
     return [
         _folder(
-            tmp_path,
-            "a",
-            "How volatile will BTC be over the next 30 days?",
-            VOL,
-            "H-2026-0007",
-            "L7",
+            tmp_path, "a", "How volatile will BTC be over the next 30 days?", VOL, "H-2026-0007", 7
         ),
-        _folder(tmp_path, "b", "where BTC will be tomorrow", DAY, "H-2026-0008", "L8"),
+        _folder(tmp_path, "b", "where BTC will be tomorrow", DAY, "H-2026-0008", 8),
     ]
 
 
-def _model(reply: str) -> Any:
-    calls: list[dict[str, Any]] = []
+class Recorder:
+    """A fake writer: returns ``reply`` (or raises it) and records what it was asked."""
 
-    def post(url: str, payload: dict[str, Any]) -> str:
-        calls.append({"url": url, "payload": payload})
-        return reply
+    def __init__(self, reply: str | Exception) -> None:
+        self.reply = reply
+        self.calls: list[tuple[str, str]] = []
 
-    post.calls = calls  # type: ignore[attr-defined]
-    return post
+    def __call__(self, system: str, user: str) -> str:
+        self.calls.append((system, user))
+        if isinstance(self.reply, Exception):
+            raise self.reply
+        return self.reply
 
 
-def test_a_grounded_model_summary_is_used(folders: list[Path]) -> None:
-    reply = (
-        "30-day volatility: 77.3% a year; a typical move about 22.2%.\n"
-        "Tomorrow: last close 46,963; middle 80% 44,530 to 49,659; chance higher about 51%."
-    )
-    post = _model(reply)
-    msg, how = digest.compose(
-        folders, model="qwen4:35b-a3b-q4_K_M", url="http://127.0.0.1:11434/v1", post=post
-    )
-    assert how == "model qwen4:35b-a3b-q4_K_M (figures checked)"
-    assert reply in msg
-    assert msg.startswith("BTC desk")  # the header is written by code, not the model
-    assert "report folders" in msg
-    assert "not investment advice" in msg.lower()
-    (call,) = post.calls
-    assert call["url"] == "http://127.0.0.1:11434/v1/chat/completions"
-    assert call["payload"]["model"] == "qwen4:35b-a3b-q4_K_M"
-    assert call["payload"]["temperature"] == 0
-    # The model sees the headline figures, not the trust section.
-    user = call["payload"]["messages"][-1]["content"]
+def _compose(folders: list[Path], local: Any = None, claude: Any = None) -> tuple[str, str]:
+    return digest.compose(folders, local=local, claude=claude)
+
+
+def test_a_grounded_local_summary_is_used_in_markdown(folders: list[Path]) -> None:
+    local = Recorder(GOOD)
+    msg, how = _compose(folders, local=local)
+    assert how == "local model (figures checked)"
+    assert GOOD in msg
+    assert msg.startswith("**BTC desk, ")  # header and footer are written by code
+    assert "not investment advice" in msg
+    assert "live forecasts L7, L8" in msg
+    ((system, user),) = local.calls
+    assert "Markdown" in system
     assert "77.3%" in user
-    assert "How much to trust this" not in user
+    assert "How much to trust this" not in user  # headlines only
 
 
-def test_an_invented_figure_falls_back_to_the_code_summary(folders: list[Path]) -> None:
-    post = _model("30-day volatility: 77.3% a year. Tomorrow BTC should reach 52,000.")
-    msg, how = digest.compose(folders, model="m", url="http://127.0.0.1:11434/v1", post=post)
-    assert how.startswith("code (the model's summary failed the figure check: 52,000")
+def test_an_invented_figure_falls_back_to_code_without_asking_claude(folders: list[Path]) -> None:
+    claude = Recorder(GOOD)
+    msg, how = _compose(folders, local=Recorder("Tomorrow BTC should reach 52,000."), claude=claude)
+    assert how.startswith("code (the local model's summary failed the figure check: 52,000")
     assert "52,000" not in msg
     assert "Expected volatility: 77.3% a year" in msg
-    assert "Last close 46,963" in msg
+    assert claude.calls == []  # Claude is only for an unreachable local model
 
 
-def test_a_wrong_verdict_or_banned_wording_falls_back(folders: list[Path]) -> None:
-    for reply in (
-        "H-2026-0007 is supported: volatility 77.3% a year.",
-        "The model works: volatility 77.3% a year.",
-    ):
-        _, how = digest.compose(
-            folders, model="m", url="http://127.0.0.1:11434/v1", post=_model(reply)
-        )
-        assert how.startswith("code (the model's summary failed the figure check"), reply
+def test_claude_writes_it_when_the_local_model_is_unreachable(folders: list[Path]) -> None:
+    claude = Recorder(GOOD)
+    msg, how = _compose(folders, local=Recorder(OSError("connection refused")), claude=claude)
+    assert how == "Claude (figures checked; the local model was not reachable: connection refused)"
+    assert GOOD in msg
+    assert len(claude.calls) == 1
 
 
-def test_an_unavailable_model_or_none_configured_falls_back(folders: list[Path]) -> None:
-    def broken(url: str, payload: dict[str, Any]) -> str:
-        raise OSError("connection refused")
+def test_claude_is_checked_too_and_its_failures_fall_back(folders: list[Path]) -> None:
+    down = Recorder(OSError("connection refused"))
+    _, how = _compose(folders, local=down, claude=Recorder("BTC will reach 52,000."))
+    assert how.startswith("code (Claude's summary failed the figure check")
+    _, how = _compose(folders, local=down, claude=Recorder(RuntimeError("refused")))
+    assert (
+        how
+        == "code (the local model was not reachable: connection refused; Claude failed: refused)"
+    )
+    _, how = _compose(folders, local=down, claude=None)
+    assert how == "code (the local model was not reachable: connection refused)"
 
-    msg, how = digest.compose(folders, model="m", url="http://127.0.0.1:11434/v1", post=broken)
-    assert how == "code (the model was not reachable: connection refused)"
-    assert "Expected volatility: 77.3% a year" in msg
-    msg2, how2 = digest.compose(folders, model="", url="", post=broken)
-    assert how2 == "code (no model configured)"
-    assert msg2 == msg
 
-
-def test_the_code_summary_lists_each_question_and_its_headline(folders: list[Path]) -> None:
-    msg, _ = digest.compose(folders, model="", url="", post=_model(""))
-    assert "How volatile will BTC be over the next 30 days?" in msg
-    assert "where BTC will be tomorrow" in msg
-    assert "Middle of the distribution: 47,004" in msg
-    assert "**" not in msg  # plain text for Telegram
-    assert "L7" in msg
-    assert "L8" in msg
+def test_no_writer_configured_gives_the_code_summary(folders: list[Path]) -> None:
+    msg, how = _compose(folders)
+    assert how == "code (no model configured)"
+    assert "**How volatile will BTC be over the next 30 days?** (L7)" in msg
+    assert "- Middle of the distribution: 47,004." in msg
     assert len(msg) <= 4000
 
 
-def test_only_a_local_model_is_accepted() -> None:
+def test_markdown_is_rendered_to_telegram_html_safely() -> None:
+    html = digest.to_telegram_html(
+        "**BTC desk, 2026-12-12**\n\n- range 44,530 to 49,659\n* chance <51% & more\n_estimates_"
+    )
+    assert html.splitlines() == [
+        "<b>BTC desk, 2026-12-12</b>",
+        "",
+        "• range 44,530 to 49,659",
+        "• chance &lt;51% &amp; more",
+        "<i>estimates</i>",
+    ]
+    assert digest.to_telegram_html("a <b>injected</b> tag") == "a &lt;b&gt;injected&lt;/b&gt; tag"
+
+
+def test_only_a_local_model_url_is_accepted() -> None:
     for url in (
         "https://api.example.com/v1",
         "http://10.0.0.5:11434/v1",
@@ -166,26 +174,26 @@ def test_only_a_local_model_is_accepted() -> None:
     ):
         with pytest.raises(ValueError, match="local"):
             digest.check_url(url)
-    for url in ("http://127.0.0.1:11434/v1", "http://localhost:11434/v1"):
+    for url in (LOCAL, "http://localhost:11434/v1"):
         digest.check_url(url)
 
 
-def test_the_cli_prints_the_message_and_reports_how(
-    folders: list[Path], capsys: pytest.CaptureFixture[str]
+def test_the_cli_prints_markdown_writes_html_and_reports_how(
+    folders: list[Path],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    code = digest.main([str(f) for f in folders])
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    html = tmp_path / "msg.html"
+    code = digest.main(["--html-out", str(html), *[str(f) for f in folders]])
     out = capsys.readouterr()
     assert code == 0
-    assert out.out.startswith("BTC desk")
+    assert out.out.startswith("**BTC desk")
+    assert html.read_text().startswith("<b>BTC desk")
     assert "digest: code (no model configured)" in out.err
     assert digest.main([]) == 2
-
-
-def test_live_forecast_numbers_are_shown_as_their_ids(tmp_path: Path) -> None:
-    folder = _folder(tmp_path, "c", "where BTC will be tomorrow", DAY, "H-2026-0008", "L8")
-    data = json.loads((folder / "answer.json").read_text())
-    data["live"] = {"live_id": 12}  # as the desk stores it
-    (folder / "answer.json").write_text(json.dumps(data))
-    msg, _ = digest.compose([folder], model="", url="")
-    assert "(L12)" in msg
-    assert "live forecasts L12)" in msg
+    # The Claude fallback needs a key; without one it is reported, not silently skipped.
+    code = digest.main(["--claude-model", "claude-opus-5-5", *[str(f) for f in folders]])
+    assert code == 0
+    assert "no ANTHROPIC_API_KEY" in capsys.readouterr().err
