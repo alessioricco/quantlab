@@ -201,3 +201,29 @@ def test_pit_of_quantile_forecasts_by_hand_and_calibration() -> None:
         p_narrow.append(pit_uniformity_test(pit_values_quantiles(yy, 0.5 * true_q, lv)).p_value)
     assert abs(np.mean(np.array(p_ok) < 0.05) - 0.05) < 0.04
     assert np.mean(np.array(p_narrow) < 0.05) > 0.99
+
+
+# ------------------------------------------------------------- track record of quantiles
+
+
+def test_quantile_track_record_by_hand() -> None:
+    from quantlab.engines.forecast.calibration import quantile_track_record
+
+    levels = [0.05, 0.1, 0.5, 0.9, 0.95]
+    q = np.tile([-2.0, -1.0, 0.0, 1.0, 2.0], (6, 1))
+    y = np.array([-3.0, -1.5, -0.5, 0.5, 1.5, np.nan])  # last row: no outcome, dropped
+    r = quantile_track_record(y, q, levels, step=2)
+    assert (r["n"], r["n_independent"], r["step"]) == (5, 3, 2)
+    assert r["hit_rate"] == {"0.05": 0.2, "0.1": 0.4, "0.5": 0.6, "0.9": 0.8, "0.95": 1.0}
+    assert r["below_lowest"] == pytest.approx(0.2)
+    assert r["above_highest"] == 0.0
+    # independent rows 0, 2, 4: y = -3, -0.5, 1.5
+    assert (r["below_lowest_independent"], r["above_highest_independent"]) == (1, 0)
+    assert set(r["intervals"]) == {"0.9", "0.8"}
+    assert r["intervals"]["0.8"]["coverage"] == pytest.approx(0.4)  # -0.5, 0.5
+    assert r["intervals"]["0.9"]["coverage"] == pytest.approx(0.8)  # all but -3
+    assert r["intervals"]["0.8"]["coverage_independent"] == pytest.approx(1 / 3)
+    assert r["intervals"]["0.8"]["ci_low"] < 1 / 3 < r["intervals"]["0.8"]["ci_high"]
+    with pytest.raises(StatsInputError):
+        quantile_track_record(y, q, levels, step=0)
+    assert quantile_track_record([], np.empty((0, 5)), levels)["n"] == 0

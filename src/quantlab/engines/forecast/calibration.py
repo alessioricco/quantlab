@@ -26,6 +26,7 @@ ways.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Any
 
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
@@ -79,6 +80,66 @@ def pit_values_quantiles(y: ArrayLike, quantiles: ArrayLike, levels: ArrayLike) 
         with np.errstate(invalid="ignore", divide="ignore"):
             frac = np.where(span > 0.0, (ya[i] - lo_q) / span, 0.5)
         out[i] = lo_l + frac * (hi_l - lo_l)
+    return out
+
+
+def quantile_track_record(
+    y: ArrayLike, quantiles: ArrayLike, levels: ArrayLike, *, step: int = 1
+) -> dict[str, Any]:
+    """How quantile forecasts did against outcomes: ``y`` [n] and ``quantiles`` [n, Q] in
+    time order, one row per forecast.
+
+    On all rows: the share of outcomes at or below each forecast quantile (it should equal
+    the level), the share inside each central interval the levels contain (pairs
+    ``(a, 1 - a)``), the share beyond the outermost quantiles, and the mean quantile score.
+
+    Overlapping outcomes (a ``h``-bar target forecast every bar) are not independent, so
+    the tests use only every ``step``-th row (``step = h`` gives outcomes that do not
+    overlap): for each central interval, its coverage with the Wilson interval and
+    Kupiec's test (:func:`interval_coverage`), and the count of outcomes beyond the
+    outermost quantiles. With few independent rows these intervals are wide, and say so.
+    Rows with a missing outcome or forecast are dropped first.
+    """
+    from quantlab.engines.forecast.scoring import quantile_score
+
+    lv = as_1d("levels", levels)
+    ya = np.asarray(y, dtype=np.float64).ravel()
+    qa = np.asarray(quantiles, dtype=np.float64)
+    if qa.shape != (ya.shape[0], lv.shape[0]):
+        raise StatsInputError(f"quantiles must have shape ({ya.shape[0]}, {lv.shape[0]})")
+    if step < 1:
+        raise StatsInputError("step must be at least 1")
+    ok = np.isfinite(ya) & np.isfinite(qa).all(axis=1)
+    ya, qa = ya[ok], qa[ok]
+    n = int(ya.shape[0])
+    sub = np.arange(0, n, step)
+    out: dict[str, Any] = {"n": n, "n_independent": int(sub.shape[0]), "step": step}
+    if n == 0:
+        return out
+    out["hit_rate"] = {f"{lev:g}": float(np.mean(ya <= qa[:, k])) for k, lev in enumerate(lv)}
+    out["below_lowest"] = float(np.mean(ya < qa[:, 0]))
+    out["above_highest"] = float(np.mean(ya > qa[:, -1]))
+    out["below_lowest_independent"] = int(np.sum(ya[sub] < qa[sub, 0]))
+    out["above_highest_independent"] = int(np.sum(ya[sub] > qa[sub, -1]))
+    out["quantile_score"] = float(np.mean(quantile_score(ya, qa, lv)))
+    intervals: dict[str, Any] = {}
+    for i, lo in enumerate(lv):
+        j = int(np.argmin(np.abs(lv - (1.0 - lo))))
+        if lo >= 0.5 or abs(lv[j] - (1.0 - lo)) > 1e-9:
+            continue
+        nominal = round(float(lv[j] - lo), 6)
+        inside = (ya >= qa[:, i]) & (ya <= qa[:, j])
+        entry: dict[str, Any] = {"nominal": nominal, "coverage": float(np.mean(inside))}
+        if sub.shape[0] >= 2:
+            t = interval_coverage(ya[sub], qa[sub, i], qa[sub, j], nominal)
+            entry.update(
+                coverage_independent=float(t.estimate),
+                ci_low=float(t.ci_low),
+                ci_high=float(t.ci_high),
+                kupiec_p=float(t.p_value),
+            )
+        intervals[f"{nominal:g}"] = entry
+    out["intervals"] = intervals
     return out
 
 

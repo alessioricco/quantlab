@@ -493,6 +493,8 @@ scheme: {min_train: 500, refit_every: 21}
 
 A forecast hypothesis can claim that one distribution forecast beats another (`score: quantile_score`), and goes through the usual lifecycle.
 
+**Year by year.** `quantlab calibration T000123` reviews a recorded quantile run: for each calendar year, how often the outcome fell inside the 90% and 80% ranges and beyond the outermost quantiles. It reads only the stored run, so it spends no trial and an exploration run shows no locked data. Next to each share it gives the share among *independent* forecasts (one every horizon, so outcomes do not overlap) with a 95% interval. Read those: with a 30-day horizon, a year holds about 13 independent outcomes, and a year's interval typically spans 40 percentage points. A daily 30-day forecast repeats the same moves 30 times.
+
 ### 6.5 Live forecasts: asking about the actual future
 
 Once a forecast hypothesis has an exploration verdict, any verdict, its frozen model can forecast what comes after the last observation:
@@ -804,7 +806,7 @@ Every refusal below closes a specific way that researchers, human or AI, fool th
 | State | `status`, `trials [--family F]`, `version` |
 | Data | `data synth`, `data binance`, `data yahoo`, `data french`, `data list`, `data card` |
 | Hypotheses | `hypothesis validate / draft / revise / power / register / variant / evaluate / holdout / forecast / report / list / abandon` |
-| Experiments | `backtest spec.yaml --family F`, `forecast spec.yaml --family F`, `models` |
+| Experiments | `backtest spec.yaml --family F`, `forecast spec.yaml --family F`, `calibration RUN`, `models` |
 | Simulation | `simulate overfit / bootstrap / scenario / sweep / montecarlo / family-overfit` |
 | Custom code | `signal register / list / status`, `model register / list` |
 | Holdout requests | `holdout pending / approve` |

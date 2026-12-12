@@ -975,6 +975,68 @@ def model_list() -> None:
         console.print("no custom models registered")
 
 
+@app.command("calibration")
+def calibration_cmd(
+    run: str = typer.Argument(..., help="a recorded quantile-forecast run, e.g. T000030 or 30"),
+    model: str | None = typer.Option(None, help="one model of the run (default: all)"),
+) -> None:
+    """How a run's quantile forecasts did, year by year: how often outcomes fell inside
+    the forecast ranges and beyond the outermost quantiles. Reads the stored run only:
+    no trial is spent and no locked data is read."""
+    from quantlab.research.track_record import calibration_by_year
+
+    ctx = _ctx()
+    try:
+        trial_id = int(run.upper().lstrip("T"))
+        review = calibration_by_year(ctx, trial_id, model)
+    except ValueError:
+        raise _fail(f"not a run ID: {run}") from None
+    except (QuantlabError, KeyError) as exc:
+        raise _fail(str(exc)) from None
+    h = review["horizon"]
+    lv = review["levels"]
+    console.print(
+        f"Run T{trial_id:06d}: {review['target']}, {h}-bar horizon, "
+        f"{', '.join(review['instruments'])}",
+        markup=False,
+    )
+    for m, rows in review["models"].items():
+        keys = sorted(rows[-1].get("intervals", {}), key=float, reverse=True)
+        shown = [k for k in ("0.9", "0.8") if k in keys] or keys[:2]
+        table = Table(title=m, title_justify="left")
+        table.add_column("period")
+        table.add_column("forecasts", justify="right")
+        table.add_column("independent", justify="right")
+        for k in shown:
+            table.add_column(f"inside {float(k):.0%} range", justify="right")
+        table.add_column(f"below {lv[0]:.0%} q.", justify="right")
+        table.add_column(f"above {lv[-1]:.0%} q.", justify="right")
+        for r in rows:
+            if not r.get("n"):
+                continue
+            cells = [r["period"], str(r["n"]), str(r["n_independent"])]
+            for k in shown:
+                e = r["intervals"][k]
+                cell = f"{e['coverage']:.0%}"
+                if "coverage_independent" in e:
+                    cell += (
+                        f" ({e['coverage_independent']:.0%}, {e['ci_low']:.0%}-{e['ci_high']:.0%})"
+                    )
+                cells.append(cell)
+            cells.append(f"{r['below_lowest']:.1%} ({r['below_lowest_independent']})")
+            cells.append(f"{r['above_highest']:.1%} ({r['above_highest_independent']})")
+            table.add_row(*cells)
+        console.print(table)
+    console.print(
+        f"Ranges: share of all forecasts whose outcome fell inside; in brackets, the share among "
+        f"independent forecasts (one every {h} bars, outcomes not overlapping) with its 95% "
+        "Wilson interval. Tails: share of all forecasts; in brackets, the count among "
+        "independent ones. Read the bracketed figures for evidence: overlapping outcomes "
+        "repeat the same moves.",
+        markup=False,
+    )
+
+
 @app.command("trials")
 def trials(family: str | None = typer.Option(None), limit: int = typer.Option(30)) -> None:
     """List recent ledger entries, including failed and unfinished runs."""
