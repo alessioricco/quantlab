@@ -407,7 +407,7 @@ def evaluate(ctx: ResearchContext, hypothesis_id: str, *, initiator: str = "user
 
 def estimate_power(
     ctx: ResearchContext, spec: HypothesisSpec, *, extra_trials: int = 0, initiator: str = "user"
-) -> dict[str, float]:
+) -> dict[str, Any]:
     """Before spending a trial: the smallest effect the registered test could detect.
 
     The strategy itself is never run here. For a Sharpe-ratio metric the standard error
@@ -417,9 +417,10 @@ def estimate_power(
     baseline trial, which is not a counted trial). Returns the minimum detectable effect
     at the adjusted significance and whether the minimum effect of interest is below it.
 
-    For a forecast hypothesis the candidate model is never run either: only the
-    benchmark is, and the figures are in skill units (see
-    ``research.forecast_evaluate.estimate_forecast_power``).
+    For a forecast hypothesis the candidate model is never run either: the benchmark
+    and two stand-in models are, the figures are in skill units, and the result also
+    names the stand-ins (``power_references``; see
+    ``research.forecast_evaluate.estimate_forecast_power`` and ADR 0012).
     """
     if spec.kind == "forecast":
         from quantlab.research import forecast_evaluate

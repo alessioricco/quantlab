@@ -10,6 +10,7 @@ import json
 import sqlite3
 from datetime import timedelta
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import numpy as np
@@ -41,7 +42,13 @@ from quantlab.research.evaluate import (
 )
 from quantlab.research.forecast_evaluate import selection_count
 from quantlab.research.hypotheses import HypothesisRegistry
-from quantlab.research.inference import forecast_primary_test, forecast_skill, paired_losses
+from quantlab.research.inference import (
+    forecast_loss_se,
+    forecast_primary_test,
+    forecast_skill,
+    minimum_detectable_effect,
+    paired_losses,
+)
 from quantlab.research.ledger import Ledger, selection_opportunities
 from quantlab.research.report import render_report
 from quantlab.research.report_html import render_html
@@ -467,8 +474,8 @@ def test_no_return_predictability_with_variants_is_not_supported_and_every_model
         "the primary test did not reject, and it had adequate power to detect the minimum effect"
     ]
     assert ev.ci_high < spec.minimum_effect
-    # The advance estimate (benchmark only) was the pessimistic one here, as documented.
-    assert before["minimum_detectable_effect"] > ev.minimum_detectable_effect
+    # The benchmark-only advance figure was the pessimistic one here, as documented.
+    assert before["minimum_detectable_effect_benchmark_only"] > ev.minimum_detectable_effect
     assert any("nested" in label for label in ev.labels)
     assert "clark_west_p" in ev.supplementary
     with pytest.raises(LifecycleError, match="only a promising"):
@@ -561,7 +568,7 @@ def test_forecast_variant_reaching_into_the_holdout_is_refused_and_recorded(
 # ------------------------------------------------------------------------------------- power
 
 
-def test_power_estimate_runs_only_the_benchmark_and_spends_no_trial(
+def test_power_estimate_never_runs_the_candidate_and_spends_no_trial(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ctx = make_ctx(tmp_path)
@@ -575,29 +582,51 @@ def test_power_estimate_runs_only_the_benchmark_and_spends_no_trial(
         return real(panel, spec, forecasters, **kw)
 
     monkeypatch.setattr(forecast_runner, "run_forecast_eval", spy)
-    spec = forecast_hypothesis(ctx, ds)
+    spec = forecast_hypothesis(ctx, ds)  # ewma (candidate) against random_walk
     out = estimate_power(ctx, spec)
-    assert walked == [["random_walk"]]  # the candidate was never built or run
+    # The benchmark and a fixed stand-in (ADR 0012) are walked; the candidate never is.
+    assert walked == [["ar1", "garch11", "random_walk"]]
+    assert out["power_references"] == ["garch11", "ar1"]
     rows = ledger.list()
     assert [(t["kind"], t["status"], t["hypothesis_id"]) for t in rows] == [
         ("baseline", "finished", None)
     ]
-    assert json.loads(rows[0]["spec"])["models"] == [
-        {"name": "random_walk", "params": {}, "label": None}
+    assert [m["name"] for m in json.loads(rows[0]["spec"])["models"]] == [
+        "random_walk",
+        "garch11",
+        "ar1",
     ]
     assert ledger.family_trial_count("garch-vol", synthetic=True) == 0
     assert selection_count(ctx, "garch-vol", synthetic=True) == (0, 0)
     assert out["family_trials_assumed"] == 1.0
     assert out["minimum_effect"] == 0.15
-    # The stand-in: Newey-West standard error of the benchmark's mean loss over that mean
-    # loss, in the usual one-sided formula (z_0.95 + z_0.80).
-    series = forecast_runner.load_forecast_result(ctx, rows[0]["trial_id"]).losses["qlike"][
-        "random_walk"
-    ]
-    assert out["n_obs"] == series.size
-    assert out["minimum_detectable_effect"] > (1.6449 + 0.8416) * float(
-        series.std() / np.sqrt(series.size) / series.mean()
-    )  # serial correlation of overlapping targets makes it larger than the i.i.d. figure
+    # The estimate: Newey-West standard error of each benchmark-minus-stand-in loss
+    # differential over the benchmark's mean loss, the larger one, in the one-sided
+    # normal formula.
+    losses = forecast_runner.load_forecast_result(ctx, rows[0]["trial_id"]).losses["qlike"]
+    se = 0.0
+    for name in ("garch11", "ar1"):  # the larger, more cautious of the two
+        ref, bench = paired_losses(losses[name], losses["random_walk"])
+        se = max(se, forecast_loss_se(bench - ref, spec.forecast.horizon) / float(bench.mean()))
+    assert out["minimum_detectable_effect"] == pytest.approx(
+        minimum_detectable_effect(se, alpha=0.05, power=ctx.settings.target_power)
+    )
+    # The old benchmark-only figure is still reported, for comparison.
+    lone = losses["random_walk"][np.isfinite(losses["random_walk"])]
+    assert out["minimum_detectable_effect_benchmark_only"] > (1.6449 + 0.8416) * float(
+        lone.std() / np.sqrt(lone.size) / lone.mean()
+    )
+    # Nothing about how the stand-in scored is returned: only the spread of the gap.
+    assert set(out) == {
+        "minimum_detectable_effect",
+        "minimum_detectable_effect_benchmark_only",
+        "power_references",
+        "minimum_effect",
+        "n_obs",
+        "family_trials_assumed",
+        "adjusted_significance",
+        "likely_inconclusive",
+    }
     # More selection opportunities in the family raise the bar.
     assert (
         estimate_power(ctx, spec, extra_trials=20)["minimum_detectable_effect"]
@@ -607,6 +636,52 @@ def test_power_estimate_runs_only_the_benchmark_and_spends_no_trial(
         estimate_power(ctx, spec)["minimum_detectable_effect"] == out["minimum_detectable_effect"]
     )
     assert [t["kind"] for t in ledger.list()] == ["baseline"]  # reused, not re-run
+
+
+def test_power_stand_ins_are_real_models_for_their_target_and_skip_the_pair() -> None:
+    from quantlab.models.registry import MODELS
+    from quantlab.research.forecast_evaluate import POWER_REFERENCES, power_references
+
+    for target, names in POWER_REFERENCES.items():
+        for name in names:
+            assert target in MODELS[name].supported_targets, (target, name)
+    assert set(POWER_REFERENCES) == {"return", "realised_variance", "direction", "return_quantiles"}
+
+    def exp(target: str, bench: str, cand: str) -> Any:
+        return SimpleNamespace(
+            target=target,
+            benchmark=bench,
+            models=(SimpleNamespace(key=bench, name=bench), SimpleNamespace(key=cand, name=cand)),
+        )
+
+    assert power_references(exp("realised_variance", "random_walk", "har"), "har") == (
+        "ewma",
+        "garch11",
+    )
+    assert power_references(exp("realised_variance", "random_walk", "ewma"), "ewma") == (
+        "garch11",
+        "ar1",
+    )
+    q = exp("return_quantiles", "historical_quantiles", "fhs_ewma")
+    assert power_references(q, "fhs_ewma") == ("gaussian_ewma", "gaussian_garch")
+    assert power_references(exp("direction", "climatology", "gbm"), "gbm") == ()
+
+
+def test_power_falls_back_to_the_benchmark_alone_without_a_stand_in(tmp_path: Path) -> None:
+    from quantlab.research.forecast_evaluate import POWER_REFERENCES
+
+    ctx = make_ctx(tmp_path)
+    ds = garch(ctx, n_days=900)
+    spec = forecast_hypothesis(ctx, ds)
+    saved = dict(POWER_REFERENCES)
+    POWER_REFERENCES["realised_variance"] = ("ewma", "random_walk")  # both taken
+    try:
+        out = estimate_power(ctx, spec)
+    finally:
+        POWER_REFERENCES.clear()
+        POWER_REFERENCES.update(saved)
+    assert out["power_references"] == []
+    assert out["minimum_detectable_effect"] == out["minimum_detectable_effect_benchmark_only"]
 
 
 # --------------------------------------------------------------- the interval for the skill

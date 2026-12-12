@@ -5,6 +5,7 @@ All notable changes are recorded here, newest first, grouped by what they mean f
 ## [Unreleased]
 
 ### Changed
+- **Forecast power estimates are realistic at short horizons** (ADR 0012). Before registration, the minimum detectable effect is now estimated from the benchmark against two fixed stand-in models (the candidate is still never run), not from the benchmark's loss alone, which overstated it about ten times for 1-day range forecasts. On the BTC desk hypotheses the estimate is now 1.15 to 2.15 times the figure the test measured (it was 1.5 to 10.3 times). `hypothesis power` names the stand-ins and still shows the old figure. Verdicts are unchanged: they always used the measured figure.
 - **Licence: Apache-2.0** (was MIT). Redistributions must keep the new `NOTICE` file and the copyright notices naming the author, Alessio Ricco, and must mark changed files. Every source file now starts with SPDX copyright and licence lines.
 
 ### Added

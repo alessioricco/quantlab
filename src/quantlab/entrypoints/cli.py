@@ -420,6 +420,18 @@ def hyp_power(hypothesis_id: str) -> None:
         f"minimum detectable effect: {out['minimum_detectable_effect']:.4f} ({units}), "
         f"minimum effect of interest: {out['minimum_effect']:.4f}, observations: {out['n_obs']:.0f}"
     )
+    if h.spec.kind == "forecast":
+        refs = out.get("power_references") or []
+        how = (
+            f"estimated from the benchmark against stand-in models {', '.join(refs)} "
+            "(the candidate is not run; ADR 0012)"
+            if refs
+            else "estimated from the benchmark alone (no stand-in model for this target)"
+        )
+        console.print(
+            f"  {how}; from the benchmark alone it would be "
+            f"{out['minimum_detectable_effect_benchmark_only']:.4f}"
+        )
     if out["likely_inconclusive"]:
         console.print(
             "the test is likely to be INCONCLUSIVE: the effect of interest is smaller than it can detect"

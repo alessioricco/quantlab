@@ -672,7 +672,7 @@ Reading the question as: A0001, 30 days ahead, distribution, price level 90 (rea
 To answer this, the desk will test hypothesis H-2026-0001 (family 'desk-syn-garch-a0001-distribution'):
   On A0001, at a 21-bar horizon, filtered historical simulation has a quantile score at least 1% lower than the historical distribution.
   Data: syn_garch, exploration period only.
-  The test can detect an improvement of 15.1% or more; the claim is 1.0%.
+  The test can detect an improvement of 6.0% or more; the claim is 1.0%.
   The test is likely to be inconclusive: it cannot reliably see an effect of the size claimed. The answer will then use the simple benchmark.
   Registering freezes the claim; evaluating it spends one counted trial in the family (0 so far). ...
 Register this hypothesis and test it? [y/N]:
@@ -805,7 +805,7 @@ Every refusal below closes a specific way that researchers, human or AI, fool th
 - **Free data is biased.** Yahoo and Binance data are not survivorship-free, and publication times are assumed. Read cross-sectional verdicts on them as upper bounds.
 - **Factor data are revised.** The French library publishes only today's revision of its whole history.
 - **Statistical tests have measured quirks.** The HAC test over-rejects (about 7% at a nominal 5%) when returns are serially correlated, so prefer the stationary bootstrap. `docs/memory.md` lists each measured limitation.
-- **Power estimates are rough.** For one real forecast hypothesis the estimate predicted "likely inconclusive" and the result was clearly significant.
+- **Power estimates are rough.** The test is not run before you register, so its power is estimated. For forecast hypotheses the estimate compares the benchmark with two stand-in models, never the candidate (ADR 0012). On real BTC it came within 1.15 to 1.35 times the figure the test then measured at 1 and 7 days, but stayed about twice too cautious for 30-day range forecasts (the earlier method was 5 to 10 times too cautious). Treat "likely inconclusive" at long horizons as pessimistic.
 - **The chat agent has never run against a real model.** Treat it as unverified until `make test-eval` says otherwise.
 - **Bonferroni is conservative** when variants are highly correlated. You can register `trial_count: effective` to use the effective number of trials instead.
 - **Statistical skill is not economic value.** A forecast verdict says the model predicts better, not that trading on it pays after costs.

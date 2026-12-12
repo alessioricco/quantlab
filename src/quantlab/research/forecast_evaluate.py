@@ -53,14 +53,27 @@ Power
 The minimum detectable effect uses the Newey-West standard error of the mean loss
 differential divided by the benchmark's mean loss (skill units) in the same one-sided
 normal formula as strategies. ``estimate_forecast_power`` must not run the candidate:
-it runs only the benchmark (a forecast spec with the benchmark as its single model,
-recorded as an uncounted ``baseline`` row) and uses the dispersion of the benchmark's
-own loss series as a stand-in for the dispersion of the differential. That is an
-approximation, not a bound: the differential of two forecasts of the same target is
-usually much less dispersed than either loss series (their losses are strongly
-positively correlated), in which case the estimate overstates the minimum detectable
-effect; a model whose losses are weakly related to the benchmark's could make it an
-understatement by up to a factor of about the square root of two.
+seeing its losses before the claim is frozen would be a look at the result. What sets
+the standard error is how much the benchmark-minus-candidate differential varies, and
+two forecasts of the same target share most of their loss (both are poor on volatile
+days), so the differential varies far less than either loss series.
+
+The estimate therefore walks forward *reference pairs* (ADR 0012): the benchmark and
+two fixed stand-in models for the same target, the first two names in
+``POWER_REFERENCES[target]`` that are neither the candidate nor the benchmark, with
+default parameters. The spread of each benchmark-minus-stand-in differential stands in
+for the candidate's, and the larger is used: one stand-in may sit closer to the
+benchmark than the candidate does, which would understate the minimum detectable
+effect (EWMA for HAR at a 20-bar volatility horizon did, by 0.4 times). The run is
+recorded as an uncounted ``baseline`` row; only the spreads are used and nothing about
+how the stand-ins scored is returned. Without a stand-in (or with fewer than
+``MIN_REFERENCE_OBS`` paired losses) it falls back to the earlier proxy, the dispersion
+of the benchmark's own loss series, which overstates the minimum detectable effect of
+quantile forecasts about nine times (on 1-day BTC and on GARCH worlds). Both figures
+are returned. The slow calibration test
+(``tests/stats_slow/test_calibration_forecast_power.py``) checks that the estimate is
+between 0.67 and 2.5 times the measured one on GARCH worlds at 1 to 20 bars, and never
+further from it than the old proxy.
 
 Costs
 -----
@@ -79,7 +92,7 @@ import numpy as np
 from numpy.typing import NDArray
 
 from quantlab.domain.errors import LifecycleError
-from quantlab.domain.forecast import ForecastSpec
+from quantlab.domain.forecast import ForecastSpec, ModelRef
 from quantlab.domain.hypothesis import HypothesisSpec
 from quantlab.domain.specs import Period
 from quantlab.domain.timeutil import from_us, parse_utc
@@ -118,6 +131,20 @@ from quantlab.research.verdict import (
 )
 
 FloatArray = NDArray[np.float64]
+
+#: Stand-in models for the advance power estimate, per target, in order of preference
+#: (ADR 0012). Each is a competent forecaster of the target; the first
+#: ``N_POWER_REFERENCES`` that are neither the candidate nor the benchmark are used.
+POWER_REFERENCES: dict[str, tuple[str, ...]] = {
+    # har last: an unconstrained regression can forecast near-zero variance on short
+    # training windows, and its QLIKE losses then blow up the spread (ADR 0012).
+    "realised_variance": ("ewma", "garch11", "ar1", "historical_mean", "har"),
+    "return_quantiles": ("gaussian_ewma", "gaussian_garch", "fhs_ewma", "historical_quantiles"),
+    "return": ("historical_mean", "ar1", "zero"),
+    "direction": ("climatology",),
+}
+N_POWER_REFERENCES = 2
+MIN_REFERENCE_OBS = 30
 
 TRIAL_COUNT_RULE = (
     "sum over the family's distinct counted specs of the non-benchmark models each contained "
@@ -375,42 +402,78 @@ def evaluate_forecast(ctx: ResearchContext, h: Hypothesis, *, initiator: str) ->
     return evaluation
 
 
+def power_references(exp: Any, candidate: str) -> tuple[str, ...]:
+    """The stand-in models for the advance power estimate: the first
+    ``N_POWER_REFERENCES`` names in ``POWER_REFERENCES[exp.target]`` that the candidate
+    and the benchmark do not use (possibly fewer, possibly none)."""
+    by_key = {m.key: m for m in exp.models}
+    taken = {candidate, exp.benchmark}
+    for key in (candidate, exp.benchmark):
+        if key in by_key:
+            taken.add(by_key[key].name)
+    free = [n for n in POWER_REFERENCES.get(exp.target, ()) if n not in taken]
+    return tuple(free[:N_POWER_REFERENCES])
+
+
 def estimate_forecast_power(
     ctx: ResearchContext, spec: HypothesisSpec, *, extra_trials: int, initiator: str
-) -> dict[str, float]:
+) -> dict[str, Any]:
     """Before spending a trial: the smallest skill the registered test could detect.
 
-    The candidate model is never run. Only the benchmark is walked forward (recorded as
-    an uncounted ``baseline`` row) and the Newey-West standard error of its mean loss,
-    divided by that mean loss, stands in for the standard error of the skill. See the
-    module docstring for how rough that is.
+    The candidate model is never run. The benchmark and up to two fixed stand-in models
+    are walked forward (one uncounted ``baseline`` row); for each stand-in, the
+    Newey-West standard error of the benchmark-minus-stand-in mean loss differential,
+    over the benchmark's mean loss, stands in for the standard error of the skill, and
+    the larger (more cautious) is used (module docstring, ADR 0012). Returns that
+    figure, the benchmark-only figure used before, and the stand-ins' names (empty if
+    there were none and the benchmark-only figure is the estimate). How the stand-ins
+    scored is not returned.
     """
     exp = spec.forecast
-    _, score = _names(spec)
+    model, score = _names(spec)
     bench = next(m for m in exp.models if m.key == exp.benchmark)
+    refs = power_references(exp, model)
+    models = (bench, *(ModelRef(name=n) for n in refs))
     run = run_forecast_trial(
         ctx,
-        exp.model_copy(update={"models": (bench,)}),
+        exp.model_copy(update={"models": models}),
         family=spec.family,
         kind="baseline",
         initiator=initiator,
     )
-    series = run.result.losses[score][exp.benchmark]
+    losses = run.result.losses[score]
+    series = losses[exp.benchmark]
     lb = series[np.isfinite(series)]
     mean = float(lb.mean()) if lb.size else float("nan")
     if not (math.isfinite(mean) and mean > 0.0):
         raise StatsInputError(
             "the benchmark's mean loss is not positive, so relative skill is undefined"
         )
-    se = forecast_loss_se(lb, exp.horizon) / mean
+    se_alone = forecast_loss_se(lb, exp.horizon) / mean
+    used: list[str] = []
+    pair_se: list[float] = []
+    pair_n: list[int] = []
+    for name in refs:
+        ls, lbp = paired_losses(losses[name], series)
+        if ls.size >= MIN_REFERENCE_OBS and float(lbp.mean()) > 0.0:
+            pair_se.append(forecast_loss_se(lbp - ls, exp.horizon) / float(lbp.mean()))
+            pair_n.append(int(lbp.size))
+            used.append(name)
+    se = max(pair_se) if pair_se else se_alone
+    n_obs = min(pair_n) if pair_n else int(lb.size)
     _, n_sum = selection_count(ctx, spec.family, synthetic=run.result.synthetic)
     n = max(1, n_sum + extra_trials)
     alpha_adj = adjusted_alpha(spec.significance, n, spec.multiple_testing)
-    mde = minimum_detectable_effect(se, alpha=alpha_adj, power=ctx.settings.target_power)
+    target_power = ctx.settings.target_power
+    mde = minimum_detectable_effect(se, alpha=alpha_adj, power=target_power)
     return {
         "minimum_detectable_effect": mde,
+        "minimum_detectable_effect_benchmark_only": minimum_detectable_effect(
+            se_alone, alpha=alpha_adj, power=target_power
+        ),
+        "power_references": used,
         "minimum_effect": spec.minimum_effect,
-        "n_obs": float(lb.size),
+        "n_obs": float(n_obs),
         "family_trials_assumed": float(n),
         "adjusted_significance": alpha_adj,
         "likely_inconclusive": float(spec.minimum_effect < mde),
