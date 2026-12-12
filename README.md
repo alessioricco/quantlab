@@ -14,6 +14,8 @@ It does not place trades and does not give investment advice. "Supported" means 
 
 To have questions answered every morning (with answers on Telegram if you like), see [`docs/routines.md`](docs/routines.md).
 
+Unfamiliar term (holdout, trial, verdict, track record)? See [`docs/glossary.md`](docs/glossary.md).
+
 **Then follow [`docs/getting-started.md`](docs/getting-started.md)**: install, a ten-minute tour on a market where the truth is known, real data, forecasting, simulation, the knowledge library, MCP, and what is not yet verified.
 
 ## Quick start

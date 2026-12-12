@@ -858,6 +858,8 @@ Add `--help` to any command for its options.
 
 ## 15. Glossary
 
+The short list is below; [`glossary.md`](glossary.md) has every term, including the holdout's states (unspent, spent, exposed), live and shadow forecasts, and the track record.
+
 - **Baseline.** The simple alternative a claim is measured against. Every hypothesis has one.
 - **Data card.** The description attached to every snapshot: source, licence, timing rules, biases.
 - **Embargo.** Training rows dropped just after a cross-validation test block, so that features cannot carry information across it.

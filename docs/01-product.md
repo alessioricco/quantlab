@@ -60,6 +60,8 @@ It never says an idea "works", "is profitable", or "will" do anything.
 
 ## Glossary
 
+The full user-facing glossary is [`glossary.md`](glossary.md).
+
 | Term | Meaning |
 |---|---|
 | Hypothesis | A registered, falsifiable statement with universe, period, metric, test, and success criterion fixed in advance. |
