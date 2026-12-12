@@ -162,19 +162,22 @@ scripts/ql ask "where will BTC be in a week"          # the yes/no prompt works 
 
 **5. Optional: MCP for agents.**
 - **On the server:** `scripts/mcp_service.sh install` runs `quantlab mcp --http` as a user service. It listens on 127.0.0.1 only, with a bearer token kept in `$QUANTLAB_HOME/mcp.env`, readable only by you.
+  - **If the port is taken:** the default port is 8765. If another program already uses it, the installer refuses and asks for another, for example `--port 8766`.
+  - **The installer checks:** it waits until the server is actually listening.
 - **From the laptop**, open a tunnel and point the client at it:
   ```
-  ssh -N -L 8765:127.0.0.1:8765 dgx      # keep it open
+  ssh -N -L 8765:127.0.0.1:8765 dgx      # keep it open; use your port if you chose another
   # MCP endpoint: http://127.0.0.1:8765/mcp
   # header: Authorization: Bearer <token>
   ```
   `ssh dgx '~/Zettabyte/quantlab/scripts/mcp_service.sh token'` prints the token.
 - **Holdout approvals stay command-line only, by design:** use `scripts/ql holdout pending` and `scripts/ql holdout approve`.
 
-**6. Updating the server:**
+**6. Updating the server.** Never commit on the server. It only pulls what you pushed from your development machine:
 ```
-cd ~/Zettabyte/quantlab && git pull && make setup
+cd ~/Zettabyte/quantlab && git pull --ff-only && make setup
 ```
+A local `pre-commit` hook (`.git/hooks/`, not part of the repository) can enforce this by refusing commits.
 Routines pick up the new code at their next start. Restart the MCP service with `systemctl --user restart quantlab-mcp`.
 
 ## Rules that keep the record honest
