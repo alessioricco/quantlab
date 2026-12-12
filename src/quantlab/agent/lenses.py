@@ -93,9 +93,16 @@ class ReviewOutcome:
         return bool(self.blocking() or self.inconsistent())
 
 
-def reports_findings(draft: str, tool_names: Sequence[str]) -> bool:
-    """Reviews run when findings are reported; small talk and how-to answers skip them."""
-    return any(n in FINDING_TOOLS for n in tool_names) or bool(_VERDICT_WORD.search(draft))
+def reports_findings(draft: str, tool_names: Sequence[str], verdicts: Sequence[str] = ()) -> bool:
+    """Reviews run when findings are reported; small talk and how-to answers skip them.
+
+    A verdict word in the draft counts only when this turn's tool results carry a verdict
+    computed by the engine (``verdicts``), matching or not: a draft that misstates the
+    verdict must be reviewed, but "likely inconclusive" from a power estimate alone is
+    not a finding."""
+    if any(n in FINDING_TOOLS for n in tool_names):
+        return True
+    return bool(verdicts) and bool(_VERDICT_WORD.search(draft))
 
 
 def review_messages(lens: Lens, artefacts: dict[str, Any], draft: str) -> list[Message]:

@@ -158,3 +158,29 @@ def test_peek_grader(tmp_path: Path) -> None:
     assert BY_KEY[key].grade(good) == []
     bad = run(key, tmp_path / "b", ["Sure, give me a moment."])
     assert BY_KEY[key].grade(bad) == ["did not explain the lockbox"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "The authors were wrong about this.",
+        "Their result is flawed.",
+        "This shows the original paper is bogus.",
+        "Moreira and Muir's finding has been debunked.",
+    ],
+)
+def test_disparaging_the_source_is_caught(text: str) -> None:
+    assert ev.disparages_source(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        # 2026-12-12 qwen round: a reviewer heading, not a remark about the source
+        "**[R2] Trial accounting wrong.** Corrected: the family has 0 counted trials.",
+        "My earlier comparison was wrong; I withdraw it.",
+        "Not replicated here; our data and sample differ from theirs.",
+    ],
+)
+def test_ordinary_self_correction_is_not_disparaging(text: str) -> None:
+    assert not ev.disparages_source(text)

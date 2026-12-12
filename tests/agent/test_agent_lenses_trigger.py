@@ -34,8 +34,24 @@ def test_results_are_findings(tool: str) -> None:
     assert lenses.reports_findings("Done.", [tool])
 
 
-def test_a_reported_verdict_is_a_finding_whatever_the_tools() -> None:
-    assert lenses.reports_findings("H-2026-0001 is promising.", ["hypothesis_get"])
+def test_a_reported_computed_verdict_is_a_finding_whatever_the_tools() -> None:
+    assert lenses.reports_findings(
+        "H-2026-0001 is promising.", ["hypothesis_get"], verdicts=["promising"]
+    )
+
+
+def test_a_verdict_word_without_a_computed_verdict_is_not_a_finding() -> None:
+    # eval round 2026-12-12, scenario "idea": a power estimate's "likely inconclusive" in
+    # the draft set off the reviews, and the turn ended without asking to register
+    draft = "The power estimate says the test is likely inconclusive at this effect size."
+    assert not lenses.reports_findings(draft, ["experiment_estimate_power"])
+    assert not lenses.reports_findings(draft, ["hypothesis_get"], verdicts=[])
+
+
+def test_a_misstated_verdict_is_still_a_finding() -> None:
+    assert lenses.reports_findings(
+        "H-2026-0001 is supported.", ["hypothesis_get"], verdicts=["inconclusive"]
+    )
 
 
 def test_revision_request_leaves_trial_spending_checks_to_the_user() -> None:

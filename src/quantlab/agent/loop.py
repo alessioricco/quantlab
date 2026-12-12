@@ -696,8 +696,11 @@ class Agent:
             if resp.stop_reason == "max_tokens":
                 draft += "\n\n(The reply was cut off at the output limit.)"
 
+            done = [e for e in events if e.executed and e.result.get("ok")]
             if not reviewed and lenses.reports_findings(
-                draft, [e.name for e in events if e.executed and e.result.get("ok")]
+                draft,
+                [e.name for e in done],
+                [str(e.result["verdict"]) for e in done if e.result.get("verdict")],
             ):
                 reviewed = True
                 out.review = self._review(draft, events, orchestrator.info.name)
