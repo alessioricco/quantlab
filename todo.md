@@ -15,7 +15,7 @@ Related: start with [`docs/getting-started.md`](docs/getting-started.md) or the 
 - [x] **H-2026-0008 holdout spent 2026-12-12** (run T000045, 2025-01-28 to 2026-12-11): verdict **not supported**; skill 0.0081 (95% CI 0.0001 to 0.0171), p 0.0298, below the 1% minimum effect (exploration: 0.0173). The desk now answers the 1-day question with the benchmark (historical quantiles), as it does for any untrusted verdict.
 - [x] **H-2026-0005**, the replication of Moreira and Muir (2017) on the US market factor, 1927-2021: registered and evaluated 2026-12-12, verdict **not replicated** (run T000037, 1 trial): net alpha 2.39% a year, 95% CI 0.25% to 4.52%, p 0.0144; distinguishable from zero but below the 4% minimum effect. Robustness passed (positive in 3 of 3 subperiods; break-even at about 28x costs).
 - [ ] H-2026-0003 (GARCH vs random walk, BTC and ETH variance) is *promising*; its one-shot holdout is unspent.
-- [ ] The old Mac record `.quantlab-moved-20261212/` and the test MCP record `.quantlab-mcp/` (Claude Code's local `quantlab` server): keep or delete.
+- [ ] The old Mac record `.quantlab-moved-20261212/` and the test MCP record `.quantlab-mcp/`: keep or delete. (Claude Code's local `quantlab` server was removed on 2026-12-12; only `quantlab-turing` remains.)
 
 **Parked** on `wip/paused-agents`: a `universe_variants` robustness check and `power_method: simulation` (started in `domain/hypothesis.py` only). Everything else that was parked there is done and merged.
 
