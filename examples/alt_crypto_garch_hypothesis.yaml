@@ -1,0 +1,39 @@
+# Real-data forecast hypothesis (Binance SOL and XRP daily bars). Does H-2026-0003's
+# result (GARCH beats the random walk for BTC and ETH 5-day variance, supported on its
+# holdout) carry over to other large coins? Same models, horizon, score, test, period and
+# minimum effect; only the coins differ. Its own family, because the BTC and ETH family's
+# holdout range has since been read by live forecasts (ADR 0010).
+#
+#   quantlab hypothesis validate examples/alt_crypto_garch_hypothesis.yaml
+#   quantlab hypothesis draft examples/alt_crypto_garch_hypothesis.yaml
+#   quantlab hypothesis power <id>      # read this before spending a trial
+family: crypto-alt-vol-forecast
+kind: forecast
+title: GARCH(1,1) beats the random-walk forecast of 5-day variance for SOL and XRP
+claim: >
+  For SOLUSDT and XRPUSDT daily bars, a GARCH(1,1) forecast of 5-day realised variance has
+  a mean QLIKE loss at least 20% lower than the random-walk forecast (the last 5 days'
+  realised variance).
+rationale: >
+  Volatility clusters and five squared returns are a noisy estimate of it; GARCH did much
+  better than the random walk for BTC and ETH (H-2026-0003) and for 20 ETFs (H-2026-0012).
+  Against it: SOL has a short history (listed August 2020), and both coins have had
+  idiosyncratic shocks (exchange collapses, lawsuits) that a stationary GARCH smooths over.
+baseline_description: random walk, i.e. the previous 5-day realised variance
+model: garch11
+score: qlike
+primary_metric: forecast_skill
+test: diebold_mariano
+significance: 0.05
+minimum_effect: 0.20
+robustness_plan: [subperiods, refit_frequency, window]
+kill_criteria: The skill interval includes zero, or the skill is confined to one subperiod.
+experiment:
+  dataset: binance_spot_1d
+  period: {start: "2019-01-01", end: "2025-01-27"}
+  instruments: [SOLUSDT, XRPUSDT]
+  target: realised_variance
+  horizon: 5
+  benchmark: random_walk
+  models: [{name: random_walk}, {name: garch11}]
+  scheme: {window: expanding, min_train: 500, refit_every: 21}
