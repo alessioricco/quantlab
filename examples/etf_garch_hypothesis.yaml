@@ -1,0 +1,38 @@
+# Real-data forecast hypothesis (Yahoo Finance, 20 US-listed ETFs across asset classes).
+# Does H-2026-0003's result (GARCH beats the random walk for BTC and ETH 5-day variance,
+# supported on its holdout) carry over to equities, bonds, credit and commodities?
+# Same models, horizon, score, test and minimum effect; only the assets and dates differ.
+#
+#   quantlab hypothesis validate examples/etf_garch_hypothesis.yaml
+#   quantlab hypothesis draft examples/etf_garch_hypothesis.yaml
+#   quantlab hypothesis power <id>      # read this before spending a trial
+family: etf-vol-forecast
+kind: forecast
+title: GARCH(1,1) beats the random-walk forecast of 5-day variance across 20 ETFs
+claim: >
+  For 20 US-listed asset-class and sector ETFs (daily bars), a GARCH(1,1) forecast of 5-day
+  realised variance has a mean QLIKE loss at least 20% lower than the random-walk forecast
+  (the last 5 days' realised variance), pooled across the ETFs.
+rationale: >
+  Volatility clusters in every liquid market, and five squared returns are a noisy estimate
+  of it; a model that pools a longer history should do better, as it did for BTC and ETH
+  (H-2026-0003). Against it: ETF volatility is lower and smoother than crypto's, so the
+  random walk's noise matters less, and bond and commodity funds have regime shifts
+  (2008, 2020, 2022) that a stationary GARCH adapts to slowly.
+baseline_description: random walk, i.e. the previous 5-day realised variance
+model: garch11
+score: qlike
+primary_metric: forecast_skill
+test: diebold_mariano
+significance: 0.05
+minimum_effect: 0.20
+robustness_plan: [subperiods, refit_frequency, window]
+kill_criteria: The skill interval includes zero, or the skill is confined to one subperiod.
+experiment:
+  dataset: yahoo_daily
+  period: {start: "2005-01-03", end: "2022-07-20"}
+  target: realised_variance
+  horizon: 5
+  benchmark: random_walk
+  models: [{name: random_walk}, {name: garch11}]
+  scheme: {window: expanding, min_train: 500, refit_every: 21}
