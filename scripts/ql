@@ -1,0 +1,27 @@
+#!/bin/bash
+# SPDX-FileCopyrightText: 2026 Alessio Ricco
+# SPDX-License-Identifier: Apache-2.0
+# Run quantlab on the operative server, where the research record lives, from this
+# machine (docs/routines.md, "Running on a server"):
+#
+#   export QUANTLAB_REMOTE="dgx:~/Zettabyte/quantlab"   # ssh host:checkout directory
+#   scripts/ql hypothesis track-record H-2026-0008
+#   scripts/ql ask "where will BTC be in a week"         # prompts work in a terminal
+#
+# Every argument is quoted for the remote shell, so it arrives exactly as typed.
+set -u
+remote="${QUANTLAB_REMOTE:-}"
+if [ -z "$remote" ] || ! printf '%s' "$remote" | grep -Eq '^[A-Za-z0-9_.@-]+:[A-Za-z0-9_./~-]+$'; then
+  echo "ql: set QUANTLAB_REMOTE to the server and checkout, e.g. export QUANTLAB_REMOTE=\"dgx:~/Zettabyte/quantlab\"" >&2
+  exit 2
+fi
+host="${remote%%:*}"
+dir="${remote#*:}"
+cmd="cd $dir && exec .venv/bin/quantlab"
+for arg in "$@"; do
+  cmd="$cmd $(printf '%q' "$arg")"
+done
+if [ -t 0 ] && [ -t 1 ]; then
+  exec ssh -t "$host" "$cmd" # a terminal, for prompts such as registering a hypothesis
+fi
+exec ssh "$host" "$cmd"

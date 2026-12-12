@@ -19,7 +19,7 @@ Record the targeted protocol revision and SDK version in `docs/adr/` when M8 sta
 ## Transports
 
 - **stdio** by default: the client launches `quantlab mcp` as a subprocess. Log to stderr only; stdout carries protocol messages exclusively.
-- **Streamable HTTP** optional, for clients on the same machine or a trusted network: bind to localhost by default; require a bearer token from configuration; validate the `Origin` header; refuse to start bound to a non-loopback address without an explicit setting and a configured token. Follow the specification's current authorization guidance if exposing beyond localhost.
+- **Streamable HTTP** optional, for clients on the same machine or a trusted network: bind to localhost by default; require a bearer token from configuration; validate the `Origin` header; refuse to start bound to a non-loopback address without an explicit setting and a configured token. Follow the specification's current authorization guidance if exposing beyond localhost. On a Linux server, `scripts/mcp_service.sh` runs it as a systemd user service on 127.0.0.1 with a generated token; remote clients reach it through an SSH tunnel (docs/routines.md, "Running on a server").
 
 ## Tools exposed
 

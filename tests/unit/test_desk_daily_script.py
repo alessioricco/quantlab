@@ -298,3 +298,19 @@ def test_a_failed_refresh_asks_nothing_and_notifies_once_a_day(tmp_path: Path) -
     assert code == 0
     assert calls[-1] == "ask BTC tomorrow --no-model"
     assert len(_sent(tmp_path)) == 2
+
+
+def test_hourly_starts_before_the_scheduled_time_do_nothing(tmp_path: Path) -> None:
+    early = {"QUANTLAB_DESK_NOT_BEFORE": "07:00", "QUANTLAB_DESK_CLOCK": "01:15"}
+    code, calls, log = run(tmp_path, "BTC tomorrow\n", extra_env=early)
+    assert code == 0
+    assert calls == []
+    assert "before 07:00" in log
+    assert not list((tmp_path / "home" / "logs").glob("*.done"))
+    on_time = {"QUANTLAB_DESK_NOT_BEFORE": "07:00", "QUANTLAB_DESK_CLOCK": "07:00"}
+    code, calls, _ = run(tmp_path, "BTC tomorrow\n", extra_env=on_time)
+    assert code == 0
+    assert calls[-1] == "ask BTC tomorrow --no-model"
+    bad = {"QUANTLAB_DESK_NOT_BEFORE": "7am"}
+    code, _, _ = run(tmp_path / "bad", "q\n", extra_env=bad)
+    assert code == 2

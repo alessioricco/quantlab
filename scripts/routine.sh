@@ -1,9 +1,9 @@
 #!/bin/bash
 # SPDX-FileCopyrightText: 2026 Alessio Ricco
 # SPDX-License-Identifier: Apache-2.0
-# Install, remove and inspect scheduled research routines on macOS (launchd). A routine
-# runs scripts/desk_daily.sh with its own questions file; the whole process is in
-# docs/routines.md.
+# Install, remove and inspect scheduled research routines: launchd on macOS, systemd
+# user timers on Linux. A routine runs scripts/desk_daily.sh with its own questions
+# file; the whole process is in docs/routines.md.
 #
 #   scripts/routine.sh install NAME [--at HH:MM] [--refresh "binance yahoo"]
 #   scripts/routine.sh remove NAME
@@ -11,18 +11,27 @@
 #   scripts/routine.sh status NAME
 #   scripts/routine.sh run NAME          # start it now (it still runs once per day)
 #
-# install writes ~/Library/LaunchAgents/com.quantlab.desk-NAME.plist and loads it: the
-# routine starts daily at --at (default 07:00 local time), at login and every hour, and
-# desk_daily.sh does the work once per UTC day. Installing again replaces it.
+# The routine is started every hour (and, on macOS, at login; on Linux, at boot if a
+# start was missed). desk_daily.sh does nothing before --at (default 07:00 local time)
+# and nothing once the UTC day is done, so the work happens once a day, at --at or at
+# the first start after it. Installing again replaces the routine.
 #
-# Environment (optional): QUANTLAB_HOME (default <repo>/.quantlab), and
-# QUANTLAB_LAUNCH_AGENTS (default ~/Library/LaunchAgents; used by the tests).
+# Environment (optional): QUANTLAB_HOME (default <repo>/.quantlab);
+# QUANTLAB_ROUTINE_BACKEND (launchd or systemd; default from the operating system);
+# QUANTLAB_LAUNCH_AGENTS (default ~/Library/LaunchAgents) and QUANTLAB_SYSTEMD_USER_DIR
+# (default ~/.config/systemd/user), used by the tests.
 set -u
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 QHOME="${QUANTLAB_HOME:-$REPO/.quantlab}"
-mkdir -p "$QHOME" 2>/dev/null
+mkdir -p "$QHOME" 2> /dev/null
 QHOME="$(cd "$QHOME" && pwd)"
+case "${QUANTLAB_ROUTINE_BACKEND:-$(uname -s)}" in
+  launchd | Darwin) BACKEND=launchd ;;
+  systemd | Linux) BACKEND=systemd ;;
+  *) echo "routine.sh: no scheduler support for this system" >&2; exit 2 ;;
+esac
 AGENTS="${QUANTLAB_LAUNCH_AGENTS:-$HOME/Library/LaunchAgents}"
+UNITS="${QUANTLAB_SYSTEMD_USER_DIR:-$HOME/.config/systemd/user}"
 DOMAIN="gui/$(id -u)"
 
 usage() {
@@ -37,32 +46,20 @@ check_name() {
   printf '%s' "${1:-}" | grep -Eq '^[a-z0-9][a-z0-9-]{0,39}$' ||
     die "bad routine name '${1:-}' (lower-case letters, digits, '-')"
 }
-label() { echo "com.quantlab.desk-$1"; }
-plist_of() { echo "$AGENTS/$(label "$1").plist"; }
-xml() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
 questions_of() {
   if [ "$1" = daily ]; then echo "$QHOME/desk/questions.txt"; else echo "$QHOME/desk/questions-$1.txt"; fi
 }
 
-install() {
-  local name="$1" at="07:00" refresh="binance"
-  shift
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --at) [ $# -ge 2 ] || usage; at="$2"; shift 2 ;;
-      --refresh) [ $# -ge 2 ] || usage; refresh="$2"; shift 2 ;;
-      *) die "unknown option '$1'" ;;
-    esac
-  done
-  printf '%s' "$at" | grep -Eq '^([01][0-9]|2[0-3]):[0-5][0-9]$' || die "--at needs HH:MM, e.g. 07:00"
-  printf '%s' "$refresh" | grep -Eq '^[a-z0-9_:-]+( [a-z0-9_:-]+)*$' ||
-    die "--refresh takes sources such as 'binance yahoo yahoo:yahoo_crypto_daily'"
-  local hour minute plist
-  hour=$((10#${at%%:*}))
-  minute=$((10#${at##*:}))
+# ---------------------------------------------------------------------------- launchd
+label() { echo "com.quantlab.desk-$1"; }
+plist_of() { echo "$AGENTS/$(label "$1").plist"; }
+xml() { printf '%s' "$1" | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e 's/>/\&gt;/g'; }
+
+launchd_install() { # name at refresh
+  local name="$1" at="$2" refresh="$3" plist
   plist="$(plist_of "$name")"
-  mkdir -p "$AGENTS" "$QHOME/logs"
-  cat > "$plist" <<EOF
+  mkdir -p "$AGENTS"
+  cat > "$plist" << EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- Written by scripts/routine.sh (quantlab research routine '$name'); see docs/routines.md. -->
@@ -82,13 +79,15 @@ install() {
     <string>$name</string>
     <key>QUANTLAB_DESK_REFRESH</key>
     <string>$refresh</string>
+    <key>QUANTLAB_DESK_NOT_BEFORE</key>
+    <string>$at</string>
   </dict>
   <key>StartCalendarInterval</key>
   <dict>
     <key>Hour</key>
-    <integer>$hour</integer>
+    <integer>$((10#${at%%:*}))</integer>
     <key>Minute</key>
-    <integer>$minute</integer>
+    <integer>$((10#${at##*:}))</integer>
   </dict>
   <key>RunAtLoad</key>
   <true/>
@@ -106,11 +105,104 @@ EOF
     die "the generated launch agent did not validate; nothing was installed"
   fi
   launchctl bootout "$DOMAIN/$(label "$name")" 2> /dev/null # replace a loaded one
-  if ! launchctl bootstrap "$DOMAIN" "$plist"; then
-    echo "routine.sh: launchctl could not load $plist" >&2
-    exit 1
-  fi
-  echo "installed routine '$name': daily at $at local time, at login and hourly until the day is done"
+  launchctl bootstrap "$DOMAIN" "$plist" || { echo "routine.sh: launchctl could not load $plist" >&2; exit 1; }
+}
+launchd_installed() { [ -f "$(plist_of "$1")" ]; }
+launchd_remove() { launchctl bootout "$DOMAIN/$(label "$1")" 2> /dev/null; rm -f "$(plist_of "$1")"; }
+launchd_names() {
+  for f in "$AGENTS"/com.quantlab.desk-*.plist; do
+    [ -f "$f" ] && { f="$(basename "$f" .plist)"; echo "${f#com.quantlab.desk-}"; }
+  done
+}
+launchd_time() {
+  local f h m
+  f="$(plist_of "$1")"
+  h="$(grep -A1 '<key>Hour</key>' "$f" | grep -o '[0-9][0-9]*' | tail -1)"
+  m="$(grep -A1 '<key>Minute</key>' "$f" | grep -o '[0-9][0-9]*' | tail -1)"
+  printf '%02d:%02d' "$h" "$m"
+}
+launchd_state() { launchctl print "$DOMAIN/$(label "$1")" > /dev/null 2>&1 && echo loaded || echo "not loaded"; }
+launchd_status() {
+  launchctl print "$DOMAIN/$(label "$1")" 2> /dev/null | grep -E 'state =|last exit code|runs =' ||
+    echo "installed but not loaded: scripts/routine.sh install $1"
+}
+launchd_run() { launchctl kickstart "$DOMAIN/$(label "$1")"; }
+
+# ---------------------------------------------------------------------------- systemd
+unit() { echo "quantlab-desk-$1"; }
+
+systemd_install() { # name at refresh
+  local name="$1" at="$2" refresh="$3" u
+  # systemd reads % as a specifier and quotes and backslashes in Environment= lines.
+  case "$QHOME$REPO" in *[%\"\\]*) die "paths containing %, \" or \\ are not supported by systemd units" ;; esac
+  u="$(unit "$name")"
+  mkdir -p "$UNITS"
+  cat > "$UNITS/$u.service" << EOF
+# Written by scripts/routine.sh (quantlab research routine '$name'); see docs/routines.md.
+[Unit]
+Description=quantlab research routine $name
+
+[Service]
+Type=oneshot
+Environment="QUANTLAB_HOME=$QHOME"
+Environment="QUANTLAB_DESK_ROUTINE=$name"
+Environment="QUANTLAB_DESK_REFRESH=$refresh"
+Environment="QUANTLAB_DESK_NOT_BEFORE=$at"
+ExecStart="$REPO/scripts/desk_daily.sh"
+EOF
+  cat > "$UNITS/$u.timer" << EOF
+# Written by scripts/routine.sh (quantlab research routine '$name'); see docs/routines.md.
+# Hourly at :${at##*:}; desk_daily.sh does nothing before $at or once the day is done.
+[Unit]
+Description=quantlab research routine $name, daily from $at
+
+[Timer]
+OnCalendar=*-*-* *:${at##*:}:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+EOF
+  systemctl --user daemon-reload &&
+    systemctl --user enable --now "$u.timer" ||
+    { echo "routine.sh: systemctl could not enable $u.timer" >&2; exit 1; }
+}
+systemd_installed() { [ -f "$UNITS/$(unit "$1").timer" ]; }
+systemd_remove() {
+  systemctl --user disable --now "$(unit "$1").timer" 2> /dev/null
+  rm -f "$UNITS/$(unit "$1").timer" "$UNITS/$(unit "$1").service"
+  systemctl --user daemon-reload
+}
+systemd_names() {
+  for f in "$UNITS"/quantlab-desk-*.timer; do
+    [ -f "$f" ] && { f="$(basename "$f" .timer)"; echo "${f#quantlab-desk-}"; }
+  done
+}
+systemd_time() { grep -o 'QUANTLAB_DESK_NOT_BEFORE=[0-9:]*' "$UNITS/$(unit "$1").service" | cut -d= -f2; }
+systemd_state() { systemctl --user is-active "$(unit "$1").timer" 2> /dev/null || true; }
+systemd_status() {
+  systemctl --user status --no-pager "$(unit "$1").timer" 2> /dev/null | head -5
+  systemctl --user status --no-pager "$(unit "$1").service" 2> /dev/null | head -8
+}
+systemd_run() { systemctl --user start --no-block "$(unit "$1").service"; }
+
+# ---------------------------------------------------------------------------- commands
+install() {
+  local name="$1" at="07:00" refresh="binance"
+  shift
+  while [ $# -gt 0 ]; do
+    case "$1" in
+      --at) [ $# -ge 2 ] || usage; at="$2"; shift 2 ;;
+      --refresh) [ $# -ge 2 ] || usage; refresh="$2"; shift 2 ;;
+      *) die "unknown option '$1'" ;;
+    esac
+  done
+  printf '%s' "$at" | grep -Eq '^([01][0-9]|2[0-3]):[0-5][0-9]$' || die "--at needs HH:MM, e.g. 07:00"
+  printf '%s' "$refresh" | grep -Eq '^[a-z0-9_:-]+( [a-z0-9_:-]+)*$' ||
+    die "--refresh takes sources such as 'binance yahoo yahoo:yahoo_crypto_daily'"
+  mkdir -p "$QHOME/logs"
+  "${BACKEND}_install" "$name" "$at" "$refresh"
+  echo "installed routine '$name' ($BACKEND): daily from $at local time, retried hourly until the day is done"
   echo "  refreshes: $refresh"
   echo "  questions: $(questions_of "$name")"
   [ -f "$(questions_of "$name")" ] ||
@@ -118,44 +210,34 @@ EOF
   echo "  logs:      $QHOME/logs/desk-$name-YYYYMMDD.log"
 }
 
-installed() { [ -f "$(plist_of "$1")" ] || { echo "routine '$1' is not installed"; exit 1; }; }
+need_installed() { "${BACKEND}_installed" "$1" || { echo "routine '$1' is not installed"; exit 1; }; }
 
 case "${1:-}" in
   install) [ $# -ge 2 ] || usage; check_name "$2"; install "${@:2}" ;;
   remove)
-    [ $# -eq 2 ] || usage; check_name "$2"; installed "$2"
-    launchctl bootout "$DOMAIN/$(label "$2")" 2> /dev/null
-    rm -f "$(plist_of "$2")"
+    [ $# -eq 2 ] || usage; check_name "$2"; need_installed "$2"
+    "${BACKEND}_remove" "$2"
     echo "removed routine '$2' (its questions, logs and answers are kept)"
     ;;
   list)
     [ $# -eq 1 ] || usage
-    found=0
-    for f in "$AGENTS"/com.quantlab.desk-*.plist; do
-      [ -f "$f" ] || continue
-      found=1
-      name="$(basename "$f" .plist)"
-      name="${name#com.quantlab.desk-}"
-      hour="$(grep -A1 '<key>Hour</key>' "$f" | grep -o '[0-9][0-9]*' | tail -1)"
-      minute="$(grep -A1 '<key>Minute</key>' "$f" | grep -o '[0-9][0-9]*' | tail -1)"
-      state="not loaded"
-      launchctl print "$DOMAIN/$(label "$name")" > /dev/null 2>&1 && state="loaded"
-      printf '%-20s %02d:%02d  %s\n' "$name" "$hour" "$minute" "$state"
+    names="$("${BACKEND}_names")"
+    [ -n "$names" ] || { echo "no routines installed"; exit 0; }
+    for name in $names; do
+      printf '%-20s %s  %s\n' "$name" "$("${BACKEND}_time" "$name")" "$("${BACKEND}_state" "$name")"
     done
-    [ "$found" = 1 ] || echo "no routines installed"
     ;;
   status)
-    [ $# -eq 2 ] || usage; check_name "$2"; installed "$2"
-    launchctl print "$DOMAIN/$(label "$2")" 2> /dev/null | grep -E 'state =|last exit code|runs =' ||
-      echo "installed but not loaded: scripts/routine.sh install $2"
+    [ $# -eq 2 ] || usage; check_name "$2"; need_installed "$2"
+    "${BACKEND}_status" "$2"
     log="$(ls -1t "$QHOME"/logs/desk-"$2"-*.log 2> /dev/null | head -1)"
     [ -n "$log" ] && { echo "latest log: $log"; tail -5 "$log"; }
     exit 0
     ;;
   run)
-    [ $# -eq 2 ] || usage; check_name "$2"; installed "$2"
-    launchctl kickstart "$DOMAIN/$(label "$2")"
-    echo "started routine '$2' (it does nothing if today is already done)"
+    [ $# -eq 2 ] || usage; check_name "$2"; need_installed "$2"
+    "${BACKEND}_run" "$2"
+    echo "started routine '$2' (it does nothing before its time or if today is already done)"
     ;;
   *) usage ;;
 esac

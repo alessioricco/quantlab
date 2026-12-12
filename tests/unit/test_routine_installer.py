@@ -36,6 +36,7 @@ def routine(tmp_path: Path, *args: str, **env: str) -> tuple[int, str, list[str]
         "QUANTLAB_HOME": str(home),
         "QUANTLAB_LAUNCH_AGENTS": str(tmp_path / "agents"),
         "LAUNCHCTL_CALLS": str(calls),
+        "QUANTLAB_ROUTINE_BACKEND": "launchd",
         **env,
     }
     res = subprocess.run(
@@ -60,6 +61,7 @@ def test_install_writes_a_launch_agent_and_loads_it(tmp_path: Path) -> None:
         "QUANTLAB_HOME": str(tmp_path / "home"),
         "QUANTLAB_DESK_ROUTINE": "equities",
         "QUANTLAB_DESK_REFRESH": "yahoo binance",
+        "QUANTLAB_DESK_NOT_BEFORE": "06:30",  # hourly starts never do the work early
     }
     assert spec["StartCalendarInterval"] == {"Hour": 6, "Minute": 30}
     assert spec["RunAtLoad"] is True  # after a shutdown, at login
@@ -130,3 +132,86 @@ def test_bad_input_is_refused_before_anything_is_written(tmp_path: Path) -> None
         assert code == 2, (args, out)
         assert calls == []
     assert not (tmp_path / "agents").exists() or not list((tmp_path / "agents").iterdir())
+
+
+# ------------------------------------------------------------------------------ systemd
+
+FAKE_SYSTEMCTL = """#!/bin/bash
+echo "$*" >> "$SYSTEMCTL_CALLS"
+case "$*" in
+  *is-active*) [ -n "${LOADED:-}" ] && echo active && exit 0; echo inactive; exit 3 ;;
+  *status*) echo "quantlab-desk status"; exit 0 ;;
+esac
+exit 0
+"""
+
+
+def systemd(tmp_path: Path, *args: str, **env: str) -> tuple[int, str, list[str]]:
+    bindir = tmp_path / "bin"
+    bindir.mkdir(exist_ok=True)
+    (bindir / "systemctl").write_text(FAKE_SYSTEMCTL)
+    (bindir / "systemctl").chmod(0o755)
+    calls = tmp_path / "systemctl.txt"
+    home = tmp_path / "home"
+    (home / "desk").mkdir(parents=True, exist_ok=True)
+    full_env = {
+        **os.environ,
+        "PATH": f"{bindir}:{os.environ['PATH']}",
+        "QUANTLAB_HOME": str(home),
+        "QUANTLAB_SYSTEMD_USER_DIR": str(tmp_path / "units"),
+        "QUANTLAB_ROUTINE_BACKEND": "systemd",
+        "SYSTEMCTL_CALLS": str(calls),
+        **env,
+    }
+    res = subprocess.run(
+        [str(SCRIPT), *args], env=full_env, text=True, capture_output=True, timeout=60, check=False
+    )
+    lines = calls.read_text().splitlines() if calls.exists() else []
+    return res.returncode, res.stdout + res.stderr, lines
+
+
+def test_systemd_install_writes_a_service_and_an_hourly_persistent_timer(tmp_path: Path) -> None:
+    code, out, calls = systemd(
+        tmp_path, "install", "daily", "--at", "07:05", "--refresh", "binance yahoo"
+    )
+    assert code == 0, out
+    service = (tmp_path / "units" / "quantlab-desk-daily.service").read_text()
+    timer = (tmp_path / "units" / "quantlab-desk-daily.timer").read_text()
+    assert "Type=oneshot" in service
+    assert f'ExecStart="{REPO / "scripts" / "desk_daily.sh"}"' in service
+    assert f'Environment="QUANTLAB_HOME={tmp_path / "home"}"' in service
+    assert 'Environment="QUANTLAB_DESK_ROUTINE=daily"' in service
+    assert 'Environment="QUANTLAB_DESK_REFRESH=binance yahoo"' in service
+    assert 'Environment="QUANTLAB_DESK_NOT_BEFORE=07:05"' in service
+    # Every hour at :05; the script does nothing before 07:05 or once the day is done.
+    # Persistent: a start missed while the machine was off happens at the next boot.
+    assert "OnCalendar=*-*-* *:05:00" in timer
+    assert "Persistent=true" in timer
+    assert "WantedBy=timers.target" in timer
+    assert calls == ["--user daemon-reload", "--user enable --now quantlab-desk-daily.timer"]
+    assert "installed routine 'daily'" in out
+
+
+def test_systemd_list_status_run_and_remove(tmp_path: Path) -> None:
+    systemd(tmp_path, "install", "daily")
+    code, out, _ = systemd(tmp_path, "list", LOADED="1")
+    assert code == 0
+    assert "daily" in out
+    assert "07:00" in out
+    assert "active" in out
+    code, out, _ = systemd(tmp_path, "status", "daily")
+    assert code == 0
+    assert "quantlab-desk status" in out
+    code, _, calls = systemd(tmp_path, "run", "daily")
+    assert code == 0
+    assert calls[-1] == "--user start --no-block quantlab-desk-daily.service"
+    code, out, calls = systemd(tmp_path, "remove", "daily")
+    assert code == 0
+    assert calls[-2:] == ["--user disable --now quantlab-desk-daily.timer", "--user daemon-reload"]
+    assert not list((tmp_path / "units").iterdir())
+
+
+def test_unit_values_that_systemd_would_misread_are_refused(tmp_path: Path) -> None:
+    code, out, calls = systemd(tmp_path, "install", "daily", QUANTLAB_HOME=str(tmp_path / "a%b"))
+    assert code == 2, out
+    assert calls == []

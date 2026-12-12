@@ -23,6 +23,9 @@
 #   QUANTLAB_BIN           the quantlab command (default: <repo>/.venv/bin/quantlab)
 #   QUANTLAB_DESK_ROUTINE  the routine's name: lower-case letters, digits, '-'
 #                          (default: daily)
+#   QUANTLAB_DESK_NOT_BEFORE  HH:MM local time; a start before it does nothing (the
+#                          installer sets it to the routine's time, so hourly retries
+#                          never do the day's work early)
 #   QUANTLAB_DESK_FORCE    1 to run even if today (UTC) is already done
 #   QUANTLAB_DESK_NOTIFY   the notification settings (default:
 #                          $QUANTLAB_HOME/desk/notify-NAME.conf if it exists, else
@@ -65,6 +68,12 @@ else
   QUESTIONS="$DESK/questions-$ROUTINE.txt"
   TAG="[$ROUTINE] "
 fi
+minutes() { echo $((10#${1%%:*} * 60 + 10#${1##*:})); }
+NOT_BEFORE="${QUANTLAB_DESK_NOT_BEFORE:-}"
+if [ -n "$NOT_BEFORE" ] && ! printf '%s' "$NOT_BEFORE" | grep -Eq '^([01][0-9]|2[0-3]):[0-5][0-9]$'; then
+  echo "desk_daily.sh: QUANTLAB_DESK_NOT_BEFORE needs HH:MM, not '$NOT_BEFORE'" >&2
+  exit 2
+fi
 mkdir -p "$QUANTLAB_HOME/logs"
 DAY="$(date -u +%Y%m%d)"
 LOG="$QUANTLAB_HOME/logs/desk-$ROUTINE-$DAY.log"
@@ -81,6 +90,13 @@ status=0
 if [ -f "$DONE" ] && [ "${QUANTLAB_DESK_FORCE:-0}" != "1" ]; then
   echo "== $(date -u +%Y-%m-%dT%H:%M:%SZ) already done today ($DONE); nothing to do" >> "$LOG"
   exit 0
+fi
+if [ -n "$NOT_BEFORE" ] && [ "${QUANTLAB_DESK_FORCE:-0}" != "1" ]; then
+  now="${QUANTLAB_DESK_CLOCK:-$(date +%H:%M)}"  # QUANTLAB_DESK_CLOCK: tests only
+  if [ "$(minutes "$now")" -lt "$(minutes "$NOT_BEFORE")" ]; then
+    echo "== $(date -u +%Y-%m-%dT%H:%M:%SZ) $now is before $NOT_BEFORE; nothing to do yet" >> "$LOG"
+    exit 0
+  fi
 fi
 refreshed=1
 PROBLEMS="$(mktemp "${TMPDIR:-/tmp}/desk-problems.XXXXXX")"

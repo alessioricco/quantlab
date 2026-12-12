@@ -113,6 +113,70 @@ ls .quantlab/desk/                              # one folder per answer: answer.
 - **What a short record can catch:** below 30 independent outcomes, only forecasts that are badly wrong.
 - **No catch-up:** a missed day is not filled in afterwards. A forecast made once the outcome is known would not be a live forecast.
 
+## Running on a server
+
+An always-on Linux machine is a better home for routines than a laptop:
+- **No missed days.**
+- **No permission prompts for background jobs.**
+- **Local models nearby.** A local language model can run on the same machine.
+
+The research record then lives on the server, and your laptop works on it remotely.
+
+**1. Install quantlab on the server:**
+
+```
+git clone https://github.com/alessioricco/quantlab.git ~/Zettabyte/quantlab
+cd ~/Zettabyte/quantlab
+uv python install 3.13
+make setup
+make check
+```
+
+**2. Move the research record there.** It must live in exactly one place.
+
+On the laptop, make a verified backup:
+```
+uv run quantlab backup /tmp/quantlab-backup
+```
+
+Copy it across, then on the server:
+```
+uv run quantlab restore /tmp/quantlab-backup
+```
+
+- **The desk folder:** `$QUANTLAB_HOME/desk/` holds the answers, questions and `notify.conf`. Copy it separately, because the backup does not include it.
+- **The old copy:** rename the laptop's `.quantlab` afterwards, so it can't be used by mistake.
+
+**3. Schedule routines on the server** with `scripts/routine.sh`, which uses systemd user timers on Linux. The commands are the same as on a Mac:
+- **Timing:** the timer starts the routine every hour at the minute of `--at`.
+- **Missed starts:** `Persistent=true` runs a start that was missed while the machine was off.
+- **No login needed:** routines keep running with nobody logged in if lingering is on. Check with `loginctl show-user $USER -p Linger`, and turn it on with `sudo loginctl enable-linger $USER`.
+
+**4. Run commands from the laptop** with `scripts/ql`, which runs quantlab on the server over SSH:
+
+```
+export QUANTLAB_REMOTE="dgx:~/Zettabyte/quantlab"   # ssh host:checkout, e.g. in ~/.zshrc
+scripts/ql hypothesis track-record H-2026-0008
+scripts/ql ask "where will BTC be in a week"          # the yes/no prompt works in a terminal
+```
+
+**5. Optional: MCP for agents.**
+- **On the server:** `scripts/mcp_service.sh install` runs `quantlab mcp --http` as a user service. It listens on 127.0.0.1 only, with a bearer token kept in `$QUANTLAB_HOME/mcp.env`, readable only by you.
+- **From the laptop**, open a tunnel and point the client at it:
+  ```
+  ssh -N -L 8765:127.0.0.1:8765 dgx      # keep it open
+  # MCP endpoint: http://127.0.0.1:8765/mcp
+  # header: Authorization: Bearer <token>
+  ```
+  `ssh dgx '~/Zettabyte/quantlab/scripts/mcp_service.sh token'` prints the token.
+- **Holdout approvals stay command-line only, by design:** use `scripts/ql holdout pending` and `scripts/ql holdout approve`.
+
+**6. Updating the server:**
+```
+cd ~/Zettabyte/quantlab && git pull && make setup
+```
+Routines pick up the new code at their next start. Restart the MCP service with `systemctl --user restart quantlab-mcp`.
+
 ## Rules that keep the record honest
 
 - **Each test is registered once, by you.** The routine only makes forecasts from hypotheses that are already evaluated. It never answers a prompt, never registers, and never calls a language model (`--no-model`).
