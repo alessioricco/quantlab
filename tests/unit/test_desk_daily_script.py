@@ -14,7 +14,36 @@ FAKE = """#!/bin/bash
 echo "$*" >> "$CALLS"
 if IFS= read -r line; then echo "STDIN:$line" >> "$CALLS"; fi
 case "$*" in *broken*) exit 1 ;; esac
+if [ "$1" = ask ]; then  # like quantlab ask: one report folder per answer
+  d="$(mktemp -d "$QUANTLAB_HOME/desk/20261212-000000-answer-XXXXXX")"
+  printf 'Answer to: %s\nThe middle 80%% runs from 1 to 2.\n' "$2" > "$d/answer.md"
+fi
 exit 0
+"""
+
+# A fake curl: records its arguments and the config it reads on stdin (where the token
+# travels), writes a Telegram-like reply to the -o file and prints the HTTP code.
+FAKE_CURL = """#!/bin/bash
+out=""; args=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -o) out="$2"; shift 2 ;;
+    -w) shift 2 ;;
+    --data-urlencode)
+      case "$2" in
+        text@*) args+=("text=$(cat "${2#text@}")") ;;
+        *) args+=("$2") ;;
+      esac
+      shift 2 ;;
+    *) args+=("$1"); shift ;;
+  esac
+done
+{ echo "ARGS:${args[*]}"; echo "CONFIG:$(cat)"; echo "--"; } >> "$TG_CALLS"
+if [ -n "${TG_FAIL:-}" ]; then
+  echo '{"ok":false,"error_code":401,"description":"Unauthorized"}' > "$out"; printf 401
+else
+  echo '{"ok":true,"result":{}}' > "$out"; printf 200
+fi
 """
 
 
@@ -31,9 +60,15 @@ def run(
     fake = tmp_path / "quantlab"
     fake.write_text(FAKE)
     fake.chmod(0o755)
+    bindir = tmp_path / "bin"
+    bindir.mkdir(exist_ok=True)
+    (bindir / "curl").write_text(FAKE_CURL)
+    (bindir / "curl").chmod(0o755)
     calls = tmp_path / "calls.txt"
     env = {
         **os.environ,
+        "PATH": f"{bindir}:{os.environ['PATH']}",
+        "TG_CALLS": str(tmp_path / "telegram.txt"),
         "QUANTLAB_HOME": str(home),
         "QUANTLAB_BIN": str(fake),
         "QUANTLAB_DESK_REFRESH": refresh,
@@ -123,3 +158,104 @@ def test_the_launchd_template_also_starts_at_login_and_retries_hourly() -> None:
     assert spec["StartInterval"] == 3600
     assert spec["StartCalendarInterval"] == {"Hour": 7, "Minute": 0}
     assert spec["ProgramArguments"] == ["__REPO__/scripts/desk_daily.sh"]
+
+
+TOKEN = "123456:ABC-def_ghi"
+
+
+def _conf(tmp_path: Path, text: str, mode: int = 0o600) -> None:
+    conf = tmp_path / "home" / "desk" / "notify.conf"
+    conf.parent.mkdir(parents=True, exist_ok=True)
+    conf.write_text(text)
+    conf.chmod(mode)
+
+
+def _sent(tmp_path: Path) -> list[str]:
+    path = tmp_path / "telegram.txt"
+    return path.read_text().split("--\n")[:-1] if path.exists() else []
+
+
+def test_without_a_notify_file_nothing_is_sent(tmp_path: Path) -> None:
+    code, _, log = run(tmp_path, "BTC tomorrow\n")
+    assert code == 0, log
+    assert _sent(tmp_path) == []
+    assert "telegram" not in log.lower()
+
+
+def test_each_answer_is_sent_to_telegram_and_the_token_stays_secret(tmp_path: Path) -> None:
+    _conf(tmp_path, f"# telegram\nTELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=-100123\n")
+    code, _, log = run(tmp_path, "BTC tomorrow\nBTC in a week\n")
+    assert code == 0, log
+    sent = _sent(tmp_path)
+    assert len(sent) == 2
+    first, second = sent
+    assert "chat_id=-100123" in first
+    assert "Answer to: BTC tomorrow" in first
+    assert "The middle 80% runs" in first
+    assert "Answer to: BTC in a week" in second
+    assert 'link_preview_options={"is_disabled":true}' in first
+    # The token travels only in curl's config on stdin, never on the command line or in the log.
+    assert f'url = "https://api.telegram.org/bot{TOKEN}/sendMessage"' in first
+    assert TOKEN not in first.split("CONFIG:")[0]
+    assert TOKEN not in log
+    assert log.count("-- telegram: sent") == 2
+    # The report folders are still written, as before.
+    assert len(list((tmp_path / "home" / "desk").glob("*/answer.md"))) == 2
+
+
+def test_a_failed_run_sends_a_short_notice(tmp_path: Path) -> None:
+    _conf(tmp_path, f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=42\n")
+    code, _, _log = run(tmp_path, "a broken question\nBTC tomorrow\n")
+    assert code == 1
+    sent = _sent(tmp_path)
+    assert len(sent) == 2  # the answered question, then the notice
+    assert "Answer to: BTC tomorrow" in sent[0]
+    assert "problems" in sent[1]
+    assert "a broken question" in sent[1]
+    _conf(
+        tmp_path / "quiet",
+        f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=42\nTELEGRAM_SEND_FAILURES=no\n",
+    )
+    code, _, _ = run(tmp_path / "quiet", "a broken question\n")
+    assert code == 1
+    assert _sent(tmp_path / "quiet") == []
+
+
+def test_a_telegram_error_is_logged_and_fails_the_run_without_leaking(tmp_path: Path) -> None:
+    _conf(tmp_path, f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=42\nTELEGRAM_SEND_FAILURES=no\n")
+    code, _, log = run(tmp_path, "BTC tomorrow\n", extra_env={"TG_FAIL": "1"})
+    assert code == 1
+    assert "!! telegram: not sent (HTTP 401: Unauthorized)" in log
+    assert TOKEN not in log
+    # The answer itself is safe in its folder; the day is done (resending is not retried).
+    assert list((tmp_path / "home" / "desk").glob("*/answer.md"))
+
+
+def test_bad_or_exposed_settings_are_refused(tmp_path: Path) -> None:
+    # A token that could smuggle curl options is rejected, and nothing is sent.
+    _conf(tmp_path, 'TELEGRAM_BOT_TOKEN=123:abc"\nTELEGRAM_CHAT_ID=42\n')
+    code, _, log = run(tmp_path, "BTC tomorrow\n")
+    assert code == 1
+    assert "!! notify.conf: TELEGRAM_BOT_TOKEN does not look like a bot token" in log
+    assert _sent(tmp_path) == []
+    # A file others can read still works, with a warning.
+    _conf(
+        tmp_path / "open",
+        f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=42\nCOLOUR=red\n",
+        mode=0o644,
+    )
+    code, _, log = run(tmp_path / "open", "BTC tomorrow\n")
+    assert code == 0, log
+    assert "readable by other users" in log
+    assert "unknown setting COLOUR" in log
+    assert len(_sent(tmp_path / "open")) == 1
+
+
+def test_a_long_answer_is_cut_to_telegrams_limit(tmp_path: Path) -> None:
+    _conf(tmp_path, f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=42\n")
+    code, _, log = run(tmp_path, "BTC " + "very " * 1200 + "long\n")
+    assert code == 0, log
+    (sent,) = _sent(tmp_path)
+    text = sent.split("text=", 1)[1].split(" link_preview_options=")[0]
+    assert len(text) <= 4096
+    assert text.rstrip().endswith("(cut; the full answer is in its report folder)")

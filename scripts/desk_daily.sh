@@ -18,6 +18,8 @@
 #   QUANTLAB_HOME          the research record (default: <repo>/.quantlab)
 #   QUANTLAB_BIN           the quantlab command (default: <repo>/.venv/bin/quantlab)
 #   QUANTLAB_DESK_FORCE    1 to run even if today (UTC) is already done
+#   QUANTLAB_DESK_NOTIFY   the notification settings (default:
+#                          $QUANTLAB_HOME/desk/notify.conf)
 #   QUANTLAB_DESK_REFRESH  data to refresh, space-separated; each entry is a source
 #                          (binance, yahoo) or source:dataset, e.g.
 #                          "binance yahoo yahoo:yahoo_crypto_daily" (default: binance)
@@ -29,6 +31,16 @@
 # be started often (at 07:00, at login after a shutdown, hourly) and runs once. A failed
 # refresh leaves the day open for the next start; a question that needs your yes does not
 # (retrying cannot answer it).
+#
+# Telegram (optional, a function of this script, not of quantlab): if the notify file
+# exists, each answer is also sent, as plain text, to a Telegram chat when it is ready,
+# and a short notice when the run had problems. The report folders are written as
+# before. The file holds KEY=VALUE lines ('#' comments); it is read, never executed:
+#   TELEGRAM_BOT_TOKEN=123456:ABC...   from @BotFather
+#   TELEGRAM_CHAT_ID=123456789         your chat with the bot (see getUpdates)
+#   TELEGRAM_SEND_FAILURES=yes         yes (default) or no
+# Keep it private (chmod 600). The token is passed to curl on stdin, never on its
+# command line, and never written to the log.
 set -u
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 export QUANTLAB_HOME="${QUANTLAB_HOME:-$REPO/.quantlab}"
@@ -38,15 +50,91 @@ mkdir -p "$QUANTLAB_HOME/logs"
 DAY="$(date -u +%Y%m%d)"
 LOG="$QUANTLAB_HOME/logs/desk-daily-$DAY.log"
 DONE="$QUANTLAB_HOME/logs/desk-daily-$DAY.done"
+DESK="$QUANTLAB_HOME/desk"
+NOTIFY="${QUANTLAB_DESK_NOTIFY:-$DESK/notify.conf}"
+TG_LIMIT=4000  # Telegram allows 4096 characters; leave room for the cut notice
 status=0
 if [ -f "$DONE" ] && [ "${QUANTLAB_DESK_FORCE:-0}" != "1" ]; then
   echo "== $(date -u +%Y-%m-%dT%H:%M:%SZ) already done today ($DONE); nothing to do" >> "$LOG"
   exit 0
 fi
 refreshed=1
+PROBLEMS="$(mktemp "${TMPDIR:-/tmp}/desk-problems.XXXXXX")"
+trap 'rm -f "$PROBLEMS"' EXIT
+
+problem() {  # log a problem and remember it for the failure notice
+  echo "!! $*"
+  echo "- $*" >> "$PROBLEMS"
+  status=1
+}
+
+TG_TOKEN=""
+TG_CHAT=""
+TG_FAILURES=yes
+read_notify() {  # parse the notify file without executing it
+  [ -f "$NOTIFY" ] || return 0
+  case "$(ls -l "$NOTIFY" | cut -c5-10)" in
+    ------) ;;
+    *) echo "!! notify.conf is readable by other users; run: chmod 600 $NOTIFY" ;;
+  esac
+  local key value
+  while IFS='=' read -r key value || [ -n "$key" ]; do
+    key="$(printf '%s' "$key" | tr -d '[:space:]')"
+    value="$(printf '%s' "$value" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//')"
+    case "$key" in
+      ''|'#'*) ;;
+      TELEGRAM_BOT_TOKEN) TG_TOKEN="$value" ;;
+      TELEGRAM_CHAT_ID) TG_CHAT="$value" ;;
+      TELEGRAM_SEND_FAILURES) TG_FAILURES="$value" ;;
+      *) echo "!! notify.conf: unknown setting $key (ignored)" ;;
+    esac
+  done < "$NOTIFY"
+  # Strict formats: nothing in them can reach curl's config as anything but a value.
+  if [ -n "$TG_TOKEN" ] && ! printf '%s' "$TG_TOKEN" | grep -Eq '^[0-9]+:[A-Za-z0-9_-]+$'; then
+    problem "notify.conf: TELEGRAM_BOT_TOKEN does not look like a bot token; nothing will be sent"
+    TG_TOKEN=""
+  fi
+  if [ -n "$TG_CHAT" ] && ! printf '%s' "$TG_CHAT" | grep -Eq '^(-?[0-9]+|@[A-Za-z0-9_]+)$'; then
+    problem "notify.conf: TELEGRAM_CHAT_ID is not a chat id; nothing will be sent"
+    TG_CHAT=""
+  fi
+  if [ -n "$TG_TOKEN" ] && [ -z "$TG_CHAT" ]; then
+    problem "notify.conf: TELEGRAM_CHAT_ID is missing; nothing will be sent"
+  fi
+}
+
+tg_send() {  # $1: a file holding the message (plain text)
+  [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT" ] || return 0
+  local msg resp code
+  msg="$(mktemp "${TMPDIR:-/tmp}/desk-msg.XXXXXX")"
+  resp="$(mktemp "${TMPDIR:-/tmp}/desk-resp.XXXXXX")"
+  if [ "$(wc -c < "$1")" -gt "$TG_LIMIT" ]; then
+    # Cut on bytes, then drop a character split in two, so the text stays valid UTF-8.
+    { head -c "$TG_LIMIT" "$1" | iconv -c -f UTF-8 -t UTF-8
+      printf '\n\n(cut; the full answer is in its report folder)\n'; } > "$msg"
+  else
+    cat "$1" > "$msg"
+  fi
+  code="$(printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TG_TOKEN" |
+    curl -sS --max-time 30 -o "$resp" -w '%{http_code}' -K - \
+      --data-urlencode "chat_id=$TG_CHAT" \
+      --data-urlencode "text@$msg" \
+      --data-urlencode 'link_preview_options={"is_disabled":true}' 2>&1)"
+  if grep -q '"ok":true' "$resp" 2>/dev/null; then
+    echo "-- telegram: sent"
+  else
+    local why
+    why="$(grep -o '"description":"[^"]*"' "$resp" 2>/dev/null | cut -d'"' -f4)"
+    problem "telegram: not sent (HTTP $code${why:+: $why})"
+  fi
+  rm -f "$msg" "$resp"
+}
+
+answer_folders() { ls -1 "$DESK" 2>/dev/null; }
 
 {
   echo "== $(date -u +%Y-%m-%dT%H:%M:%SZ) desk daily routine (home $QUANTLAB_HOME)"
+  read_notify
   for entry in ${QUANTLAB_DESK_REFRESH:-binance}; do
     source="${entry%%:*}"
     echo "-- refresh: $entry"
@@ -56,22 +144,30 @@ refreshed=1
       set --
     fi
     if ! "$QL" data "$source" "$@" < /dev/null; then
-      echo "!! refresh of $entry failed; questions use the data already there"
-      status=1
+      problem "refresh of $entry failed; questions use the data already there"
       refreshed=0
     fi
   done
   if [ ! -f "$QUESTIONS" ]; then
-    echo "!! no questions file at $QUESTIONS; nothing asked"
-    status=1
+    problem "no questions file at $QUESTIONS; nothing asked"
   else
     while IFS= read -r question || [ -n "$question" ]; do
       case "$question" in ''|'#'*) continue ;; esac
       echo "-- ask: $question"
+      before="$(answer_folders)"
       if ! "$QL" ask "$question" --no-model < /dev/null; then
-        echo "!! the question was not answered (a new hypothesis needs your yes: ask it by hand)"
-        status=1
+        problem "not answered: '$question' (a new hypothesis needs your yes: ask it by hand)"
+        continue
       fi
+      # The answer is in the report folder this ask created.
+      for folder in $(answer_folders); do
+        if ! printf '%s\n' "$before" | grep -qxF "$folder" && [ -f "$DESK/$folder/answer.md" ]; then
+          text="$(mktemp "${TMPDIR:-/tmp}/desk-text.XXXXXX")"
+          { printf '%s\n\n' "$question"; sed 's/\*\*//g' "$DESK/$folder/answer.md"; } > "$text"
+          tg_send "$text" < /dev/null
+          rm -f "$text"
+        fi
+      done
     done < "$QUESTIONS"
   fi
   if [ "$refreshed" = 1 ] && [ -f "$QUESTIONS" ]; then
@@ -79,6 +175,14 @@ refreshed=1
     echo "== day $DAY marked done"
   else
     echo "== day $DAY left open: the next start will try again"
+  fi
+  if [ "$status" != 0 ] && [ -s "$PROBLEMS" ] && [ "$TG_FAILURES" != no ]; then
+    notice="$(mktemp "${TMPDIR:-/tmp}/desk-notice.XXXXXX")"
+    { echo "quantlab desk: the run of $DAY had problems"
+      cat "$PROBLEMS"
+      echo "Log: $LOG"; } > "$notice"
+    tg_send "$notice" < /dev/null
+    rm -f "$notice"
   fi
   echo "== done (status $status)"
 } >> "$LOG" 2>&1
