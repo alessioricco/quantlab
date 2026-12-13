@@ -169,8 +169,10 @@ class Proposal:
         ]
         if self.likely_inconclusive:
             lines.append(
-                "  The test is likely to be inconclusive: it cannot reliably see an effect of "
-                "the size claimed. The answer will then use the simple benchmark."
+                "  If the true improvement is about the size claimed, the test is likely to be "
+                "inconclusive; an improvement of "
+                f"{self.minimum_detectable_effect:.1%} or more would likely be detected. "
+                "An inconclusive answer uses the simple benchmark."
             )
         lines.append(
             f"  Registering freezes the claim; evaluating it spends one counted trial in the "

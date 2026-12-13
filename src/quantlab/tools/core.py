@@ -493,7 +493,7 @@ def build_registry() -> ToolRegistry:
     add(
         Tool(
             "experiment_estimate_power",
-            "Before spending a trial: the smallest effect the registered test could detect. Use it first; if the effect of interest is smaller, say the test will likely be inconclusive. Does not run the strategy; it may run and record the baseline (not a counted trial).",
+            "Before spending a trial: the smallest effect the registered test could detect. Use it first; if the effect of interest is smaller, say that a true effect of that size would likely leave the test inconclusive, while a true effect at or above the minimum detectable one would likely be detected (it is not a forecast of the result). Does not run the strategy; it may run and record the baseline (not a counted trial).",
             HypothesisIn,
             _power,
             "write-record",

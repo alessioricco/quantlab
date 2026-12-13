@@ -94,7 +94,7 @@ drafted H-2026-0001 in family 'planted-signal'
 minimum detectable effect: 0.0248 (annualised), minimum effect of interest: 0.0500, observations: 1195
 ```
 
-Before spending anything, quantlab asks: *could this test even see the effect you care about?* Here it could detect about 2.5% a year, below the 5% that matters, so the test is worth running. When the answer is no, you find out now, instead of after a long and expensive "inconclusive".
+Before spending anything, quantlab asks: *could this test even see the effect you care about?* Here it could detect about 2.5% a year, below the 5% that matters, so the test is worth running. When the answer is no, you find out now, instead of after a long and expensive "inconclusive". A "no" is about an effect of the size you claimed, not a forecast of the result: `power` then says that a true effect at or above the minimum detectable one would still likely be detected. A test that can only see large effects is still worth running when you have reason to expect a large one, but a small true effect would leave it inconclusive.
 
 ```bash
 uv run quantlab hypothesis register H-2026-0001 --yes
@@ -673,7 +673,7 @@ To answer this, the desk will test hypothesis H-2026-0001 (family 'desk-syn-garc
   On A0001, at a 21-bar horizon, filtered historical simulation has a quantile score at least 1% lower than the historical distribution.
   Data: syn_garch, exploration period only.
   The test can detect an improvement of 6.0% or more; the claim is 1.0%.
-  The test is likely to be inconclusive: it cannot reliably see an effect of the size claimed. The answer will then use the simple benchmark.
+  If the true improvement is about the size claimed, the test is likely to be inconclusive; an improvement of 6.0% or more would likely be detected. An inconclusive answer uses the simple benchmark.
   Registering freezes the claim; evaluating it spends one counted trial in the family (0 so far). ...
 Register this hypothesis and test it? [y/N]:
 ```

@@ -41,7 +41,7 @@ The words quantlab uses, in plain language. Terms are grouped by topic; within a
 - **Primary metric.** The single figure the verdict is decided on, chosen at registration (for example `net_alpha` or `forecast_skill`).
 - **Minimum effect (of practical interest).** The smallest effect worth having, stated before testing. A result that is real but smaller than this is *not supported*.
 - **Power.** The chance that the test detects the minimum effect if it is really there. Low power means a null result says little.
-- **Minimum detectable effect.** The smallest effect the registered test could reliably see on the available data (`hypothesis power`). If it is larger than the minimum effect, the test will likely be *inconclusive*: run this check before spending a trial.
+- **Minimum detectable effect.** The smallest effect the registered test could reliably see on the available data (`hypothesis power`). If it is larger than the minimum effect, a true effect of the size you claimed would likely leave the test *inconclusive*; a true effect at or above the minimum detectable one would still likely be detected. It describes the test, not the result: run this check before spending a trial.
 - **Confidence interval (CI).** The range of effects consistent with the data. A 95% interval that includes zero means the test could not tell the effect from nothing.
 - **p-value (raw and adjusted).** How surprising the result would be if there were no effect. The adjusted p-value accounts for every trial in the family (Bonferroni by default).
 - **Robustness checks.** Planned at registration and run at evaluation: subperiods, doubled and tripled costs, nearby parameters. They can only count against an idea.

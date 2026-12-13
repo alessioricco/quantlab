@@ -22,7 +22,7 @@ Related: start with [`docs/getting-started.md`](docs/getting-started.md) or the 
 - [x] **H-2026-0003 holdout spent 2026-12-12** (run T000046, 2025-01-28 to 2026-12-04): verdict **supported**, confirmed by the pre-specified test; GARCH(1,1) vs random walk, BTC and ETH 5-day variance, skill 0.8478 (95% CI 0.6047 to 0.9200), p 0.0370 (exploration 0.6281, CI 0.5454 to 0.6984; minimum effect 0.2). The holdout was not exposed beforehand. quantlab's first *supported* real-data result.
 - [x] Cleanup 2026-12-12: the old Mac record `.quantlab-moved-20261212/` and the test record `.quantlab-mcp/` deleted (the research record lives on turing); the local `quantlab` MCP server removed.
 
-**Parked** on `wip/paused-agents`: a `universe_variants` robustness check and `power_method: simulation` (started in `domain/hypothesis.py` only). Everything else that was parked there is done and merged.
+**Parked** on `wip/paused-agents`: a `universe_variants` robustness check and `power_method: simulation` for strategy metrics (started in `domain/hypothesis.py` only; no evidence yet that the analytic strategy estimate is off). Simulation-based power for forecasts was dropped on 2026-12-13: the advance estimate proved accurate, and the problem was the wording of its warning (fixed). Everything else that was parked there is done and merged.
 
 ## Checks still open
 
@@ -66,7 +66,7 @@ The eval rounds cover these as scenarios; these are the same checks in a real co
 ### Not verified, worth knowing
 
 - Statistical methods are checked by independent recomputation, reference libraries and calibration; only the deflated Sharpe ratio against a published example. `docs/memory.md` lists measured limitations (for example the HAC test over-rejects under serial correlation; prefer the bootstrap).
-- The forecast power estimate is pessimistic: it predicted "likely inconclusive" for H-2026-0003, H-2026-0012 and H-2026-0014, and all three were clearly significant (two confirmed on holdouts). Treat it as a warning, not a veto, for forecast tests (simulation-based power is parked).
+- The forecast power estimate is accurate for 5-day volatility: checked 2026-12-13 against H-2026-0003, H-2026-0012 and H-2026-0014, the advance standard error was 0.7 to 1.05 times the one the evaluation measured. Their "likely inconclusive" flags were right about a true skill of 0.20; the true skills (0.56 to 0.68) were above the minimum detectable ones, so the tests found them. The message now says both sides. Remaining known caution: long-horizon range forecasts, about 2 to 3 times (ADR 0012).
 - Forecast hypotheses with direction targets through MCP and chat; PDF extraction on real papers; the knowledge extraction model (none configured, so ingested documents give bare cards).
 
 ## Status at a glance
@@ -80,7 +80,7 @@ The eval rounds cover these as scenarios; these are the same checks in a real co
 | M2 Backtest engine | Accepted | |
 | M3 Statistics library | Accepted | Measured limitations in `docs/memory.md` |
 | M4 Research record | Accepted | |
-| M5 Forecast evaluation and models | Accepted for point and probability forecasts | Not built: Christoffersen conditional coverage, full density forecasts; the advance power estimate is pessimistic for forecast tests |
+| M5 Forecast evaluation and models | Accepted for point and probability forecasts | Not built: Christoffersen conditional coverage, full density forecasts |
 | M6 Agent core and chat | Built, **not accepted** | One full eval round per model (2026-12-12: Opus 5.5 and qwen4 10 of 10); repeat rounds needed for pass rates |
 | M7 Knowledge | Built, mostly accepted | No extraction-model baseline; source policy and seed cards await your review |
 | M8 MCP server | Built, mostly accepted | In daily use from Claude Code (`quantlab-turing`); HTTP refusals unchecked by hand; `agent_ask` not built |
@@ -107,7 +107,7 @@ No holdout or research decision is pending (see "Now").
 4. ~~B: live forecasts per ADR 0010~~ and their track record (`hypothesis track-record`), built.
 5. ~~C: `quantlab ask`~~ (ADR 0011), the daily routine, Telegram digest and Linux deployment, built. Not built: eval scenarios for the desk, an MCP tool for it, direction-specific models.
 6. Agent eval: prompt `2026-12-12.1`, JSON-text argument decoding, reviews only on results, a grader false positive fixed (ADR 0005, addenda 2026-12-12). Full rounds: **Opus 5.5 10 of 10 ($6.18), qwen4 10 of 10.** One round each; qwen was unstable on `idea` and `more_parameters` earlier the same day. Next: repeat rounds (qwen is free) to get pass rates, not single results.
-7. Parked: the `universe_variants` robustness check and simulation-based power. Remaining M11 items; the M9 local-runtime manager; `agent_ask` over MCP.
+7. Parked: the `universe_variants` robustness check and simulation-based power for strategies (not for forecasts: see "Checks still open"). Remaining M11 items; the M9 local-runtime manager; `agent_ask` over MCP.
 
 ## Known gaps and debts
 

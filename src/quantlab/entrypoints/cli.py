@@ -433,8 +433,12 @@ def hyp_power(hypothesis_id: str) -> None:
             f"{out['minimum_detectable_effect_benchmark_only']:.4f}"
         )
     if out["likely_inconclusive"]:
+        # Both sides: "likely inconclusive" is about a true effect of the size claimed,
+        # not a forecast of the result; a larger true effect would still be detected.
         console.print(
-            "the test is likely to be INCONCLUSIVE: the effect of interest is smaller than it can detect"
+            "if the true effect is about the minimum effect of interest, the test is likely to "
+            "be INCONCLUSIVE (it is smaller than the test can detect); a true effect of "
+            f"{out['minimum_detectable_effect']:.4f} or more would likely be detected"
         )
 
 
