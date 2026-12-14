@@ -83,7 +83,11 @@ class PortfolioSpec(Spec):
 
     ``long_flat`` is for timing rules: each of the ``k`` instruments with a score has a
     fixed slice ``gross_exposure / k``, held long when its score is positive and in
-    cash (zero weight) otherwise. Cash is never redistributed to the other slices.
+    cash (zero weight) otherwise. Cash is never redistributed to the other slices. With
+    ``threshold`` (default 0) and ``hold_when`` (``above``, the default, or ``below``)
+    a slice is held while its score is strictly above, or strictly below, the threshold:
+    ``rsi`` with ``threshold: 70, hold_when: below`` steps out when overbought.
+    ``threshold`` and ``hold_when`` are omitted from the serialised form when unset.
     """
 
     rule: Literal[
@@ -100,6 +104,8 @@ class PortfolioSpec(Spec):
     max_weight: float | None = Field(default=None, gt=0)
     vol_scale_lookback: int | None = Field(default=None, ge=2)
     target_vol: float | None = Field(default=None, gt=0)
+    threshold: float | None = None
+    hold_when: Literal["above", "below"] | None = None
 
     @model_validator(mode="after")
     def _vol_target(self) -> PortfolioSpec:
@@ -113,6 +119,8 @@ class PortfolioSpec(Spec):
                 )
         elif self.target_vol is not None:
             raise ValueError("target_vol applies only to rule 'vol_target'")
+        if self.rule != "long_flat" and (self.threshold is not None or self.hold_when is not None):
+            raise ValueError("threshold and hold_when apply only to rule 'long_flat'")
         if self.rule == "long_flat" and self.vol_scale_lookback is not None:
             raise ValueError(
                 "vol_scale_lookback does not apply to rule 'long_flat': each slice is a "
@@ -123,8 +131,9 @@ class PortfolioSpec(Spec):
     @model_serializer(mode="wrap")
     def _omit_unset_target(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
         out: dict[str, Any] = handler(self)
-        if self.target_vol is None:
-            out.pop("target_vol", None)
+        for key in ("target_vol", "threshold", "hold_when"):
+            if getattr(self, key) is None:
+                out.pop(key, None)
         return out
 
 

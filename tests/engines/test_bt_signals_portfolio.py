@@ -198,3 +198,73 @@ def test_long_flat_respects_gross_exposure_and_max_weight() -> None:
 def test_long_flat_refuses_vol_scaling() -> None:
     with pytest.raises(ValueError, match="vol_scale_lookback does not apply to rule 'long_flat'"):
         PortfolioSpec(rule="long_flat", vol_scale_lookback=20)
+
+
+def _rsi_panel() -> object:
+    # Column 0 prices 100, 110, 105, 115, 120 (changes +10, -5, +10, +5); column 1 rises
+    # every bar, column 2 falls every bar, column 3 is flat.
+    p0 = np.array([100.0, 110.0, 105.0, 115.0, 120.0])
+    r0 = np.concatenate([[0.0], p0[1:] / p0[:-1] - 1])
+    ret = np.column_stack([r0, np.full(5, 0.01), np.full(5, -0.01), np.zeros(5)])
+    ret[0, :] = 0.0
+    return synthetic_panel(ret)
+
+
+def test_rsi_is_wilders_smoothed_index_by_hand() -> None:
+    # Wilder (1978), lookback n = 2 over a warm-up of 4 changes: seed the average gain and
+    # loss with the simple mean of the first n changes, then avg = (avg (n - 1) + x) / n.
+    # Gains 10, 0, 10, 5 and losses 0, 5, 0, 0: seed 5 and 2.5; then 7.5 and 1.25; then
+    # 6.25 and 0.625. RS = 10, RSI = 100 - 100 / 11.
+    panel = _rsi_panel()
+    definition, merged = signals.resolve(
+        SignalSpec(name="rsi", params={"lookback": 2, "warmup": 4})
+    )
+    got = definition.fn(panel.view(4), merged)  # type: ignore[attr-defined]
+    assert got[0] == pytest.approx(100 - 100 / 11)
+    assert got[1] == pytest.approx(100.0)  # only gains
+    assert got[2] == pytest.approx(0.0)  # only losses
+    assert got[3] == pytest.approx(50.0)  # no change at all: neither overbought nor oversold
+    # One bar short of the warm-up: no opinion rather than a guess.
+    assert np.isnan(definition.fn(panel.view(3), merged)).all()  # type: ignore[attr-defined]
+    assert definition.lookback(merged) == 5
+
+
+def test_rsi_defaults_and_bad_parameters() -> None:
+    definition, merged = signals.resolve(SignalSpec(name="rsi", params={}))
+    assert merged == {"lookback": 14, "warmup": 140}
+    with pytest.raises(SpecError, match="warmup"):
+        definition.fn(PANEL.view(5), {"lookback": 14, "warmup": 10})
+
+
+def test_long_flat_with_a_threshold_holds_only_below_or_above_it() -> None:
+    rsi = np.array([80.0, 60.0, np.nan, 70.0])
+    below = PortfolioSpec(rule="long_flat", threshold=70.0, hold_when="below")
+    w = target_weights(rsi, below, VIEW4)
+    assert w == pytest.approx([0.0, 1 / 3, 0.0, 0.0])  # 70 exactly is not below
+    above = PortfolioSpec(rule="long_flat", threshold=70.0, hold_when="above")
+    assert target_weights(rsi, above, VIEW4) == pytest.approx([1 / 3, 0.0, 0.0, 0.0])
+    # Without them the rule is unchanged (above zero), and so is its serialised form.
+    plain = PortfolioSpec(rule="long_flat")
+    assert "threshold" not in plain.model_dump()
+    assert "hold_when" not in plain.model_dump()
+    with pytest.raises(ValueError, match="only to rule 'long_flat'"):
+        PortfolioSpec(rule="sign", threshold=1.0)
+    with pytest.raises(ValueError, match="only to rule 'long_flat'"):
+        PortfolioSpec(rule="sign", hold_when="below")
+
+
+VIEW4 = synthetic_panel(np.zeros((3, 4))).view(2)
+
+
+def test_rsi_at_t_ignores_everything_after_t() -> None:
+    rng = np.random.default_rng(7)
+    ret = rng.normal(0.0, 0.01, (60, 3))
+    changed = ret.copy()
+    changed[41:] = rng.normal(0.0, 0.05, (19, 3))  # a different future
+    definition, merged = signals.resolve(
+        SignalSpec(name="rsi", params={"lookback": 5, "warmup": 30})
+    )
+    a = definition.fn(synthetic_panel(ret).view(40), merged)
+    b = definition.fn(synthetic_panel(changed).view(40), merged)
+    assert np.isfinite(a).all()
+    assert a == pytest.approx(b)

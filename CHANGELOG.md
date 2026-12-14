@@ -7,6 +7,7 @@ All notable changes are recorded here, newest first, grouped by what they mean f
 ### Added
 
 - **Portfolio rule `long_flat`** for timing rules: each instrument with a score gets a fixed slice of capital, long when the score is positive and in cash otherwise (cash is not redistributed). With `ma_ratio` it tests "step aside when the market falls below its moving average" against buy and hold.
+- **Signal `rsi`** (Wilder's Relative Strength Index, `lookback` 14 by default, smoothed over the last `warmup` = 140 price changes so it reads only recent point-in-time prices) and **`long_flat` options `threshold` and `hold_when`** (`above` or `below`), so a rule can step out of the market when a score crosses a level, for example when the RSI is above 70.
 - **Primary metric `net_sharpe_difference`:** the strategy's annualised Sharpe ratio minus the baseline's, tested with the Ledoit-Wolf (2008) HAC test (test `hac`). It fits ideas whose point is less risk for the same return. `hypothesis power` gives its detectable difference assuming no correlation with the baseline (the cautious headline) and at correlations 0.5, 0.8 and 0.9 (Memmel 2003; ADR 0013).
 
 ### Changed

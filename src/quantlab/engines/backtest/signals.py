@@ -97,6 +97,38 @@ def _ma_ratio(view: PITView, p: Params) -> FloatArray:
     return np.where(enough, out, np.nan)
 
 
+def _rsi(view: PITView, p: Params) -> FloatArray:
+    """Wilder's Relative Strength Index (Wilder, J. W. 1978, *New Concepts in Technical
+    Trading Systems*): with price changes over the last ``warmup`` bars, the average gain
+    and loss are seeded with the simple mean of the first ``lookback`` changes and then
+    smoothed as ``avg = (avg * (lookback - 1) + x) / lookback``; ``RSI = 100 - 100 / (1 +
+    gain / loss)``. Only gains gives 100, only losses 0, no change at all 50.
+
+    Wilder's recursion runs from the start of the data; here it runs over a fixed window
+    of ``warmup`` changes so a score depends only on recent, point-in-time prices. The
+    seed's weight after the window is ``((lookback - 1) / lookback) ** (warmup -
+    lookback)``: about 1e-4 at the default 14 over 140. A window with a missing price
+    gives no opinion."""
+    n, warm = _int(p, "lookback", 2), _int(p, "warmup", 2)
+    if warm < n:
+        raise SpecError("rsi needs warmup >= lookback")
+    prices = view.prices(warm + 1)
+    k = prices.shape[1]
+    if prices.shape[0] < warm + 1:
+        return np.full(k, np.nan)
+    d = np.diff(prices, axis=0)
+    ok = np.isfinite(d).all(axis=0)
+    d = np.where(np.isfinite(d), d, 0.0)
+    gain, loss = np.maximum(d, 0.0), np.maximum(-d, 0.0)
+    ag, al = gain[:n].mean(axis=0), loss[:n].mean(axis=0)
+    for t in range(n, warm):
+        ag = (ag * (n - 1) + gain[t]) / n
+        al = (al * (n - 1) + loss[t]) / n
+    with np.errstate(invalid="ignore", divide="ignore"):
+        rsi = np.where(al > 0, 100.0 - 100.0 / (1.0 + ag / al), np.where(ag > 0, 100.0, 50.0))
+    return np.where(ok, rsi, np.nan)
+
+
 def _low_volatility(view: PITView, p: Params) -> FloatArray:
     lookback = _int(p, "lookback", 2)
     w = view.returns(lookback)
@@ -138,6 +170,14 @@ SIGNALS: dict[str, SignalDef] = {
         lambda p: (),
         {"fast": 20, "slow": 100},
         "Fast over slow moving average of as-of adjusted closes, minus one.",
+    ),
+    "rsi": SignalDef(
+        _rsi,
+        lambda p: _int(p, "warmup", 2) + 1,
+        lambda p: (),
+        {"lookback": 14, "warmup": 140},
+        "Wilder's Relative Strength Index (0 to 100) over `lookback` bars, smoothed over "
+        "the last `warmup` price changes; above 70 is the textbook 'overbought'.",
     ),
     "low_volatility": SignalDef(
         _low_volatility,

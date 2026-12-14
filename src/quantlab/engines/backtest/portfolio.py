@@ -34,7 +34,8 @@ def _vol_target(vol: FloatArray, spec: PortfolioSpec) -> FloatArray:
 
 def _long_flat(scores: FloatArray, spec: PortfolioSpec) -> FloatArray:
     """A fixed slice ``gross_exposure / k`` per instrument with a score (``k`` of them),
-    long when the score is positive, cash (zero) otherwise; then clipped to
+    long when the score is strictly above ``threshold`` (default 0; strictly below with
+    ``hold_when='below'``), cash (zero) otherwise; then clipped to
     ``max_weight``. Cash from an out-of-market slice is not given to the others, so the
     rule times exposure instead of concentrating it."""
     w = np.zeros(scores.shape[0])
@@ -42,7 +43,10 @@ def _long_flat(scores: FloatArray, spec: PortfolioSpec) -> FloatArray:
     k = int(valid.sum())
     if k == 0:
         return w
-    w[valid & (np.where(valid, scores, 0.0) > 0)] = spec.gross_exposure / k
+    level = 0.0 if spec.threshold is None else spec.threshold
+    x = np.where(valid, scores, level)
+    hold = x < level if spec.hold_when == "below" else x > level
+    w[valid & hold] = spec.gross_exposure / k
     if spec.max_weight is not None:
         w = np.minimum(w, spec.max_weight)
     return w

@@ -503,13 +503,29 @@
      },
      "PortfolioSpec": {
       "additionalProperties": false,
-      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.\n\n``long_flat`` is for timing rules: each of the ``k`` instruments with a score has a\nfixed slice ``gross_exposure / k``, held long when its score is positive and in\ncash (zero weight) otherwise. Cash is never redistributed to the other slices.",
+      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.\n\n``long_flat`` is for timing rules: each of the ``k`` instruments with a score has a\nfixed slice ``gross_exposure / k``, held long when its score is positive and in\ncash (zero weight) otherwise. Cash is never redistributed to the other slices. With\n``threshold`` (default 0) and ``hold_when`` (``above``, the default, or ``below``)\na slice is held while its score is strictly above, or strictly below, the threshold:\n``rsi`` with ``threshold: 70, hold_when: below`` steps out when overbought.\n``threshold`` and ``hold_when`` are omitted from the serialised form when unset.",
       "properties": {
        "gross_exposure": {
         "default": 1.0,
         "exclusiveMinimum": 0,
         "title": "Gross Exposure",
         "type": "number"
+       },
+       "hold_when": {
+        "anyOf": [
+         {
+          "enum": [
+           "above",
+           "below"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Hold When"
        },
        "max_weight": {
         "anyOf": [
@@ -556,6 +572,18 @@
         ],
         "default": null,
         "title": "Target Vol"
+       },
+       "threshold": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Threshold"
        },
        "vol_scale_lookback": {
         "anyOf": [
@@ -1606,13 +1634,29 @@
      },
      "PortfolioSpec": {
       "additionalProperties": false,
-      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.\n\n``long_flat`` is for timing rules: each of the ``k`` instruments with a score has a\nfixed slice ``gross_exposure / k``, held long when its score is positive and in\ncash (zero weight) otherwise. Cash is never redistributed to the other slices.",
+      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.\n\n``long_flat`` is for timing rules: each of the ``k`` instruments with a score has a\nfixed slice ``gross_exposure / k``, held long when its score is positive and in\ncash (zero weight) otherwise. Cash is never redistributed to the other slices. With\n``threshold`` (default 0) and ``hold_when`` (``above``, the default, or ``below``)\na slice is held while its score is strictly above, or strictly below, the threshold:\n``rsi`` with ``threshold: 70, hold_when: below`` steps out when overbought.\n``threshold`` and ``hold_when`` are omitted from the serialised form when unset.",
       "properties": {
        "gross_exposure": {
         "default": 1.0,
         "exclusiveMinimum": 0,
         "title": "Gross Exposure",
         "type": "number"
+       },
+       "hold_when": {
+        "anyOf": [
+         {
+          "enum": [
+           "above",
+           "below"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Hold When"
        },
        "max_weight": {
         "anyOf": [
@@ -1659,6 +1703,18 @@
         ],
         "default": null,
         "title": "Target Vol"
+       },
+       "threshold": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Threshold"
        },
        "vol_scale_lookback": {
         "anyOf": [
@@ -2956,13 +3012,29 @@
      },
      "PortfolioSpec": {
       "additionalProperties": false,
-      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.\n\n``long_flat`` is for timing rules: each of the ``k`` instruments with a score has a\nfixed slice ``gross_exposure / k``, held long when its score is positive and in\ncash (zero weight) otherwise. Cash is never redistributed to the other slices.",
+      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.\n\n``long_flat`` is for timing rules: each of the ``k`` instruments with a score has a\nfixed slice ``gross_exposure / k``, held long when its score is positive and in\ncash (zero weight) otherwise. Cash is never redistributed to the other slices. With\n``threshold`` (default 0) and ``hold_when`` (``above``, the default, or ``below``)\na slice is held while its score is strictly above, or strictly below, the threshold:\n``rsi`` with ``threshold: 70, hold_when: below`` steps out when overbought.\n``threshold`` and ``hold_when`` are omitted from the serialised form when unset.",
       "properties": {
        "gross_exposure": {
         "default": 1.0,
         "exclusiveMinimum": 0,
         "title": "Gross Exposure",
         "type": "number"
+       },
+       "hold_when": {
+        "anyOf": [
+         {
+          "enum": [
+           "above",
+           "below"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Hold When"
        },
        "max_weight": {
         "anyOf": [
@@ -3009,6 +3081,18 @@
         ],
         "default": null,
         "title": "Target Vol"
+       },
+       "threshold": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Threshold"
        },
        "vol_scale_lookback": {
         "anyOf": [
@@ -4365,13 +4449,29 @@
      },
      "PortfolioSpec": {
       "additionalProperties": false,
-      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.\n\n``long_flat`` is for timing rules: each of the ``k`` instruments with a score has a\nfixed slice ``gross_exposure / k``, held long when its score is positive and in\ncash (zero weight) otherwise. Cash is never redistributed to the other slices.",
+      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.\n\n``long_flat`` is for timing rules: each of the ``k`` instruments with a score has a\nfixed slice ``gross_exposure / k``, held long when its score is positive and in\ncash (zero weight) otherwise. Cash is never redistributed to the other slices. With\n``threshold`` (default 0) and ``hold_when`` (``above``, the default, or ``below``)\na slice is held while its score is strictly above, or strictly below, the threshold:\n``rsi`` with ``threshold: 70, hold_when: below`` steps out when overbought.\n``threshold`` and ``hold_when`` are omitted from the serialised form when unset.",
       "properties": {
        "gross_exposure": {
         "default": 1.0,
         "exclusiveMinimum": 0,
         "title": "Gross Exposure",
         "type": "number"
+       },
+       "hold_when": {
+        "anyOf": [
+         {
+          "enum": [
+           "above",
+           "below"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Hold When"
        },
        "max_weight": {
         "anyOf": [
@@ -4418,6 +4518,18 @@
         ],
         "default": null,
         "title": "Target Vol"
+       },
+       "threshold": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Threshold"
        },
        "vol_scale_lookback": {
         "anyOf": [
@@ -6165,13 +6277,29 @@
      },
      "PortfolioSpec": {
       "additionalProperties": false,
-      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.\n\n``long_flat`` is for timing rules: each of the ``k`` instruments with a score has a\nfixed slice ``gross_exposure / k``, held long when its score is positive and in\ncash (zero weight) otherwise. Cash is never redistributed to the other slices.",
+      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.\n\n``long_flat`` is for timing rules: each of the ``k`` instruments with a score has a\nfixed slice ``gross_exposure / k``, held long when its score is positive and in\ncash (zero weight) otherwise. Cash is never redistributed to the other slices. With\n``threshold`` (default 0) and ``hold_when`` (``above``, the default, or ``below``)\na slice is held while its score is strictly above, or strictly below, the threshold:\n``rsi`` with ``threshold: 70, hold_when: below`` steps out when overbought.\n``threshold`` and ``hold_when`` are omitted from the serialised form when unset.",
       "properties": {
        "gross_exposure": {
         "default": 1.0,
         "exclusiveMinimum": 0,
         "title": "Gross Exposure",
         "type": "number"
+       },
+       "hold_when": {
+        "anyOf": [
+         {
+          "enum": [
+           "above",
+           "below"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Hold When"
        },
        "max_weight": {
         "anyOf": [
@@ -6218,6 +6346,18 @@
         ],
         "default": null,
         "title": "Target Vol"
+       },
+       "threshold": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Threshold"
        },
        "vol_scale_lookback": {
         "anyOf": [
@@ -6646,13 +6786,29 @@
      },
      "PortfolioSpec": {
       "additionalProperties": false,
-      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.\n\n``long_flat`` is for timing rules: each of the ``k`` instruments with a score has a\nfixed slice ``gross_exposure / k``, held long when its score is positive and in\ncash (zero weight) otherwise. Cash is never redistributed to the other slices.",
+      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.\n\n``long_flat`` is for timing rules: each of the ``k`` instruments with a score has a\nfixed slice ``gross_exposure / k``, held long when its score is positive and in\ncash (zero weight) otherwise. Cash is never redistributed to the other slices. With\n``threshold`` (default 0) and ``hold_when`` (``above``, the default, or ``below``)\na slice is held while its score is strictly above, or strictly below, the threshold:\n``rsi`` with ``threshold: 70, hold_when: below`` steps out when overbought.\n``threshold`` and ``hold_when`` are omitted from the serialised form when unset.",
       "properties": {
        "gross_exposure": {
         "default": 1.0,
         "exclusiveMinimum": 0,
         "title": "Gross Exposure",
         "type": "number"
+       },
+       "hold_when": {
+        "anyOf": [
+         {
+          "enum": [
+           "above",
+           "below"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Hold When"
        },
        "max_weight": {
         "anyOf": [
@@ -6699,6 +6855,18 @@
         ],
         "default": null,
         "title": "Target Vol"
+       },
+       "threshold": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Threshold"
        },
        "vol_scale_lookback": {
         "anyOf": [
@@ -7244,13 +7412,29 @@
      },
      "PortfolioSpec": {
       "additionalProperties": false,
-      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.\n\n``long_flat`` is for timing rules: each of the ``k`` instruments with a score has a\nfixed slice ``gross_exposure / k``, held long when its score is positive and in\ncash (zero weight) otherwise. Cash is never redistributed to the other slices.",
+      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.\n\n``long_flat`` is for timing rules: each of the ``k`` instruments with a score has a\nfixed slice ``gross_exposure / k``, held long when its score is positive and in\ncash (zero weight) otherwise. Cash is never redistributed to the other slices. With\n``threshold`` (default 0) and ``hold_when`` (``above``, the default, or ``below``)\na slice is held while its score is strictly above, or strictly below, the threshold:\n``rsi`` with ``threshold: 70, hold_when: below`` steps out when overbought.\n``threshold`` and ``hold_when`` are omitted from the serialised form when unset.",
       "properties": {
        "gross_exposure": {
         "default": 1.0,
         "exclusiveMinimum": 0,
         "title": "Gross Exposure",
         "type": "number"
+       },
+       "hold_when": {
+        "anyOf": [
+         {
+          "enum": [
+           "above",
+           "below"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Hold When"
        },
        "max_weight": {
         "anyOf": [
@@ -7297,6 +7481,18 @@
         ],
         "default": null,
         "title": "Target Vol"
+       },
+       "threshold": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Threshold"
        },
        "vol_scale_lookback": {
         "anyOf": [
@@ -7986,13 +8182,29 @@
      },
      "PortfolioSpec": {
       "additionalProperties": false,
-      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.\n\n``long_flat`` is for timing rules: each of the ``k`` instruments with a score has a\nfixed slice ``gross_exposure / k``, held long when its score is positive and in\ncash (zero weight) otherwise. Cash is never redistributed to the other slices.",
+      "description": "Turn scores into target weights (fractions of net asset value).\n\n``vol_target`` reads each score as the instrument's forecast annualised volatility\n(what the ``forecast`` signal gives for a variance target) and holds\n``target_vol / (k * vol)`` long in each of the ``k`` instruments with a score: an\nequal share of the risk budget each, ignoring correlations. Exposure is not rescaled\nup; ``gross_exposure`` is a leverage cap that scales it down when exceeded.\n``target_vol`` is omitted from the serialised form when unset, so specs written\nbefore it existed keep their hashes.\n\n``long_flat`` is for timing rules: each of the ``k`` instruments with a score has a\nfixed slice ``gross_exposure / k``, held long when its score is positive and in\ncash (zero weight) otherwise. Cash is never redistributed to the other slices. With\n``threshold`` (default 0) and ``hold_when`` (``above``, the default, or ``below``)\na slice is held while its score is strictly above, or strictly below, the threshold:\n``rsi`` with ``threshold: 70, hold_when: below`` steps out when overbought.\n``threshold`` and ``hold_when`` are omitted from the serialised form when unset.",
       "properties": {
        "gross_exposure": {
         "default": 1.0,
         "exclusiveMinimum": 0,
         "title": "Gross Exposure",
         "type": "number"
+       },
+       "hold_when": {
+        "anyOf": [
+         {
+          "enum": [
+           "above",
+           "below"
+          ],
+          "type": "string"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Hold When"
        },
        "max_weight": {
         "anyOf": [
@@ -8039,6 +8251,18 @@
         ],
         "default": null,
         "title": "Target Vol"
+       },
+       "threshold": {
+        "anyOf": [
+         {
+          "type": "number"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "default": null,
+        "title": "Threshold"
        },
        "vol_scale_lookback": {
         "anyOf": [
