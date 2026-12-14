@@ -335,6 +335,31 @@ def data_shiller(
         console.print(f"  caveat: {line}")
 
 
+@data_app.command("excess")
+def data_excess(
+    source: str = typer.Option(..., help="price dataset, e.g. yahoo_index_daily"),
+    instrument: str = typer.Option(..., help="a price index in it, e.g. ^IXIC"),
+    dataset_id: str = typer.Option(..., help="the new dataset, e.g. nasdaq_excess_daily"),
+) -> None:
+    """Build an index in excess of the bill rate (french_factors_daily RF) from a price
+    index already in the store, keeping its price level as feature PRICE. For timing rules
+    that hold cash: cash then earns the bill rate, and the rule can read the real price."""
+    from quantlab.data.adapters import excess
+
+    ctx = _ctx()
+    try:
+        m = excess.build(ctx.store, source=source, instrument=instrument, dataset_id=dataset_id)
+    except (excess.ExcessBuildError, KeyError, FileNotFoundError) as exc:
+        raise _fail(str(exc).strip('"')) from None
+    console.print(
+        f"dataset {m.dataset_id} snapshot {m.snapshot_id}: {m.tables['bars'].rows} bars in "
+        f"excess of the bill rate, feature PRICE; holdout starts "
+        f"{ctx.store.holdout_start(m.dataset_id).date()}"
+    )
+    for line in ctx.store.card(m.dataset_id).limitations():
+        console.print(f"  caveat: {line}")
+
+
 @data_app.command("list")
 def data_list() -> None:
     ctx = _ctx()

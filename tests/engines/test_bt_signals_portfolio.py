@@ -305,3 +305,21 @@ def test_feature_percentile_at_t_ignores_everything_after_t() -> None:
 def test_feature_percentile_needs_a_feature_name() -> None:
     with pytest.raises(SpecError, match="needs a 'name'"):
         signals.resolve(SignalSpec(name="feature_percentile", params={}))
+
+
+def test_ma_ratio_on_a_named_field_uses_that_series_not_the_bars() -> None:
+    # Bars flat, a feature PRICE rising 1, 2, ..., 6: the average of the last 3 over the
+    # last 5 at t = 5 is (4 + 5 + 6) / 3 / ((2 + 3 + 4 + 5 + 6) / 5) - 1.
+    price = np.arange(1.0, 7.0).reshape(6, 1)
+    panel = synthetic_panel(np.zeros((6, 1)), features={"PRICE": price})
+    definition, merged = signals.resolve(
+        SignalSpec(name="ma_ratio", params={"fast": 3, "slow": 5, "field": "PRICE"})
+    )
+    assert definition.features(merged) == ("PRICE",)
+    assert definition.fn(panel.view(5), merged)[0] == pytest.approx(5.0 / 4.0 - 1)
+    # Without it, the bars (flat here) are used, and the spec is as before.
+    plain, merged_plain = signals.resolve(
+        SignalSpec(name="ma_ratio", params={"fast": 3, "slow": 5})
+    )
+    assert "field" not in merged_plain
+    assert plain.fn(panel.view(5), merged_plain)[0] == pytest.approx(0.0)

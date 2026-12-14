@@ -88,7 +88,8 @@ def _ma_ratio(view: PITView, p: Params) -> FloatArray:
     fast, slow = _int(p, "fast"), _int(p, "slow")
     if fast >= slow:
         raise SpecError("ma_ratio needs fast < slow")
-    prices = view.prices(slow)
+    field = p.get("field")
+    prices = view.prices(slow) if field is None else view.window(str(field), slow)
     if prices.shape[0] < slow or not np.isfinite(prices).any():
         return np.full(prices.shape[1], np.nan)
     enough = np.isfinite(prices).sum(axis=0) >= int(np.ceil(MIN_OBS_FRACTION * slow))
@@ -186,9 +187,10 @@ SIGNALS: dict[str, SignalDef] = {
     "ma_ratio": SignalDef(
         _ma_ratio,
         lambda p: _int(p, "slow"),
-        lambda p: (),
+        lambda p: (str(p["field"]),) if p.get("field") is not None else (),
         {"fast": 20, "slow": 100},
-        "Fast over slow moving average of as-of adjusted closes, minus one.",
+        "Fast over slow moving average of as-of adjusted closes (or of feature `field`, "
+        "if given), minus one.",
     ),
     "rsi": SignalDef(
         _rsi,
@@ -266,6 +268,9 @@ def use_signals(extra: Mapping[str, SignalDef]) -> Iterator[None]:
 
 #: Signals that read a dataset feature named by their ``name`` parameter.
 NAMED_FEATURE_SIGNALS = ("feature", "feature_percentile")
+#: Optional parameters without a default (left out of the merged parameters when unset,
+#: so specs written before they existed keep their hashes).
+OPTIONAL_PARAMS: dict[str, set[str]] = {"ma_ratio": {"field"}}
 
 
 def resolve(spec: SignalSpec) -> tuple[SignalDef, dict[str, ParamValue]]:
@@ -274,11 +279,15 @@ def resolve(spec: SignalSpec) -> tuple[SignalDef, dict[str, ParamValue]]:
     if definition is None:
         raise SpecError(f"unknown signal '{spec.name}'; available: {available()}")
     params = {**definition.defaults, **spec.params}
-    unknown = {
-        k
-        for k in set(spec.params) - set(definition.defaults)
-        if not (definition.open_prefixes and k.startswith(definition.open_prefixes))
-    } - ({"name"} if spec.name in NAMED_FEATURE_SIGNALS else set())
+    unknown = (
+        {
+            k
+            for k in set(spec.params) - set(definition.defaults)
+            if not (definition.open_prefixes and k.startswith(definition.open_prefixes))
+        }
+        - ({"name"} if spec.name in NAMED_FEATURE_SIGNALS else set())
+        - OPTIONAL_PARAMS.get(spec.name, set())
+    )
     if unknown:
         raise SpecError(f"signal '{spec.name}' has no parameters {sorted(unknown)}")
     if spec.name in NAMED_FEATURE_SIGNALS and "name" not in params:

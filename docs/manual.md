@@ -339,7 +339,7 @@ The validator rejects vague claims. "Momentum works" is not testable; "earns at 
 
 - **Signals:** `momentum` (lookback, skip), `reversal` (lookback), `ma_ratio` (fast, slow), `rsi` (lookback, warmup: Wilder's Relative Strength Index, 0 to 100), `low_volatility` (lookback), `feature` (name, sign), `feature_percentile` (name, window, min_obs: where a feature's latest value sits among its own past values, 0 to 1), `constant` (the buy-and-hold baseline), `forecast` (a forecasting model walked forward, section 5.5), or `custom:<hash>` for your own sandboxed code (section 9). Add `transform: rank` or `zscore` if wanted.
 - **Portfolio rules:** `long_short_quantile`, `long_only_quantile`, `rank_weighted`, `signal_proportional`, `sign`, `vol_target` (section 5.5), `long_flat`. Options: `gross_exposure`, `max_weight`, `vol_scale_lookback`, `target_vol`.
-- **Timing rules (in the market or in cash):** `long_flat` gives each instrument with a score a fixed slice of capital (`gross_exposure` divided by their number), held long when its score is positive and in cash otherwise; cash is never moved to the other instruments. With `ma_ratio` (`fast: 1`) on one index it is the classic "hold while the price is above its moving average" rule. Its baseline is buy and hold (`constant`), and `net_alpha` asks whether the timing earned more than its average market exposure explains. Options `threshold` (default 0) and `hold_when` (`above`, the default, or `below`) set the level: `{name: rsi}` with `{rule: long_flat, threshold: 70, hold_when: below}` holds the market except when its 14-day RSI is above 70, the textbook "overbought".
+- **Timing rules (in the market or in cash):** `long_flat` gives each instrument with a score a fixed slice of capital (`gross_exposure` divided by their number), held long when its score is positive and in cash otherwise; cash is never moved to the other instruments. With `ma_ratio` (`fast: 1`) on one index it is the classic "hold while the price is above its moving average" rule. Its baseline is buy and hold (`constant`), and `net_alpha` asks whether the timing earned more than its average market exposure explains. On an index of excess returns (such as `MKT_RF`) the average is of that index, which drifts from the price level by the interest earned; to average the real price, build the dataset with `quantlab data excess` and use `ma_ratio` with `field: PRICE`. Options `threshold` (default 0) and `hold_when` (`above`, the default, or `below`) set the level: `{name: rsi}` with `{rule: long_flat, threshold: 70, hold_when: below}` holds the market except when its 14-day RSI is above 70, the textbook "overbought".
 - **Costs:** `commission_bps`, `half_spread_bps`, `impact_coeff` (square-root market impact), `borrow_bps_annual`, `financing_bps_annual`.
 - **Execution:** decisions after the close of day *t* trade at the close of *t*+1. `participation_cap` limits each trade to a share of average volume.
 - **Universe:** `instruments`, `min_price`, `top_n_dollar_volume`.
@@ -391,6 +391,17 @@ How it stays honest:
 - Factor data go through their own lockbox. Attribution reads only what is visible just before the factor dataset's holdout boundary, so recent years may be missing. The report gives the coverage.
 - Strategy bars are matched to factor dates by the UTC date of their end and compounded between factor dates. So a crypto strategy's weekend returns roll into Monday instead of being dropped.
 - The factors are US equity research portfolios in today's revision. For a crypto strategy the regression describes co-movement, not exposure to priced risks.
+
+#### Timing rules on a price index: `quantlab data excess`
+
+A price index from Yahoo has no cash rate, so a rule that steps into cash would earn nothing there (in the 1970s and 1980s bills paid several percent a year), and Sharpe ratios of raw returns are not Sharpe ratios. `quantlab data excess` turns a price index already in the store into an index in excess of the one-month bill (series `RF` of `french_factors_daily`, so run `quantlab data french` first) and keeps the price level as feature `PRICE`:
+
+```bash
+uv run quantlab data yahoo --tickers "^IXIC" --start 1971-01-01 --dataset-id yahoo_index_daily
+uv run quantlab data excess --source yahoo_index_daily --instrument "^IXIC" --dataset-id nasdaq_excess_daily
+```
+
+A rule then reads the real price with `{name: ma_ratio, params: {fast: 1, slow: 200, field: PRICE}}` while its returns, and buy and hold's, are measured in excess of the bill. Price indices leave out dividends, which flatters a rule that is out of the market part of the time by about the dividend yield times that share; instruments with dividends or splits are refused.
 
 #### Valuation data: Shiller's CAPE
 

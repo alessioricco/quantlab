@@ -43,3 +43,9 @@ Robert Shiller's monthly US stock market data (`data/adapters/shiller.py`, `quan
 - **No vintages**: the values are the download's vintage.
 - **Terms**: the page states no licence, only a disclaimer (use at one's own risk, not investment advice). The data are kept locally and not redistributed or committed.
 - **Reading the file**: an old binary Excel workbook, read with `xlrd` (the optional `shiller` extra), data only, size-capped, its signature checked before parsing.
+
+## Addendum, 2026-12-14: derived excess-return indices
+
+`quantlab data excess` (`data/adapters/excess.py`) builds a dataset from two already in the store: a price index (for example ^IXIC from Yahoo, from 1971) in excess of the one-month bill (`RF` of `french_factors_daily`), with the price level kept as feature `PRICE`. Cash in a timing rule then earns the bill rate, and the rule can read the real price (`ma_ratio` with `field`). The bill rate of a day is treated as known at that day's close (it is set in advance), as for `french_factor_prices_daily`. v1 refuses instruments with corporate actions; price indices omit dividends, which the card states.
+
+This also exposed a detail of H-2026-0022: its 200-day average was computed on the French `MKT_RF` excess-return index, not on a price level. The two drift apart by the interest and dividends earned, by a few percent over 200 days in high-rate years, so that test measured a close variant of the textbook rule. Its verdict stands as registered.
