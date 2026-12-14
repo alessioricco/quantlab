@@ -1,0 +1,45 @@
+# Volatility timing across the six Fama-French research factors (Kenneth R. French Data
+# Library), sized by GARCH(1,1). The question left open by H-2026-0013 and H-2026-0015
+# (underpowered on ETFs and crypto): do better volatility forecasts earn money? 95 years
+# of daily factor returns give the test a chance to answer it.
+#
+# Each factor is held long, sized so that its GARCH forecast volatility is an equal share
+# of a 10% a year risk budget (rule vol_target). The baseline is the same rule fed the
+# expanding average of past variance (nearly constant exposure), with the same costs.
+family: factor-vol-timing
+title: GARCH volatility targeting of the six Fama-French factors earns alpha over constant volatility
+claim: >
+  Holding the six US research factors (MKT_RF, SMB, HML, RMW, CMA, MOM), each sized by a
+  GARCH(1,1) forecast of its volatility (10% a year portfolio target, equal risk shares,
+  rebalanced every 21 trading days), earns an annualised alpha of at least 2% over the same
+  rule sized by the long-run average volatility, net of costs.
+rationale: >
+  Volatility is persistent while expected factor returns do not rise in proportion to it,
+  so scaling down in volatile periods should improve risk-adjusted returns
+  (Moreira and Muir 2017; for momentum, Barroso and Santa-Clara 2015). GARCH forecasts
+  volatility much better than the random walk on crypto and ETFs (H-2026-0003, -0012,
+  -0014). Against it: H-2026-0005 found the market factor's alpha real but small (2.39% a
+  year); the effect may be confined to momentum or to a few crises; daily factor data
+  before 1963 cover only MKT_RF, SMB, HML and MOM.
+baseline_description: the same vol_target rule fed the expanding average of past variance (nearly constant exposure)
+primary_metric: net_alpha
+test: hac
+significance: 0.05
+minimum_effect: 0.02
+robustness_plan: [subperiods, cost_stress]
+kill_criteria: The alpha interval includes zero, or the alpha is confined to one subperiod, or it disappears at twice the costs.
+experiment: &exp
+  dataset: french_factor_prices_daily
+  period: {start: "1927-01-01", end: "2021-10-29"}
+  universe: {instruments: [MKT_RF, SMB, HML, RMW, CMA, MOM]}
+  signal:
+    name: forecast
+    params: {model: garch11, target: realised_variance, horizon: 21, min_train: 500, refit_every: 21}
+  portfolio: {rule: vol_target, target_vol: 0.10, gross_exposure: 3.0}
+  rebalance_every: 21
+  costs: {commission_bps: 1, half_spread_bps: 1}
+baseline:
+  <<: *exp
+  signal:
+    name: forecast
+    params: {model: historical_mean, target: realised_variance, horizon: 21, min_train: 500, refit_every: 21}
