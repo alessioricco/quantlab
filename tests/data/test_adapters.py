@@ -251,6 +251,10 @@ def test_cli_yahoo_crypto_dataset_and_refresh_keep_the_crypto_timing(
     assert res.exit_code == 0, res.output
     assert seen[-1]["crypto"] is True
     assert seen[-1]["tickers"] == ["BTC-USD"]
+    # A refresh keeps the dataset's own history: it starts where the dataset starts, not
+    # at the 2005 default (a 1971 index refreshed from 2005 lost 34 years, 2026-12-14).
+    assert seen[0]["start"] == datetime(2005, 1, 1, tzinfo=UTC)  # the default, first time
+    assert seen[-1]["start"] == datetime(2024, 1, 5, tzinfo=UTC)  # the stored first bar's day
     # Mixing equity tickers into it is refused.
     res = runner.invoke(
         app, ["data", "yahoo", "--dataset-id", "yahoo_crypto_daily", "--tickers", "SPY"]

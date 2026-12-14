@@ -269,7 +269,7 @@ uv run quantlab data card <dataset>
 | `data synth <world> --seed N` | Synthetic markets with known truth | Nine generators, below |
 | `data binance --symbols BTCUSDT,ETHUSDT` | Binance spot bars, public API, no key | Bars keyed on their scheduled end; only the pairs you name (not survivorship-free) |
 | `data yahoo --tickers SPY,TLT,GLD` | Yahoo Finance daily bars via `yfinance` | Splits and dividends stored as corporate actions and applied as of the clock, never baked in |
-| `data yahoo --crypto --tickers BTC-USD` | Yahoo's crypto pairs, in their own dataset `yahoo_crypto_daily` | UTC-day bars, 365 a year, each known 15 minutes after midnight UTC; the day still trading is dropped. A composite price across exchanges, a second source beside Binance. A refresh without `--tickers` keeps the crypto timing |
+| `data yahoo --crypto --tickers BTC-USD` | Yahoo's crypto pairs, in their own dataset `yahoo_crypto_daily` | UTC-day bars, 365 a year, each known 15 minutes after midnight UTC; the day still trading is dropped. A composite price across exchanges, a second source beside Binance. A refresh without `--tickers` keeps the crypto timing; without `--start` it starts where the dataset starts, so it never drops history |
 | `data french [--frequency monthly] [--prices]` | Fama/French US research factors | For factor attribution; values are today's revision and publication times are assumed (see the data card). `--prices` also registers the daily factors as price indices (`french_factor_prices_daily`, from 1926), so a strategy can hold them; that dataset treats each value as known at the close |
 
 **Read the caveats each ingest prints.** Free sources are not survivorship-free: you pick today's tickers, so whatever died is missing, and cross-sectional results are flattered by an unknown amount. A survivorship-free equity source is a paid product. Choosing one is your decision.
@@ -882,7 +882,7 @@ Every refusal below closes a specific way that researchers, human or AI, fool th
 |---|---|
 | Ask | `ask "question" [--yes] [--no-model] [--asset A --days N --kind K --above P]` |
 | State | `status`, `trials [--family F]`, `version` |
-| Data | `data synth`, `data binance`, `data yahoo`, `data french`, `data list`, `data card` |
+| Data | `data synth`, `data binance`, `data yahoo`, `data french`, `data shiller`, `data excess`, `data list`, `data card` |
 | Hypotheses | `hypothesis validate / draft / revise / power / register / variant / evaluate / holdout / forecast / track-record / report / list / abandon` |
 | Experiments | `backtest spec.yaml --family F`, `forecast spec.yaml --family F`, `calibration RUN`, `models` |
 | Simulation | `simulate overfit / bootstrap / scenario / sweep / montecarlo / family-overfit` |

@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -202,7 +203,11 @@ def data_yahoo(
     tickers: str | None = typer.Option(
         None, help="comma-separated, e.g. SPY,TLT,GLD (default: the dataset's current ones)"
     ),
-    start: str = typer.Option("2005-01-01"),
+    start: str | None = typer.Option(
+        None,
+        help="first day to download (default: 2005-01-01 for a new dataset; a refresh starts "
+        "where the dataset starts, so it never drops history)",
+    ),
     dataset_id: str | None = typer.Option(
         None, help="default: yahoo_daily, or yahoo_crypto_daily with --crypto"
     ),
@@ -236,10 +241,19 @@ def data_yahoo(
         wanted = names
     else:
         wanted = [t.strip().upper() for t in tickers.split(",") if t.strip()]
+    if start is not None:
+        first = parse_utc(start)
+    elif exists:
+        # A day before the first stored bar's stamp: a crypto day's bar is stamped at its
+        # end (00:00 the next day), so starting on the stamp's date would drop it.
+        stored = parse_utc(ctx.store.card(dataset_id).coverage["first"])
+        first = stored.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=1)
+    else:
+        first = parse_utc("2005-01-01")
     m = yahoo.ingest(
         ctx.store,
         tickers=wanted,
-        start=parse_utc(start),
+        start=first,
         dataset_id=dataset_id,
         crypto=crypto,
     )
