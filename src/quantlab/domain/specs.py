@@ -80,6 +80,10 @@ class PortfolioSpec(Spec):
     up; ``gross_exposure`` is a leverage cap that scales it down when exceeded.
     ``target_vol`` is omitted from the serialised form when unset, so specs written
     before it existed keep their hashes.
+
+    ``long_flat`` is for timing rules: each of the ``k`` instruments with a score has a
+    fixed slice ``gross_exposure / k``, held long when its score is positive and in
+    cash (zero weight) otherwise. Cash is never redistributed to the other slices.
     """
 
     rule: Literal[
@@ -89,6 +93,7 @@ class PortfolioSpec(Spec):
         "signal_proportional",
         "sign",
         "vol_target",
+        "long_flat",
     ]
     quantile: float = Field(default=0.2, gt=0, le=0.5)
     gross_exposure: float = Field(default=1.0, gt=0)
@@ -108,6 +113,11 @@ class PortfolioSpec(Spec):
                 )
         elif self.target_vol is not None:
             raise ValueError("target_vol applies only to rule 'vol_target'")
+        if self.rule == "long_flat" and self.vol_scale_lookback is not None:
+            raise ValueError(
+                "vol_scale_lookback does not apply to rule 'long_flat': each slice is a "
+                "fixed share of capital, in the market or in cash"
+            )
         return self
 
     @model_serializer(mode="wrap")

@@ -4,6 +4,10 @@ All notable changes are recorded here, newest first, grouped by what they mean f
 
 ## [Unreleased]
 
+### Added
+
+- **Portfolio rule `long_flat`** for timing rules: each instrument with a score gets a fixed slice of capital, long when the score is positive and in cash otherwise (cash is not redistributed). With `ma_ratio` it tests "step aside when the market falls below its moving average" against buy and hold.
+
 ### Changed
 
 - The research desk answers volatility questions with GARCH(1,1) instead of HAR (`garch11` against `random_walk`, QLIKE, 5%), after GARCH was supported on three holdouts. Earlier HAR desk hypotheses are no longer reused: the next volatility question proposes a new hypothesis (one counted trial). ADR 0011 addendum.

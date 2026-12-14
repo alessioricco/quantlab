@@ -20,6 +20,7 @@ RULES = [
     "rank_weighted",
     "signal_proportional",
     "sign",
+    "long_flat",
 ]
 
 

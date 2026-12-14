@@ -32,6 +32,22 @@ def _vol_target(vol: FloatArray, spec: PortfolioSpec) -> FloatArray:
     return w
 
 
+def _long_flat(scores: FloatArray, spec: PortfolioSpec) -> FloatArray:
+    """A fixed slice ``gross_exposure / k`` per instrument with a score (``k`` of them),
+    long when the score is positive, cash (zero) otherwise; then clipped to
+    ``max_weight``. Cash from an out-of-market slice is not given to the others, so the
+    rule times exposure instead of concentrating it."""
+    w = np.zeros(scores.shape[0])
+    valid = np.isfinite(scores)
+    k = int(valid.sum())
+    if k == 0:
+        return w
+    w[valid & (np.where(valid, scores, 0.0) > 0)] = spec.gross_exposure / k
+    if spec.max_weight is not None:
+        w = np.minimum(w, spec.max_weight)
+    return w
+
+
 def target_weights(scores: FloatArray, spec: PortfolioSpec, view: PITView) -> FloatArray:
     """Target weights for one decision. Instruments with a NaN score get zero.
 
@@ -73,6 +89,8 @@ def target_weights(scores: FloatArray, spec: PortfolioSpec, view: PITView) -> Fl
         w[idx] = np.sign(x)
     elif spec.rule == "vol_target":
         return _vol_target(scores, spec)
+    elif spec.rule == "long_flat":
+        return _long_flat(scores, spec)
 
     if spec.vol_scale_lookback is not None:
         r = view.returns(spec.vol_scale_lookback)

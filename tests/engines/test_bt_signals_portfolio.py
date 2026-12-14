@@ -165,3 +165,36 @@ def test_degenerate_cross_sections_give_no_position() -> None:
     assert not target_weights(one, PortfolioSpec(rule="long_short_quantile"), VIEW).any()
     assert not target_weights(one, PortfolioSpec(rule="rank_weighted"), VIEW).any()
     assert not target_weights(np.zeros(6), PortfolioSpec(rule="signal_proportional"), VIEW).any()
+
+
+def test_long_flat_holds_an_equal_slice_where_the_score_is_positive() -> None:
+    # Five valid scores, so each instrument's slice is 1/5; non-positive scores leave
+    # their slice in cash (zero weight) and the rest is not scaled up.
+    w = target_weights(SCORES, PortfolioSpec(rule="long_flat"), VIEW)
+    assert w == pytest.approx([0.2, 0.0, 0.0, 0.2, 0.2, 0.0])
+    assert (w >= 0).all()
+
+
+def test_long_flat_on_one_instrument_is_all_in_or_all_cash() -> None:
+    one_up = np.array([0.03, np.nan, np.nan, np.nan, np.nan, np.nan])
+    one_down = np.array([-0.03, np.nan, np.nan, np.nan, np.nan, np.nan])
+    at_zero = np.array([0.0, np.nan, np.nan, np.nan, np.nan, np.nan])
+    spec = PortfolioSpec(rule="long_flat", gross_exposure=1.0)
+    assert target_weights(one_up, spec, VIEW) == pytest.approx([1.0, 0, 0, 0, 0, 0])
+    assert not target_weights(one_down, spec, VIEW).any()
+    assert not target_weights(at_zero, spec, VIEW).any()
+    assert not target_weights(-np.abs(np.nan_to_num(SCORES)) - 1.0, spec, VIEW).any()
+
+
+def test_long_flat_respects_gross_exposure_and_max_weight() -> None:
+    w = target_weights(SCORES, PortfolioSpec(rule="long_flat", gross_exposure=2.0), VIEW)
+    assert w == pytest.approx([0.4, 0.0, 0.0, 0.4, 0.4, 0.0])
+    w = target_weights(
+        SCORES, PortfolioSpec(rule="long_flat", gross_exposure=2.0, max_weight=0.3), VIEW
+    )
+    assert w == pytest.approx([0.3, 0.0, 0.0, 0.3, 0.3, 0.0])
+
+
+def test_long_flat_refuses_vol_scaling() -> None:
+    with pytest.raises(ValueError, match="vol_scale_lookback does not apply to rule 'long_flat'"):
+        PortfolioSpec(rule="long_flat", vol_scale_lookback=20)
