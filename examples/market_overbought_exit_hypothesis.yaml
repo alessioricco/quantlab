@@ -1,0 +1,35 @@
+# "Overbought" exit on the US stock market: hold it except when its 14-day Relative
+# Strength Index is above 70, the textbook overbought level (Wilder 1978), and sit in cash
+# until it falls back. Same family as the 200-day exit (H-2026-0022): both time the
+# market to cut risk, so they share one multiple-testing bar.
+family: market-trend-timing
+title: Stepping out of the US market when it is overbought (RSI above 70) has a higher Sharpe ratio than buy and hold
+claim: >
+  Holding the US stock market (MKT_RF) except when its 14-day RSI is above 70, and cash
+  then (checked daily, trading at the next close), has an annualised Sharpe ratio at
+  least 0.10 higher than buy and hold, net of costs.
+rationale: >
+  The folk rule: a market that has risen too far too fast is due for a pause, so step
+  aside when overbought (Wilder 1978 defined RSI above 70 as overbought). Against it:
+  strong recent gains in a market index have tended to continue rather than reverse at
+  horizons of weeks to months (time-series momentum, Moskowitz, Ooi and Pedersen 2012),
+  so the rule may sit out the best stretches; and it trades often, so costs matter.
+baseline_description: buy and hold the same market, always fully invested
+primary_metric: net_sharpe_difference
+test: hac
+significance: 0.05
+minimum_effect: 0.10
+robustness_plan: [subperiods, cost_stress, parameter_neighbourhood]
+kill_criteria: The Sharpe-difference interval includes zero, or the difference is confined to one subperiod, or it disappears at twice the costs, or nearby lookbacks (11 and 17 days) lose it.
+experiment: &exp
+  dataset: french_factor_prices_daily
+  period: {start: "1927-01-01", end: "2021-10-29"}
+  universe: {instruments: [MKT_RF]}
+  signal: {name: rsi, params: {lookback: 14, warmup: 140}}
+  portfolio: {rule: long_flat, threshold: 70, hold_when: below, gross_exposure: 1.0}
+  rebalance_every: 1
+  costs: {commission_bps: 1, half_spread_bps: 1}
+baseline:
+  <<: *exp
+  signal: {name: constant, params: {}}
+  portfolio: {rule: long_flat, gross_exposure: 1.0}
