@@ -38,7 +38,7 @@ The words quantlab uses, in plain language. Terms are grouped by topic; within a
 ## Testing
 
 - **Baseline (benchmark).** The simple alternative a claim is measured against: buy and hold, a random walk, historical quantiles. Every hypothesis has one; anything more complex must beat it.
-- **Primary metric.** The single figure the verdict is decided on, chosen at registration (for example `net_alpha` or `forecast_skill`).
+- **Primary metric.** The single figure the verdict is decided on, chosen at registration (for example `net_alpha`, `net_sharpe_difference` or `forecast_skill`).
 - **Minimum effect (of practical interest).** The smallest effect worth having, stated before testing. A result that is real but smaller than this is *not supported*.
 - **Power.** The chance that the test detects the minimum effect if it is really there. Low power means a null result says little.
 - **Minimum detectable effect.** The smallest effect the registered test could reliably see on the available data (`hypothesis power`). If it is larger than the minimum effect, a true effect of the size you claimed would likely leave the test *inconclusive*; a true effect at or above the minimum detectable one would still likely be detected. It describes the test, not the result: run this check before spending a trial.

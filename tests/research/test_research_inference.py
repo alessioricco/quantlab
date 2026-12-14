@@ -84,6 +84,36 @@ def test_each_metric_estimates_what_it_says(tmp_path: Path) -> None:
     )
 
 
+def test_sharpe_difference_metric_is_the_ledoit_wolf_test_annualised(tmp_path: Path) -> None:
+    from quantlab.engines.stats import sharpe
+
+    ctx = make_ctx(tmp_path)
+    ds = planted(ctx, n_days=300, n_assets=8)
+    strat, base = _series()
+    ppy = 252.0
+    spec = hypothesis(
+        ctx, ds, primary_metric="net_sharpe_difference", test="hac", minimum_effect=0.1
+    )
+    r = primary_test(spec, strat, base, ppy, seed=1)
+    lw = sharpe.sharpe_difference_test(strat, base, alternative="greater")
+    root = np.sqrt(ppy)
+    # Known answer: per-period Sharpe ratios with divisor T, as in Ledoit and Wolf (2008).
+    by_hand = strat.mean() / strat.std(ddof=0) - base.mean() / base.std(ddof=0)
+    assert r.estimate == pytest.approx(by_hand * root)
+    assert r.estimate == pytest.approx(lw.estimate * root)
+    assert r.estimate == pytest.approx(point_estimate(spec, strat, base, ppy))
+    assert r.se == pytest.approx(lw.details["se"] * root)
+    assert (r.ci_low, r.ci_high) == pytest.approx((lw.ci_low * root, lw.ci_high * root))
+    assert r.p_value == pytest.approx(lw.p_value)
+    assert r.method == "sharpe_difference_ledoit_wolf_hac"
+    assert r.estimate > 0  # half the risk plus a planted alpha
+    assert r.p_value < 0.01
+    less = primary_test(spec.model_copy(update={"alternative": "less"}), strat, base, ppy, seed=1)
+    assert less.p_value == pytest.approx(1 - r.p_value)
+    # The same strategy against itself has no difference.
+    assert point_estimate(spec, base, base, ppy) == pytest.approx(0.0)
+
+
 def test_subperiod_check_fails_an_effect_confined_to_one_third(tmp_path: Path) -> None:
     ctx = make_ctx(tmp_path)
     ds = planted(ctx, n_days=300, n_assets=8)

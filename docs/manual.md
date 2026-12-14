@@ -313,8 +313,8 @@ claim: >                            # must state a comparison with a quantity
   A long-short quintile portfolio on 12-1 month momentum earns at least 3% a year
   more than equal-weight, net of costs.
 baseline_description: equal-weight buy and hold, monthly rebalance
-primary_metric: net_mean_excess_return   # or net_alpha, or net_sharpe
-test: stationary_bootstrap               # or hac
+primary_metric: net_mean_excess_return   # or net_alpha, net_sharpe, net_sharpe_difference
+test: stationary_bootstrap               # or hac (the only test for net_alpha and net_sharpe_difference)
 alternative: greater
 significance: 0.05                       # after adjusting for every trial in the family
 minimum_effect: 0.03                     # the smallest effect worth caring about
@@ -359,6 +359,10 @@ uv run quantlab hypothesis report H-... --out report.html
 ```
 
 For a quick look without a hypothesis, `quantlab backtest spec.yaml --family scratch` runs a recorded, counted backtest.
+
+**Which metric?** `net_mean_excess_return`: does it earn more than the baseline, a year? `net_alpha`: more than its exposure to the baseline explains? `net_sharpe`: is its own Sharpe ratio above zero? `net_sharpe_difference`: is its Sharpe ratio higher than the baseline's (Ledoit and Wolf 2008)? The last one fits "fewer big losses for the same return" ideas, such as stepping to cash in downtrends, where a lower return with much lower risk is the point and alpha can miss it. Its `minimum_effect` is in annualised Sharpe units.
+
+For a Sharpe difference, `power` cannot know how much noise to expect without running the strategy, because that depends on how closely the strategy moves with the baseline. It gives the detectable difference assuming no correlation (the most cautious case, used for the "likely inconclusive" flag) and at correlations 0.5, 0.8 and 0.9; a rule that holds the market part of the time usually moves closely with it (ADR 0013).
 
 ### 5.3 Robustness checks
 

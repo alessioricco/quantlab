@@ -74,3 +74,27 @@ def test_cli_power_names_the_effect_that_would_be_detected(
     assert "if the true effect is about the minimum effect of interest" in out
     assert "the test is likely to be INCONCLUSIVE" in out
     assert "or more would likely be detected" in out
+
+
+def test_cli_power_for_a_sharpe_difference_shows_the_correlation_table(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("QUANTLAB_HOME", str(tmp_path / "home"))
+    runner = CliRunner()
+
+    def run(*args: str) -> str:
+        res = runner.invoke(app, list(args))
+        assert res.exit_code == 0, res.output
+        return " ".join(res.output.split())
+
+    run("data", "synth", "planted", "--seed", "11", "--params", '{"ic": 0.05}')
+    spec = yaml.safe_load(EXAMPLE.read_text())
+    assert spec.get("baseline") is not None
+    spec.update(primary_metric="net_sharpe_difference", test="hac", minimum_effect=0.1)
+    path = tmp_path / "sharpe_diff.yaml"
+    path.write_text(yaml.safe_dump(spec))
+    hid = run("hypothesis", "draft", str(path)).split()[1]
+    out = run("hypothesis", "power", hid)
+    assert "uncorrelated with the baseline's (the most cautious case)" in out
+    for rho in ("0.5", "0.8", "0.9"):
+        assert f"correlation {rho}:" in out

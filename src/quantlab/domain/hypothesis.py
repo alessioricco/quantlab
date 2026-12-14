@@ -69,7 +69,9 @@ from quantlab.domain.forecast import ForecastSpec, Score
 from quantlab.domain.hashing import content_hash
 from quantlab.domain.specs import BacktestSpec, Spec
 
-PrimaryMetric = Literal["net_mean_excess_return", "net_alpha", "net_sharpe", "forecast_skill"]
+PrimaryMetric = Literal[
+    "net_mean_excess_return", "net_alpha", "net_sharpe", "net_sharpe_difference", "forecast_skill"
+]
 PrimaryTest = Literal["stationary_bootstrap", "hac", "diebold_mariano"]
 RobustnessCheck = Literal[
     "subperiods",
@@ -88,7 +90,12 @@ STRATEGY_CHECKS: tuple[str, ...] = (
     "exclude_flagged",
 )
 FORECAST_CHECKS: tuple[str, ...] = ("subperiods", "refit_frequency", "window")
-STRATEGY_METRICS: tuple[str, ...] = ("net_mean_excess_return", "net_alpha", "net_sharpe")
+STRATEGY_METRICS: tuple[str, ...] = (
+    "net_mean_excess_return",
+    "net_alpha",
+    "net_sharpe",
+    "net_sharpe_difference",
+)
 #: Fields that exist only for forecast hypotheses; left out of a strategy spec's dump.
 FORECAST_ONLY_FIELDS: tuple[str, ...] = ("model", "score")
 
@@ -96,6 +103,10 @@ METRIC_HELP: dict[str, str] = {
     "net_mean_excess_return": "annualised mean of (strategy net return - baseline net return)",
     "net_alpha": "annualised intercept of strategy net returns regressed on baseline net returns",
     "net_sharpe": "annualised Sharpe ratio of strategy net returns (benchmark: zero)",
+    "net_sharpe_difference": (
+        "annualised Sharpe ratio of strategy net returns minus the baseline's "
+        "(Ledoit-Wolf 2008 HAC test)"
+    ),
     "forecast_skill": (
         "relative reduction in mean loss versus the benchmark forecast: "
         "1 - mean loss of the model / mean loss of the benchmark"
@@ -105,6 +116,7 @@ VALID_TESTS: dict[str, tuple[str, ...]] = {
     "net_mean_excess_return": ("stationary_bootstrap", "hac"),
     "net_alpha": ("hac",),
     "net_sharpe": ("stationary_bootstrap",),
+    "net_sharpe_difference": ("hac",),
     "forecast_skill": ("diebold_mariano", "stationary_bootstrap"),
 }
 
@@ -245,7 +257,11 @@ class HypothesisSpec(Spec):
                 f"test '{self.test}' is not defined for metric '{self.primary_metric}'; "
                 f"use one of {VALID_TESTS[self.primary_metric]}"
             )
-        needs_baseline = self.primary_metric in ("net_mean_excess_return", "net_alpha")
+        needs_baseline = self.primary_metric in (
+            "net_mean_excess_return",
+            "net_alpha",
+            "net_sharpe_difference",
+        )
         if needs_baseline and self.baseline is None:
             raise ValueError(
                 f"metric '{self.primary_metric}' is relative to a baseline: supply a baseline spec"

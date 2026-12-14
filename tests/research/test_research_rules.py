@@ -399,6 +399,10 @@ def test_spec_validator_rejects_incoherent_or_vague_hypotheses(tmp_path: Path) -
         hypothesis(ctx, ds, primary_metric="net_sharpe", test="hac")
     with pytest.raises(ValueError, match="relative to a baseline"):
         hypothesis(ctx, ds, baseline=None)
+    with pytest.raises(ValueError, match="relative to a baseline"):
+        hypothesis(ctx, ds, primary_metric="net_sharpe_difference", test="hac", baseline=None)
+    with pytest.raises(ValueError, match="not defined for metric 'net_sharpe_difference'"):
+        hypothesis(ctx, ds, primary_metric="net_sharpe_difference", test="stationary_bootstrap")
     with pytest.raises(ValueError, match="same dataset"):
         hypothesis(
             ctx, ds, baseline=baseline(ctx, ds).model_copy(update={"seed": 0, "dataset": "x"})
@@ -527,3 +531,35 @@ def test_power_estimate_never_runs_the_strategy_or_spends_a_trial(tmp_path: Path
         estimate_power(ctx, hypothesis(ctx, ds), extra_trials=20)["minimum_detectable_effect"]
         > excess["minimum_detectable_effect"]
     )
+
+
+def test_sharpe_difference_power_runs_only_the_baseline_at_stated_correlations(
+    tmp_path: Path,
+) -> None:
+    # Memmel (2003): Var(SR_a - SR_b) = (2 - 2 rho + (SR_a^2 + SR_b^2 - 2 SR_a SR_b rho^2) / 2) / T
+    # per period, taken at SR_a = SR_b = the baseline's Sharpe ratio (the null).
+    from quantlab.research.evaluate import estimate_power
+
+    ctx = make_ctx(tmp_path)
+    ds = planted(ctx, n_days=600, n_assets=10)
+    ledger = Ledger(ctx.conn)
+    spec = hypothesis(
+        ctx, ds, primary_metric="net_sharpe_difference", test="hac", minimum_effect=0.1
+    )
+    out = estimate_power(ctx, spec)
+    assert [t["kind"] for t in ledger.list()] == ["baseline"]  # the strategy never ran
+    assert ledger.family_trial_count("planted-signal", synthetic=True) == 0
+    n, ppy, z = out["n_obs"], 252.0, 1.6449 + 0.8416
+    sr = out["baseline_sharpe_per_period"]
+
+    def mde(rho: float) -> float:
+        return z * float(np.sqrt((2 - 2 * rho + sr**2 * (1 - rho**2)) / n * ppy))
+
+    assert out["assumed_correlation"] == 0.0
+    assert out["minimum_detectable_effect"] == pytest.approx(mde(0.0), rel=1e-3)
+    by_rho = out["minimum_detectable_effect_by_correlation"]
+    assert set(by_rho) == {"0.5", "0.8", "0.9"}
+    for rho, value in by_rho.items():
+        assert value == pytest.approx(mde(float(rho)), rel=1e-3)
+    assert by_rho["0.9"] < by_rho["0.8"] < by_rho["0.5"] < out["minimum_detectable_effect"]
+    assert out["likely_inconclusive"] == float(out["minimum_detectable_effect"] > 0.1)

@@ -420,6 +420,19 @@ def hyp_power(hypothesis_id: str) -> None:
         f"minimum detectable effect: {out['minimum_detectable_effect']:.4f} ({units}), "
         f"minimum effect of interest: {out['minimum_effect']:.4f}, observations: {out['n_obs']:.0f}"
     )
+    by_rho = out.get("minimum_detectable_effect_by_correlation")
+    if by_rho:
+        # A Sharpe difference: its noise depends on how closely the strategy tracks the
+        # baseline, unknown until the strategy runs (ADR 0013).
+        console.print(
+            "  assuming the strategy's returns are uncorrelated with the baseline's (the most "
+            "cautious case); it is smaller the more closely they move together:"
+        )
+        for rho, value in by_rho.items():
+            console.print(f"    correlation {rho}: {value:.4f}")
+        console.print(
+            "  a rule that is in the market part of the time usually moves closely with it"
+        )
     if h.spec.kind == "forecast":
         refs = out.get("power_references") or []
         how = (

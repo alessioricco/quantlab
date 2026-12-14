@@ -145,6 +145,10 @@ class HoldoutEvaluation(BaseModel):
     reasons: list[str]
 
 
+#: Correlations with the baseline at which a Sharpe-difference power check is also shown.
+SHARPE_POWER_CORRELATIONS: tuple[float, ...] = (0.5, 0.8, 0.9)
+
+
 def _registry(ctx: ResearchContext) -> HypothesisRegistry:
     return HypothesisRegistry(ctx.conn, ctx.store)
 
@@ -429,6 +433,7 @@ def estimate_power(
             ctx, spec, extra_trials=extra_trials, initiator=initiator
         )
     synthetic = _synthetic(ctx, spec.experiment)
+    base_net = None
     if spec.baseline is None:
         panel = load_panel_for(ctx.store, spec.backtest, EXPLORATION)
         n_obs = panel.n_times - panel.first_index
@@ -438,11 +443,38 @@ def estimate_power(
         run = run_backtest_trial(
             ctx, spec.baseline, family=spec.family, kind="baseline", initiator=initiator
         )
-        r = run.result.net
+        base_net = r = run.result.net
         n_obs, ppy = int(r.size), run.result.periods_per_year
         se = float(r.std(ddof=1)) / math.sqrt(n_obs) * ppy  # a difference of similar risk
     n = max(1, Ledger(ctx.conn).family_trial_count(spec.family, synthetic=synthetic) + extra_trials)
     alpha_adj = adjusted_alpha(spec.significance, n, spec.multiple_testing)
+    extra: dict[str, Any] = {}
+    if spec.primary_metric == "net_sharpe_difference":
+        # The noise of a Sharpe difference depends on how closely the strategy tracks the
+        # baseline, which cannot be known without running the strategy. Memmel (2003),
+        # "Performance hypothesis testing with the Sharpe ratio", Finance Letters 1, 21-23
+        # (IID normal returns): Var(SR_a - SR_b) = (2 - 2 rho + (SR_a^2 + SR_b^2
+        # - 2 SR_a SR_b rho^2) / 2) / T per period, taken at SR_a = SR_b = the baseline's
+        # (the null). The headline assumes rho = 0, the most cautious case; the others are
+        # reported for the user to judge (ADR 0013).
+        assert base_net is not None  # the metric requires a baseline
+        sd = float(base_net.std(ddof=0))
+        sr = float(base_net.mean()) / sd if sd > 0 else 0.0
+
+        def _se(rho: float) -> float:
+            return math.sqrt((2.0 - 2.0 * rho + sr**2 * (1.0 - rho**2)) / n_obs * ppy)
+
+        se = _se(0.0)
+        extra = {
+            "assumed_correlation": 0.0,
+            "baseline_sharpe_per_period": sr,
+            "minimum_detectable_effect_by_correlation": {
+                str(rho): minimum_detectable_effect(
+                    _se(rho), alpha=alpha_adj, power=ctx.settings.target_power
+                )
+                for rho in SHARPE_POWER_CORRELATIONS
+            },
+        }
     mde = minimum_detectable_effect(se, alpha=alpha_adj, power=ctx.settings.target_power)
     return {
         "minimum_detectable_effect": mde,
@@ -451,6 +483,7 @@ def estimate_power(
         "family_trials_assumed": float(n),
         "adjusted_significance": alpha_adj,
         "likely_inconclusive": float(spec.minimum_effect < mde),
+        **extra,
     }
 
 

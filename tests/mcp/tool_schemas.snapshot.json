@@ -2747,6 +2747,7 @@
          "net_mean_excess_return",
          "net_alpha",
          "net_sharpe",
+         "net_sharpe_difference",
          "forecast_skill"
         ],
         "title": "Primary Metric",
@@ -4155,6 +4156,7 @@
          "net_mean_excess_return",
          "net_alpha",
          "net_sharpe",
+         "net_sharpe_difference",
          "forecast_skill"
         ],
         "title": "Primary Metric",

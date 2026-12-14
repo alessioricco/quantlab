@@ -38,6 +38,14 @@ the periods where both are defined. With ``d_t = loss_benchmark_t - loss_model_t
   fixed. This ignores the sampling error of the benchmark's mean loss, which is second
   order when the skill is small.
 
+Strategy metric ``net_sharpe_difference``
+-----------------------------------------
+The annualised Sharpe ratio of the strategy minus the baseline's, tested with the
+Ledoit and Wolf (2008) HAC delta-method test on the paired net returns
+(``engines.stats.sharpe.sharpe_difference_test``; see its module for the kernel and the
+small-sample caveats). Estimate, interval and standard error are the per-period figures
+times ``sqrt(periods_per_year)``; the p-value is unchanged by that scaling. ADR 0013.
+
 Squared-error loss of a variance forecast needs eight finite moments of returns for any
 of this to hold; registration refuses that combination (see ``domain.hypothesis``).
 """
@@ -84,6 +92,12 @@ def point_estimate(
         sd = float(strat.std(ddof=1))
         return float(strat.mean() / sd * np.sqrt(ppy)) if sd > 0 else 0.0
     assert base is not None
+    if spec.primary_metric == "net_sharpe_difference":
+        # Divisor T, as in the Ledoit-Wolf test, so the estimate matches the test's.
+        sa, sb = float(strat.std(ddof=0)), float(base.std(ddof=0))
+        if sa <= 0 or sb <= 0:
+            return 0.0
+        return float((strat.mean() / sa - base.mean() / sb) * np.sqrt(ppy))
     if spec.primary_metric == "net_mean_excess_return":
         return float((strat - base).mean() * ppy)
     x = np.column_stack([np.ones_like(base), base])
@@ -107,6 +121,19 @@ def primary_test(
         se = sharpe.sharpe_se(strat, method="opdyke") * np.sqrt(ppy)
         return PrimaryResult(r.method, est, lo, hi, stat, float(p), float(se), n)
     assert base is not None
+    if spec.primary_metric == "net_sharpe_difference":
+        r = sharpe.sharpe_difference_test(strat, base, alternative=alt, confidence=CONFIDENCE)
+        root = float(np.sqrt(ppy))
+        return PrimaryResult(
+            r.method,
+            r.estimate * root,
+            r.ci_low * root,
+            r.ci_high * root,
+            r.statistic,
+            r.p_value,
+            float(r.details["se"]) * root,
+            n,
+        )
     if spec.primary_metric == "net_mean_excess_return":
         d = strat - base
         if spec.test == "stationary_bootstrap":
