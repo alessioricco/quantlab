@@ -337,7 +337,7 @@ The validator rejects vague claims. "Momentum works" is not testable; "earns at 
 
 ### 5.1 Building blocks
 
-- **Signals:** `momentum` (lookback, skip), `reversal` (lookback), `ma_ratio` (fast, slow), `rsi` (lookback, warmup: Wilder's Relative Strength Index, 0 to 100), `low_volatility` (lookback), `feature` (name, sign), `constant` (the buy-and-hold baseline), `forecast` (a forecasting model walked forward, section 5.5), or `custom:<hash>` for your own sandboxed code (section 9). Add `transform: rank` or `zscore` if wanted.
+- **Signals:** `momentum` (lookback, skip), `reversal` (lookback), `ma_ratio` (fast, slow), `rsi` (lookback, warmup: Wilder's Relative Strength Index, 0 to 100), `low_volatility` (lookback), `feature` (name, sign), `feature_percentile` (name, window, min_obs: where a feature's latest value sits among its own past values, 0 to 1), `constant` (the buy-and-hold baseline), `forecast` (a forecasting model walked forward, section 5.5), or `custom:<hash>` for your own sandboxed code (section 9). Add `transform: rank` or `zscore` if wanted.
 - **Portfolio rules:** `long_short_quantile`, `long_only_quantile`, `rank_weighted`, `signal_proportional`, `sign`, `vol_target` (section 5.5), `long_flat`. Options: `gross_exposure`, `max_weight`, `vol_scale_lookback`, `target_vol`.
 - **Timing rules (in the market or in cash):** `long_flat` gives each instrument with a score a fixed slice of capital (`gross_exposure` divided by their number), held long when its score is positive and in cash otherwise; cash is never moved to the other instruments. With `ma_ratio` (`fast: 1`) on one index it is the classic "hold while the price is above its moving average" rule. Its baseline is buy and hold (`constant`), and `net_alpha` asks whether the timing earned more than its average market exposure explains. Options `threshold` (default 0) and `hold_when` (`above`, the default, or `below`) set the level: `{name: rsi}` with `{rule: long_flat, threshold: 70, hold_when: below}` holds the market except when its 14-day RSI is above 70, the textbook "overbought".
 - **Costs:** `commission_bps`, `half_spread_bps`, `impact_coeff` (square-root market impact), `borrow_bps_annual`, `financing_bps_annual`.
@@ -401,7 +401,7 @@ uv sync --extra shiller        # the workbook is an old Excel file, read with xl
 uv run quantlab data shiller
 ```
 
-This registers `us_market_valuation_daily`: instrument `MKT_RF` (the US market in excess of the bill rate, daily) with Shiller's monthly series as features: `CAPE`, `TR_CAPE` (total-return CAPE), `GS10` (10-year rate, decimal), `CPI`, `SP_PRICE`, `SP_DIVIDEND`, `SP_EARNINGS`. A signal reads one with `{name: feature, params: {name: CAPE}}`, and `long_flat` with a `threshold` turns it into a rule.
+This registers `us_market_valuation_daily`: instrument `MKT_RF` (the US market in excess of the bill rate, daily) with Shiller's monthly series as features: `CAPE`, `TR_CAPE` (total-return CAPE), `GS10` (10-year rate, decimal), `CPI`, `SP_PRICE`, `SP_DIVIDEND`, `SP_EARNINGS`. A signal reads one with `{name: feature, params: {name: CAPE}}`, and `long_flat` with a `threshold` turns it into a rule. To avoid choosing a CAPE level with hindsight, `{name: feature_percentile, params: {name: CAPE}}` scores today's CAPE against all its values known so far (0 to 1; the default window is longer than the data), so `{rule: long_flat, threshold: 0.8, hold_when: below}` steps out when the market is in the top fifth of its own valuation history.
 
 How it stays honest:
 

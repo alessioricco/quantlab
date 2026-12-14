@@ -268,3 +268,40 @@ def test_rsi_at_t_ignores_everything_after_t() -> None:
     b = definition.fn(synthetic_panel(changed).view(40), merged)
     assert np.isfinite(a).all()
     assert a == pytest.approx(b)
+
+
+def test_feature_percentile_ranks_today_against_its_own_past() -> None:
+    # Values known on each bar: 1, 3, 2, 5, 4, 3. On the last bar today's 3 sits above
+    # 1 and 2, level with one earlier 3 and itself, below 4 and 5: mid-rank
+    # (2 + 0.5 * 2) / 6 = 0.5. With a window of 3 bars the past is 5, 4, 3: (0 + 0.5) / 3.
+    cape = np.array([[1.0], [3.0], [2.0], [5.0], [4.0], [3.0]])
+    panel = synthetic_panel(np.zeros((6, 1)), features={"CAPE": cape})
+    definition, merged = signals.resolve(
+        SignalSpec(name="feature_percentile", params={"name": "CAPE", "window": 100, "min_obs": 3})
+    )
+    assert definition.fn(panel.view(5), merged)[0] == pytest.approx(0.5)
+    short = {**merged, "window": 3}
+    assert definition.fn(panel.view(5), short)[0] == pytest.approx(0.5 / 3)
+    # Too little history: no opinion. The highest value so far scores near 1.
+    assert np.isnan(definition.fn(panel.view(1), merged)).all()
+    assert definition.fn(panel.view(3), merged)[0] == pytest.approx(3.5 / 4)
+    assert definition.features(merged) == ("CAPE",)
+    assert definition.lookback(merged) == 100  # history to preload: the whole window
+
+
+def test_feature_percentile_at_t_ignores_everything_after_t() -> None:
+    rng = np.random.default_rng(3)
+    a = rng.normal(size=(50, 2))
+    b = a.copy()
+    b[31:] = rng.normal(size=(19, 2)) * 10
+    params = {"name": "X", "window": 1000, "min_obs": 5}
+    definition, merged = signals.resolve(SignalSpec(name="feature_percentile", params=params))
+    sa = definition.fn(synthetic_panel(np.zeros((50, 2)), features={"X": a}).view(30), merged)
+    sb = definition.fn(synthetic_panel(np.zeros((50, 2)), features={"X": b}).view(30), merged)
+    assert np.isfinite(sa).all()
+    assert sa == pytest.approx(sb)
+
+
+def test_feature_percentile_needs_a_feature_name() -> None:
+    with pytest.raises(SpecError, match="needs a 'name'"):
+        signals.resolve(SignalSpec(name="feature_percentile", params={}))

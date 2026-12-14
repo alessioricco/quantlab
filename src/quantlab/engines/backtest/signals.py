@@ -145,6 +145,25 @@ def _feature(view: PITView, p: Params) -> FloatArray:
     return sign * view.latest(str(p["name"]))
 
 
+def _feature_percentile(view: PITView, p: Params) -> FloatArray:
+    """Where the latest known value of feature ``name`` sits among its values over the
+    last ``window`` bars, each as known on its own bar: the mid-rank share ``(below + 0.5 *
+    equal) / n`` in (0, 1), counting the current value. A window longer than the data
+    makes it "all values known so far". No opinion with fewer than ``min_obs`` known
+    values. With a monthly feature on daily bars every month's value appears once per
+    day it was current, so the share is weighted by time."""
+    window, min_obs = _int(p, "window"), _int(p, "min_obs")
+    w = view.window(str(p["name"]), window)
+    now = w[-1]
+    valid = np.isfinite(w)
+    n = valid.sum(axis=0)
+    with np.errstate(invalid="ignore"):
+        below = (valid & (w < now)).sum(axis=0)
+        equal = (valid & (w == now)).sum(axis=0)
+    ok = np.isfinite(now) & (n >= min_obs)
+    return np.where(ok, (below + 0.5 * equal) / np.maximum(n, 1), np.nan)
+
+
 def _constant(view: PITView, p: Params) -> FloatArray:
     return np.where(np.isfinite(view.latest("close")), 1.0, np.nan)
 
@@ -193,6 +212,14 @@ SIGNALS: dict[str, SignalDef] = {
         {"sign": 1.0},
         "The latest known value of a dataset feature `name`, times `sign`.",
     ),
+    "feature_percentile": SignalDef(
+        _feature_percentile,
+        lambda p: _int(p, "window"),
+        lambda p: (str(p["name"]),),
+        {"window": 25200, "min_obs": 2520},
+        "Where the latest known value of feature `name` sits among its values over the last "
+        "`window` bars (0 to 1, mid-rank); needs `min_obs` known values.",
+    ),
     "constant": SignalDef(
         _constant,
         lambda p: 1,
@@ -237,6 +264,10 @@ def use_signals(extra: Mapping[str, SignalDef]) -> Iterator[None]:
         _EXTRA.reset(token)
 
 
+#: Signals that read a dataset feature named by their ``name`` parameter.
+NAMED_FEATURE_SIGNALS = ("feature", "feature_percentile")
+
+
 def resolve(spec: SignalSpec) -> tuple[SignalDef, dict[str, ParamValue]]:
     """Look up a signal and merge its defaults with the spec's parameters."""
     definition = SIGNALS.get(spec.name) or _PROVIDED.get(spec.name) or _EXTRA.get().get(spec.name)
@@ -247,11 +278,11 @@ def resolve(spec: SignalSpec) -> tuple[SignalDef, dict[str, ParamValue]]:
         k
         for k in set(spec.params) - set(definition.defaults)
         if not (definition.open_prefixes and k.startswith(definition.open_prefixes))
-    } - ({"name"} if spec.name == "feature" else set())
+    } - ({"name"} if spec.name in NAMED_FEATURE_SIGNALS else set())
     if unknown:
         raise SpecError(f"signal '{spec.name}' has no parameters {sorted(unknown)}")
-    if spec.name == "feature" and "name" not in params:
-        raise SpecError("signal 'feature' needs a 'name' parameter")
+    if spec.name in NAMED_FEATURE_SIGNALS and "name" not in params:
+        raise SpecError(f"signal '{spec.name}' needs a 'name' parameter")
     definition.lookback(params)  # validates parameter types early
     return definition, params
 
