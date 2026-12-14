@@ -708,7 +708,7 @@ What happens behind it:
 1. **Reading the question.** Asset, horizon in days and what is asked: the price distribution, which answers "above X?", "up or down?" and "what range?", or the volatility ("how much will it move?"). Simple questions are read by rules; with a language model configured (as for `chat`), a model reads free text into the same structure, and the structure is checked like any other input. `--asset`, `--days`, `--kind` and `--above` override the reading. Requests for personal advice are declined.
 2. **A fixed test per kind**, the same every time, so the desk answers questions rather than searching for a model that happens to look good:
    - distribution: `fhs_ewma` against `historical_quantiles`, `quantile_score`, a claimed improvement of 1%;
-   - volatility: `har` against `random_walk`, `qlike`, 5%.
+   - volatility: `garch11` against `random_walk`, `qlike`, 5%. Until 2026-12-14 it was `har`; GARCH(1,1) replaced it after three supported holdouts at 5 days (ADR 0011). A volatility hypothesis evaluated with HAR is no longer reused, so the next volatility question about the same asset proposes a new GARCH hypothesis: one more counted trial in the same family.
    The horizon is converted to bars (30 days are 30 crypto bars or 21 trading days). The hypothesis lives in its own family, `desk-<dataset>-<instrument>-<kind>`.
 3. **Power, then your yes**, then the one-shot evaluation on exploration data (one counted trial). Asking the same question again reuses the evaluated hypothesis: no new trial and no new question, only a fresh forecast.
 4. **The model the evidence supports.** When the verdict is *promising* or *supported* the candidate model forecasts; otherwise the simple benchmark does, and the answer says why.
@@ -734,7 +734,7 @@ historical_quantiles: 0 matured (0 independent), 2 pending; next one matures abo
 - **realised variance / forecast variance**: 1 means the forecasts were the right size on average; above 1, volatility came out higher than forecast. It assumes nothing about the shape of returns, so read it first;
 - **coverage of the implied bands**: how often the h-day return stayed within one standard deviation (the "typical move" the desk quotes) and within the 90% range, reading the forecast as a normal distribution. With fat-tailed returns a right-sized forecast covers *more* than 68% within one standard deviation.
 
-Here on the synthetic `garch` world, in a throwaway home, with forecasts made as the data grew:
+Here on the synthetic `garch` world, in a throwaway home, with forecasts made as the data grew (recorded when the desk still used HAR; a new desk hypothesis now shows `garch11`):
 
 ```
 H-2026-0001: 5 live forecasts made, 5 from distinct data; horizon 21 bars

@@ -116,13 +116,18 @@ TEMPLATES: dict[Kind, Template] = {
     "volatility": Template(
         target="realised_variance",
         benchmark="random_walk",
-        candidate="har",
+        # GARCH(1,1) since 2026-12-14 (ADR 0011 addendum): supported on three holdouts
+        # at 5 bars (H-2026-0003, H-2026-0012, H-2026-0014); HAR's 30-day holdout was inconclusive.
+        candidate="garch11",
         candidate_params={},
         score="qlike",
         minimum_effect=0.05,
-        describe_candidate="HAR: recent daily, weekly and monthly volatility combined",
+        describe_candidate=(
+            "GARCH(1,1): today's volatility from yesterday's move and yesterday's volatility, "
+            "drifting back to its long-run level"
+        ),
         describe_benchmark="last period's realised volatility, carried forward",
-        claim="HAR has a QLIKE loss at least 5% lower than the random-walk forecast",
+        claim="GARCH(1,1) has a QLIKE loss at least 5% lower than the random-walk forecast",
     ),
 }
 

@@ -150,10 +150,24 @@ def test_volatility_question(tmp_path: Path) -> None:
     )
     assert a.status == "answered"
     assert a.horizon_bars == 5
-    assert a.model_used in ("har", "random_walk")
+    assert a.model_used in ("garch11", "random_walk")
     assert a.figures["annualised_volatility"] > 0
     assert "Expected volatility" in a.answer
     assert "Chance it ends higher" not in a.answer
+
+
+def test_volatility_template_is_garch() -> None:
+    # ADR 0011, 2026-12-14 addendum: GARCH(1,1) replaced HAR after three supported holdouts.
+    t = desk.TEMPLATES["volatility"]
+    assert (t.target, t.benchmark, t.candidate, t.score) == (
+        "realised_variance",
+        "random_walk",
+        "garch11",
+        "qlike",
+    )
+    assert t.minimum_effect == 0.05
+    assert "GARCH" in t.claim
+    assert "HAR" not in t.claim
 
 
 def test_answer_flags_a_miscalibrated_range() -> None:
