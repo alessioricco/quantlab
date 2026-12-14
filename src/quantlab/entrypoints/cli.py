@@ -298,6 +298,43 @@ def data_french(
             console.print(f"  caveat: {line}")
 
 
+@data_app.command("shiller")
+def data_shiller(
+    url: str | None = typer.Option(
+        None, help="the ie_data.xls link, if it has moved (see https://shillerdata.com/)"
+    ),
+    lag_months: int = typer.Option(
+        6, min=0, help="months after a month ends before its values count as known"
+    ),
+) -> None:
+    """Download Robert Shiller's monthly valuation data (CAPE) and the French US market, and
+    register them as one dataset (us_market_valuation_daily) for valuation timing rules."""
+    from quantlab.data.adapters import shiller
+
+    ctx = _ctx()
+    try:
+        m = shiller.ingest(
+            ctx.store,
+            url=url or shiller.FILE_URL,
+            lag_months=lag_months,
+            cache_dir=ctx.settings.home / "raw" / "shiller",
+        )
+    except shiller.ShillerFormatError as exc:
+        raise _fail(str(exc)) from None
+    console.print(
+        f"dataset {m.dataset_id} snapshot {m.snapshot_id}: {m.tables['bars'].rows} market bars, "
+        f"{m.tables['features'].rows} valuation values; holdout starts "
+        f"{ctx.store.holdout_start(m.dataset_id).date()}"
+    )
+    console.print(
+        f"  instrument {shiller.INSTRUMENT}; features "
+        f"{', '.join(item for item, _ in shiller.COLUMNS.values())} "
+        "(use them with signal 'feature')"
+    )
+    for line in ctx.store.card(m.dataset_id).limitations():
+        console.print(f"  caveat: {line}")
+
+
 @data_app.command("list")
 def data_list() -> None:
     ctx = _ctx()

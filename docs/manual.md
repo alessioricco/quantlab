@@ -392,6 +392,24 @@ How it stays honest:
 - Strategy bars are matched to factor dates by the UTC date of their end and compounded between factor dates. So a crypto strategy's weekend returns roll into Monday instead of being dropped.
 - The factors are US equity research portfolios in today's revision. For a crypto strategy the regression describes co-movement, not exposure to priced risks.
 
+#### Valuation data: Shiller's CAPE
+
+To test valuation rules ("be cautious when the market is expensive"), ingest Robert Shiller's monthly data together with the French US market:
+
+```bash
+uv sync --extra shiller        # the workbook is an old Excel file, read with xlrd
+uv run quantlab data shiller
+```
+
+This registers `us_market_valuation_daily`: instrument `MKT_RF` (the US market in excess of the bill rate, daily) with Shiller's monthly series as features: `CAPE`, `TR_CAPE` (total-return CAPE), `GS10` (10-year rate, decimal), `CPI`, `SP_PRICE`, `SP_DIVIDEND`, `SP_EARNINGS`. A signal reads one with `{name: feature, params: {name: CAPE}}`, and `long_flat` with a `threshold` turns it into a rule.
+
+How it stays honest:
+
+- Each month's values count as known **six months** after the month ends (`--lag-months` to change it). Shiller interpolates quarterly earnings to months, so a month's figure uses the next quarter's earnings, published later, and recent rows are estimates.
+- The values are today's version of the history; the source keeps no older versions.
+- CAPE describes the S&P Composite and the returns are the whole US market: close, not identical.
+- If the download link moves, `--url` takes the new one from https://shillerdata.com/.
+
 ---
 
 ### 5.5 From forecasts to trades

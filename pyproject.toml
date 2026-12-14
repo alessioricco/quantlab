@@ -27,6 +27,7 @@ dependencies = [
 yahoo = ["yfinance>=0.2.50"]
 mcp = ["mcp>=2.3"]
 pdf = ["pypdf>=5.0"]
+shiller = ["xlrd>=2.0"]
 
 [project.scripts]
 quantlab = "quantlab.entrypoints.cli:app"
