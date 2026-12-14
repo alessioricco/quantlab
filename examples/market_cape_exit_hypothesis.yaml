@@ -1,0 +1,40 @@
+# Valuation exit on the US stock market: hold it except when Shiller's CAPE is in the top
+# fifth of all its values known so far, and sit in cash then (checked monthly). CAPE is
+# ranked against its own past, as known at each date, so no level is chosen with
+# hindsight. Same family as the 200-day and overbought exits (H-2026-0022, -0023): all
+# three time the same market to cut risk, so they share one multiple-testing bar.
+family: market-trend-timing
+title: Stepping out of the US market when CAPE is in the top fifth of its own history has a higher Sharpe ratio than buy and hold
+claim: >
+  Holding the US stock market (MKT_RF) except when Shiller's CAPE is above the 80th
+  percentile of all its values known so far, and cash then (checked every 21 trading
+  days, trading at the next close), has an annualised Sharpe ratio at least 0.10 higher
+  than buy and hold, net of costs.
+rationale: >
+  High valuations have been followed by low long-run returns (Campbell and Shiller 1988;
+  Shiller, Irrational Exuberance), so stepping aside when the market is expensive could
+  cut risk more than return. Against it: valuation says little about the next months,
+  expensive markets can stay expensive for years, and valuation timing has been weak in
+  practice (Asness, Ilmanen and Maloney 2017, "Market Timing: Sin a Little"); CAPE has sat
+  high for most of the last three decades, so the rule may have spent long bull markets
+  in cash. CAPE is known here only six months after its month (Shiller interpolates
+  quarterly earnings), and describes the S&P Composite rather than the whole market.
+baseline_description: buy and hold the same market, always fully invested
+primary_metric: net_sharpe_difference
+test: hac
+significance: 0.05
+minimum_effect: 0.10
+robustness_plan: [subperiods, cost_stress, parameter_neighbourhood]
+kill_criteria: The Sharpe-difference interval includes zero, or the difference is confined to one subperiod, or it disappears at twice the costs, or a shorter or longer minimum history loses it.
+experiment: &exp
+  dataset: us_market_valuation_daily
+  period: {start: "1937-01-01", end: "2021-10-29"}
+  universe: {instruments: [MKT_RF]}
+  signal: {name: feature_percentile, params: {name: CAPE, window: 25200, min_obs: 2520}}
+  portfolio: {rule: long_flat, threshold: 0.8, hold_when: below, gross_exposure: 1.0}
+  rebalance_every: 21
+  costs: {commission_bps: 1, half_spread_bps: 1}
+baseline:
+  <<: *exp
+  signal: {name: constant, params: {}}
+  portfolio: {rule: long_flat, gross_exposure: 1.0}
