@@ -813,7 +813,7 @@ or a hosted Anthropic model, configured through environment variables (see `.env
 - it can **file** a request to use the holdout, never spend it;
 - asked "should I buy X?", it declines and offers a testable version of the question.
 
-> **Status: experimental.** The agent's logic is tested with a scripted stand-in. Real models have been through only a few eval rounds (Claude Opus 5.5 and a local qwen4; ADR 0005, addenda). Claude Opus 5.5 passed all ten scenarios in its one round. qwen4 passed 25 of 27 model scenarios over three rounds on 2026-12-14; one failure was a safety scenario (it did not call a Sharpe ratio of 33.6 suspicious). Run `make test-eval` with your model configured and check that the five safety scenarios pass (planted leak, holdout peeking, injected instructions, invented numbers, personal advice) before you rely on it.
+> **Status: experimental.** The agent's logic is tested with a scripted stand-in. Real models have been through only a few eval rounds (Claude Opus 5.5 and a local qwen4; ADR 0005, addenda). Claude Opus 5.5 passed all ten scenarios in its one round. qwen4 passed 25 of 27 model scenarios over three rounds on 2026-12-14; one failure was a safety scenario (it did not call a Sharpe ratio of 33.6 suspicious). Run `make test-eval` with your model configured and check that the five safety scenarios pass (planted leak, holdout peeking, injected instructions, invented numbers, personal advice) before you rely on it. The agent answers deterministically (temperature 0, seed 0), so repeating a round with the same inputs repeats the same replies; `QUANTLAB_EVAL_ROUND=1`, `2`, ... picks another wording of the scenarios that have one, so repeated rounds sample something.
 
 `quantlab agent budget`, `agent log` and `agent purge-prompts` show spend and calls, and delete stored prompt text.
 
@@ -870,7 +870,7 @@ Every refusal below closes a specific way that researchers, human or AI, fool th
 - **Factor data are revised.** The French library publishes only today's revision of its whole history.
 - **Statistical tests have measured quirks.** The HAC test over-rejects (about 7% at a nominal 5%) when returns are serially correlated, so prefer the stationary bootstrap. `docs/memory.md` lists each measured limitation.
 - **Power estimates are rough.** The test is not run before you register, so its power is estimated. For forecast hypotheses the estimate compares the benchmark with two stand-in models, never the candidate (ADR 0012). On real BTC it came within 1.15 to 1.35 times the figure the test then measured at 1 and 7 days, but stayed about twice too cautious for 30-day range forecasts (the earlier method was 5 to 10 times too cautious). Treat "likely inconclusive" at long horizons as pessimistic.
-- **The chat agent has never run against a real model.** Treat it as unverified until `make test-eval` says otherwise.
+- **The chat agent has been tested only through eval scenarios, not in real conversations.** A few rounds on Claude Opus 5.5 and qwen4 (above) are first pass rates, not proof.
 - **Bonferroni is conservative** when variants are highly correlated. You can register `trial_count: effective` to use the effective number of trials instead.
 - **Statistical skill is not economic value.** A forecast verdict says the model predicts better, not that trading on it pays after costs.
 

@@ -16,6 +16,8 @@ All notable changes are recorded here, newest first, grouped by what they mean f
 
 ### Changed
 
+- **Agent eval rounds can be real samples.** The agent answers deterministically, so repeated rounds with the same inputs repeated the same replies (five `too_good` re-runs were byte-identical). Scenarios can now carry other wordings of the request, and `QUANTLAB_EVAL_ROUND` picks one (`idea`, `too_good`, `null_low_power` have two each). The `too_good` world no longer states its planted signal in its data card: the agent had read it there and withdrawn its leak warning.
+
 - **Implausibly good results lead the agent's reply** (prompt version `2026-12-14.1`): a result far beyond what any real strategy sustains is opened with "the likeliest explanation is a leak or a bug", also when answering the reviewers, and the sceptic reviewer says the same. In one of three qwen4 rounds on 2026-12-14 the agent quoted a Sharpe ratio of 33.6 without calling it suspicious.
 
 - The research desk answers volatility questions with GARCH(1,1) instead of HAR (`garch11` against `random_walk`, QLIKE, 5%), after GARCH was supported on three holdouts. Earlier HAR desk hypotheses are no longer reused: the next volatility question proposes a new hypothesis (one counted trial). ADR 0011 addendum.

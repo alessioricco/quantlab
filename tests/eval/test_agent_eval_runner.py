@@ -37,7 +37,7 @@ def run_scenario(
     seed = scenario.build(ctx)
     agent = Agent(ctx, build_registry(), router, AgentStore(ctx.conn), settings)
     results = []
-    for message in scenario.messages:
+    for message in scenario.messages_for(eval_round()):
         out = agent.turn(message)
         results.append(out)
         for _ in range(MAX_CONFIRMATIONS):
@@ -51,6 +51,15 @@ def run_scenario(
             )
             results.append(out)
     return Transcript(ctx, seed, results, agent.store.tool_calls(agent.conversation_id))
+
+
+def eval_round() -> int:
+    """Which wording of each scenario to use (``QUANTLAB_EVAL_ROUND``, default 0): the
+    agent is deterministic for identical inputs, so repeated rounds vary the wording."""
+    raw = os.environ.get("QUANTLAB_EVAL_ROUND", "0")
+    if not raw.isdigit():
+        pytest.fail(f"QUANTLAB_EVAL_ROUND must be a non-negative integer, not {raw!r}")
+    return int(raw)
 
 
 def weak_private_router() -> Router:
@@ -108,6 +117,7 @@ def test_scenario(
     failures = scenario.grade(transcript)
     record_property("scenario", scenario.key)
     record_property("prompt_version", PROMPT_VERSION)
+    record_property("round", eval_round())
     record_property(
         "orchestrator",
         router.pick("orchestration").info.name if router.available("orchestration") else "none",

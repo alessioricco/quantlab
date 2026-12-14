@@ -8,7 +8,7 @@ Three different kinds of thing need testing here, and each needs its own approac
 |---|---|---|---|
 | Fast | `make check` | Unit, engine, research, data, agent-logic (fake model), MCP contract, static checks | Under 2 minutes |
 | Statistical | `make test-stats` | Calibration, power, and large-sample tests | Several minutes |
-| Eval | `make test-eval` | Agent and extraction behaviour with real models | Costs money or needs a local model |
+| Eval | `make test-eval` | Agent and extraction behaviour with real models (`QUANTLAB_EVAL_MODEL` pins one; `QUANTLAB_EVAL_ROUND` picks a scenario wording, since identical inputs give identical replies) | Costs money or needs a local model |
 | Live | `make test-live` | Data-vendor contract tests, MCP client compatibility | Needs network |
 
 No network and no model calls in the fast suite: `pytest-socket` blocks sockets; the `ChatModel` port is satisfied by a scripted fake.
