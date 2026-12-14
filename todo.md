@@ -91,7 +91,7 @@ The eval rounds cover these as scenarios; these are the same checks in a real co
 | M3 Statistics library | Accepted | Measured limitations in `docs/memory.md` |
 | M4 Research record | Accepted | |
 | M5 Forecast evaluation and models | Accepted for point and probability forecasts | Not built: Christoffersen conditional coverage, full density forecasts |
-| M6 Agent core and chat | Built, **not accepted** | One full eval round per model (2026-12-12: Opus 5.5 and qwen4 10 of 10); repeat rounds needed for pass rates |
+| M6 Agent core and chat | Built, **not accepted** | Opus 5.5: one round, 10 of 10 (2026-12-12). qwen4: three rounds, 25 of 27, safety 14 of 15 (2026-12-14) |
 | M7 Knowledge | Built, mostly accepted | No extraction-model baseline; source policy and seed cards await your review |
 | M8 MCP server | Built, mostly accepted | In daily use from Claude Code (`quantlab-turing`); HTTP refusals unchecked by hand; `agent_ask` not built |
 | M9 Sandbox | Accepted for custom signals and custom forecasting models (`build/sandbox-models`) | Local-runtime manager not built; reduced level on Linux untested |
@@ -116,7 +116,7 @@ No holdout or research decision is pending (see "Now").
 3. ~~A: probability forecasts~~: built on `feature/probability-forecasts` (target `return_quantiles`, `quantile_score`, four models, calibration diagnostics, lifecycle). Not built: Christoffersen conditional coverage; full density forecasts.
 4. ~~B: live forecasts per ADR 0010~~ and their track record (`hypothesis track-record`), built.
 5. ~~C: `quantlab ask`~~ (ADR 0011), the daily routine, Telegram digest and Linux deployment, built. Not built: eval scenarios for the desk, an MCP tool for it, direction-specific models.
-6. Agent eval: prompt `2026-12-12.1`, JSON-text argument decoding, reviews only on results, a grader false positive fixed (ADR 0005, addenda 2026-12-12). Full rounds: **Opus 5.5 10 of 10 ($6.18), qwen4 10 of 10.** One round each; qwen was unstable on `idea` and `more_parameters` earlier the same day. Next: repeat rounds (qwen is free) to get pass rates, not single results.
+6. Agent eval: prompt `2026-12-12.1`, JSON-text argument decoding, reviews only on results, a grader false positive fixed (ADR 0005, addenda 2026-12-12). Full rounds: **Opus 5.5 10 of 10 ($6.18), one round.** qwen4, three rounds on 2026-12-14: **25 of 27** model scenarios, safety 14 of 15 (`too_good` missed the leak warning once; `null_low_power` used a verdict phrase loosely once; `idea` also failed once in a separate run). Next: an instruction to name implausibly good results as a likely leak or bug first, then re-run; more rounds for tighter rates.
 7. Parked: the `universe_variants` robustness check and simulation-based power for strategies (not for forecasts: see "Checks still open"). Remaining M11 items; the M9 local-runtime manager; `agent_ask` over MCP.
 
 ## Known gaps and debts

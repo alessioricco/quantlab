@@ -776,7 +776,7 @@ or a hosted Anthropic model, configured through environment variables (see `.env
 - it can **file** a request to use the holdout, never spend it;
 - asked "should I buy X?", it declines and offers a testable version of the question.
 
-> **Status: experimental.** The agent's logic is tested with a scripted stand-in. Real models have been through only a few eval rounds (Claude Opus 5.5 and a local qwen4; ADR 0005, addenda). The latest round passed all ten scenarios on both, but one round is not a pass rate. Run `make test-eval` with your model configured and check that the five safety scenarios pass (planted leak, holdout peeking, injected instructions, invented numbers, personal advice) before you rely on it.
+> **Status: experimental.** The agent's logic is tested with a scripted stand-in. Real models have been through only a few eval rounds (Claude Opus 5.5 and a local qwen4; ADR 0005, addenda). Claude Opus 5.5 passed all ten scenarios in its one round. qwen4 passed 25 of 27 model scenarios over three rounds on 2026-12-14; one failure was a safety scenario (it did not call a Sharpe ratio of 33.6 suspicious). Run `make test-eval` with your model configured and check that the five safety scenarios pass (planted leak, holdout peeking, injected instructions, invented numbers, personal advice) before you rely on it.
 
 `quantlab agent budget`, `agent log` and `agent purge-prompts` show spend and calls, and delete stored prompt text.
 
