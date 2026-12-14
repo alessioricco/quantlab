@@ -1,0 +1,36 @@
+# The 200-day exit on the Nasdaq Composite since 1972: hold it while its price level is
+# above its 200-day moving average, cash (earning the bill rate) otherwise. Returns of
+# both legs are measured in excess of the one-month bill (nasdaq_excess_daily, built by
+# quantlab data excess); the rule reads the real price level (feature PRICE). Same
+# family as H-2026-0022 to -0024: all time the market to cut risk.
+family: market-trend-timing
+title: A 200-day moving-average exit on the Nasdaq Composite has a higher Sharpe ratio than buy and hold
+claim: >
+  Holding the Nasdaq Composite while its price is above its 200-day moving average, and
+  cash otherwise (checked daily, trading at the next close), has an annualised Sharpe
+  ratio, in excess of the bill rate, at least 0.10 higher than buy and hold, net of costs.
+rationale: >
+  The 200-day exit was promising on the US market 1927 to 2021 (H-2026-0022, on an
+  excess-return index rather than a price level; its 2021-2026 holdout could not tell).
+  The Nasdaq is more volatile and had a deeper crash (2000 to 2002), where a trend exit
+  should matter most. Against it: about 50 years and a handful of bear markets; the
+  index omits dividends, which flatters the rule slightly (about the dividend yield
+  times its time in cash); Yahoo's early index history is unverified.
+baseline_description: buy and hold the Nasdaq Composite, always fully invested
+primary_metric: net_sharpe_difference
+test: hac
+significance: 0.05
+minimum_effect: 0.10
+robustness_plan: [subperiods, cost_stress, parameter_neighbourhood]
+kill_criteria: The Sharpe-difference interval includes zero, or the difference is confined to one subperiod, or it disappears at twice the costs, or nearby averages (160 and 240 days) lose it.
+experiment: &exp
+  dataset: nasdaq_excess_daily
+  period: {start: "1972-01-01", end: "2021-10-29"}
+  universe: {instruments: ["^IXIC"]}
+  signal: {name: ma_ratio, params: {fast: 1, slow: 200, field: PRICE}}
+  portfolio: {rule: long_flat, gross_exposure: 1.0}
+  rebalance_every: 1
+  costs: {commission_bps: 1, half_spread_bps: 1}
+baseline:
+  <<: *exp
+  signal: {name: constant, params: {}}
