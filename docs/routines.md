@@ -8,6 +8,7 @@ A routine has a name, such as `daily`, `equities` or `eth`. Everything it uses o
 |---|---|
 | Its questions | `$QUANTLAB_HOME/desk/questions.txt` for `daily`, `$QUANTLAB_HOME/desk/questions-NAME.txt` for any other |
 | Its shadow forecasts (optional) | `$QUANTLAB_HOME/desk/shadow.txt` for `daily`, `$QUANTLAB_HOME/desk/shadow-NAME.txt` for any other |
+| Its live signals (optional) | `$QUANTLAB_HOME/desk/signals.txt` for `daily`, `$QUANTLAB_HOME/desk/signals-NAME.txt` for any other |
 | Its Telegram settings (optional) | `$QUANTLAB_HOME/desk/notify-NAME.conf`, or the shared `$QUANTLAB_HOME/desk/notify.conf` |
 | Its log | `$QUANTLAB_HOME/logs/desk-NAME-YYYYMMDD.log` |
 | Its once-a-day marker | `$QUANTLAB_HOME/logs/desk-NAME-YYYYMMDD.done` |
@@ -49,6 +50,15 @@ H-2026-0007
 ```
 
 After the questions, each listed hypothesis gets a live forecast from its candidate model (`quantlab hypothesis forecast H-...`). It is recorded for `hypothesis track-record`, never sent, and spends no trial. The track record then scores the candidate and the benchmark on outcomes that did not exist when either was frozen. Lines that are not hypothesis IDs are skipped and logged.
+
+**Optional: live signals.** To keep a forward record of a trading rule, list its evaluated strategy hypothesis in `signals.txt` (`signals-NAME.txt` for a routine NAME), one ID per line:
+
+```
+# 200-day exit on the Nasdaq Composite (inconclusive, 2026-12-14)
+H-2026-0027
+```
+
+After the shadow forecasts, each gets a live signal (`quantlab hypothesis signal H-...`): the position its frozen rule takes after the last observation. It is recorded, never sent, spends no trial and is never an order. Refresh the data the rule reads first: for a dataset built by `quantlab data excess`, add its source and then the dataset to the refresh list, for example `QUANTLAB_DESK_REFRESH="binance yahoo:yahoo_index_daily excess:nasdaq_excess_daily"`.
 
 ### 3. Optional: send the answers to Telegram
 

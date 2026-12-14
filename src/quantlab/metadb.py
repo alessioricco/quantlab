@@ -181,6 +181,36 @@ MIGRATIONS: list[str] = [
       OR NEW.last_observation <> OLD.last_observation OR NEW.model <> OLD.model
     BEGIN SELECT RAISE(ABORT, 'live-forecast identity fields are immutable'); END;
     """,
+    # Live signals (ADR 0010, addendum of 2026-12-14): the position of an evaluated
+    # strategy hypothesis's frozen rule after the last observation; never a trial.
+    """
+    CREATE TABLE live_signal (
+        signal_id       INTEGER PRIMARY KEY AUTOINCREMENT,
+        made_at         TEXT NOT NULL,
+        finished_at     TEXT,
+        hypothesis_id   TEXT NOT NULL REFERENCES hypothesis(hypothesis_id),
+        family          TEXT NOT NULL,
+        dataset         TEXT NOT NULL,
+        snapshot        TEXT NOT NULL,
+        experiment_hash TEXT NOT NULL,
+        last_observation TEXT NOT NULL,
+        code_version    TEXT NOT NULL,
+        status          TEXT NOT NULL CHECK (status IN ('started','finished','failed')),
+        positions       TEXT,
+        error           TEXT,
+        initiator       TEXT NOT NULL
+    );
+    CREATE TRIGGER live_signal_no_delete BEFORE DELETE ON live_signal
+    BEGIN SELECT RAISE(ABORT, 'live signals are append-only'); END;
+    CREATE TRIGGER live_signal_terminal_is_final BEFORE UPDATE ON live_signal
+    WHEN OLD.status <> 'started'
+    BEGIN SELECT RAISE(ABORT, 'a finished live signal cannot be modified'); END;
+    CREATE TRIGGER live_signal_identity_is_final BEFORE UPDATE ON live_signal
+    WHEN NEW.hypothesis_id <> OLD.hypothesis_id OR NEW.dataset <> OLD.dataset
+      OR NEW.snapshot <> OLD.snapshot OR NEW.made_at <> OLD.made_at
+      OR NEW.last_observation <> OLD.last_observation
+    BEGIN SELECT RAISE(ABORT, 'live-signal identity fields are immutable'); END;
+    """,
 ]
 
 

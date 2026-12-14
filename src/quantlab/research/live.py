@@ -101,9 +101,11 @@ def _check(h: Hypothesis) -> None:
         )
 
 
-def _mark_exposure(ctx: ResearchContext, h: Hypothesis, dataset: str, live_id: int) -> None:
+def _mark_exposure(
+    ctx: ResearchContext, h: Hypothesis, dataset: str, live_id: int, *, label: str | None = None
+) -> None:
     registry = HypothesisRegistry(ctx.conn, ctx.store)
-    detail = f"live forecast L{live_id} read the holdout range of '{dataset}'"
+    detail = f"{label or f'live forecast L{live_id}'} read the holdout range of '{dataset}'"
     for other in registry.list():
         if (
             other.family == h.family

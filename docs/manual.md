@@ -401,7 +401,7 @@ uv run quantlab data yahoo --tickers "^IXIC" --start 1971-01-01 --dataset-id yah
 uv run quantlab data excess --source yahoo_index_daily --instrument "^IXIC" --dataset-id nasdaq_excess_daily
 ```
 
-A rule then reads the real price with `{name: ma_ratio, params: {fast: 1, slow: 200, field: PRICE}}` while its returns, and buy and hold's, are measured in excess of the bill. Price indices leave out dividends, which flatters a rule that is out of the market part of the time by about the dividend yield times that share; instruments with dividends or splits are refused.
+With `--carry-rate` the series runs past the bill file's last date (the French files lag a month or two) with its last value, an estimate the card states, so it stays as fresh as the price; `quantlab data excess --dataset-id nasdaq_excess_daily` alone rebuilds it from the latest sources with the recorded settings, which is what a daily refresh entry `excess:nasdaq_excess_daily` runs. A rule then reads the real price with `{name: ma_ratio, params: {fast: 1, slow: 200, field: PRICE}}` while its returns, and buy and hold's, are measured in excess of the bill. Price indices leave out dividends, which flatters a rule that is out of the market part of the time by about the dividend yield times that share; instruments with dividends or splits are refused.
 
 #### Valuation data: Shiller's CAPE
 
@@ -557,6 +557,14 @@ The model is refitted on all the data, including the locked holdout range. Readi
 - **It never looks back.** It forecasts from the last observation only; there is no date to choose. It scores nothing and shows no past forecasts against outcomes. How well the model forecasts is what the exploration evaluation measured.
 
 Agents use the same path through the `forecast_live` tool. A live forecast is a research estimate, not investment advice.
+
+**Live signals: the same for a trading rule.** Once a strategy hypothesis has an exploration verdict, its frozen rule can say what position it takes after the last observation:
+
+```bash
+uv run quantlab hypothesis signal H-2026-0027
+```
+
+It prints, per instrument, "in the market" or "in cash", the target weight and the signal's value. The rules are those of a live forecast: only an evaluated hypothesis, recorded before any data is read (an `S` number in its own append-only table), not a trial, the holdout read recorded as exposure, and no date to choose. The position is the backtest engine's own (same signal, eligibility filter and portfolio rule). It is a research record of what the rule says, kept so its forward record can be judged later; it is not advice and never an order. To keep one every morning, list the hypothesis in the routine's `signals.txt` (`docs/routines.md`).
 
 ## 7. The simulation lab
 

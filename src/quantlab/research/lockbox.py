@@ -65,9 +65,9 @@ class HoldoutScope(AccessScope):
 class LiveScope(AccessScope):
     """Access scope for live forecasting (docs/adr/0010-live-forecasts.md): it may read
     one dataset to its last observation, holdout range included, while its session is
-    open. Only :mod:`quantlab.research.live` opens one, after writing the live record and
-    the exposure mark, and that module uses the data only to forecast dates after the
-    last observation."""
+    open. Only :mod:`quantlab.research.live` and :mod:`quantlab.research.live_signal` open
+    one, after writing the live record and the exposure mark, and they use the data only
+    for a forecast or a position after the last observation."""
 
     name = "live"
 

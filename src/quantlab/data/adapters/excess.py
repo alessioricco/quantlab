@@ -39,6 +39,7 @@ from quantlab.data.store import DataStore, Manifest
 
 RF_DATASET = "french_factors_daily"
 RF_SERIES = "RF"
+ADAPTER = "excess-index-v1"
 NOMINAL_VOLUME = 1e12  # an index cannot be traded as such: liquidity limits never bind
 
 
@@ -51,9 +52,11 @@ def _ts(col: str) -> pl.Expr:
 
 
 def build_frames(
-    bars: pl.DataFrame, rf: pl.DataFrame, instrument: str
+    bars: pl.DataFrame, rf: pl.DataFrame, instrument: str, *, carry_rate: bool = False
 ) -> tuple[pl.DataFrame, pl.DataFrame]:
-    """The excess-return ``bars`` and the ``PRICE`` features of one instrument."""
+    """The excess-return ``bars`` and the ``PRICE`` features of one instrument. With
+    ``carry_rate`` the series runs past the bill file's last date, the last bill value
+    standing in for the days it does not cover (an estimate)."""
     src = bars.filter(pl.col("instrument_id") == instrument).sort("event_time")
     if src.height < 2:
         raise ExcessBuildError(f"instrument '{instrument}' has fewer than two bars")
@@ -70,7 +73,7 @@ def build_frames(
     last_rate = rates["_date"].max()
     joined = (
         src.with_columns(_ts("event_time"))
-        .filter(pl.col("_date") <= last_rate)
+        .filter(pl.lit(carry_rate) | (pl.col("_date") <= last_rate))
         .sort("_date")
         .join_asof(rates, on="_date", strategy="backward")
     )
@@ -118,6 +121,7 @@ def build(
     dataset_id: str,
     rf_dataset: str = RF_DATASET,
     rf_series: str = RF_SERIES,
+    carry_rate: bool = False,
 ) -> Manifest:
     """Register ``dataset_id``: ``instrument`` of ``source`` in excess of the bill rate."""
     snap = store.latest_snapshot(source)
@@ -140,7 +144,7 @@ def build(
         .filter(pl.col("series_id") == rf_series)
         .collect()
     )
-    out_bars, price = build_frames(bars, rf, instrument)
+    out_bars, price = build_frames(bars, rf, instrument, carry_rate=carry_rate)
     base = store.card(source, snap)
     card = DataCard(
         dataset_id=dataset_id,
@@ -169,8 +173,14 @@ def build(
             "PRICE INDEX, NO DIVIDENDS: the returns are price returns, so holding the index "
             "earns less than a total-return investor; this flatters a rule that is out of the "
             "market part of the time by about the dividend yield times its time in cash.",
-            f"Ends where '{rf_dataset}' ends; the bill rate is matched by UTC date and carried "
-            "over dates it lacks.",
+            (
+                f"BILL RATE ESTIMATED after '{rf_dataset}' ends: its last value is carried "
+                "forward, so the most recent excess returns use an estimated bill rate (the "
+                "price feature is unaffected)."
+                if carry_rate
+                else f"Ends where '{rf_dataset}' ends; the bill rate is matched by UTC date "
+                "and carried over dates it lacks."
+            ),
             "No volume: liquidity limits do not bind (an index is not traded as such).",
             *[f"From '{source}': {issue}" for issue in base.known_issues],
         ],
@@ -178,12 +188,31 @@ def build(
     return store.write_snapshot(
         card,
         {"bars": out_bars, "features": price},
-        adapter="excess-index-v1",
+        adapter=ADAPTER,
         source_params={
             "source": source,
             "source_snapshot": snap,
             "instrument": instrument,
             "rf_dataset": rf_dataset,
             "rf_series": rf_series,
+            "carry_rate": carry_rate,
         },
+    )
+
+
+def rebuild(store: DataStore, dataset_id: str) -> Manifest:
+    """Build ``dataset_id`` again from the latest snapshots of its sources, with the
+    settings recorded when it was first built (for a daily refresh)."""
+    m = store.manifest(dataset_id)
+    if m.adapter != ADAPTER:
+        raise ExcessBuildError(f"'{dataset_id}' was not built by quantlab data excess")
+    p = m.source_params
+    return build(
+        store,
+        source=str(p["source"]),
+        instrument=str(p["instrument"]),
+        dataset_id=dataset_id,
+        rf_dataset=str(p["rf_dataset"]),
+        rf_series=str(p["rf_series"]),
+        carry_rate=bool(p.get("carry_rate", False)),
     )

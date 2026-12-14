@@ -24,6 +24,11 @@
 # record and never sent. Use it for a model the desk does not answer with, such as one
 # whose holdout was inconclusive, so its forward record keeps growing.
 #
+# Live signals: $QUANTLAB_HOME/desk/signals.txt (signals-NAME.txt for a routine NAME)
+# lists strategy hypothesis IDs. After the shadow forecasts, each gets a live signal
+# (`quantlab hypothesis signal ID`): the position its frozen rule takes after the last
+# observation, recorded as a forward record and never sent (never an order).
+#
 # Environment (all optional):
 #   QUANTLAB_HOME          the research record (default: <repo>/.quantlab)
 #   QUANTLAB_BIN           the quantlab command (default: <repo>/.venv/bin/quantlab)
@@ -84,10 +89,12 @@ DESK="$QUANTLAB_HOME/desk"
 if [ "$ROUTINE" = daily ]; then
   QUESTIONS="$DESK/questions.txt"
   SHADOW="$DESK/shadow.txt"
+  SIGNALS="$DESK/signals.txt"
   TAG=""
 else
   QUESTIONS="$DESK/questions-$ROUTINE.txt"
   SHADOW="$DESK/shadow-$ROUTINE.txt"
+  SIGNALS="$DESK/signals-$ROUTINE.txt"
   TAG="[$ROUTINE] "
 fi
 minutes() { echo $((10#${1%%:*} * 60 + 10#${1##*:})); }
@@ -346,6 +353,19 @@ send_digest() {  # one message summarising every answer of this run
           problem "shadow forecast of $hid failed"
         fi
       done < "$SHADOW"
+    fi
+    if [ -f "$SIGNALS" ]; then
+      while IFS= read -r hid || [ -n "$hid" ]; do
+        case "$hid" in ''|'#'*) continue ;; esac
+        if ! [[ "$hid" =~ ^H-[0-9]{4}-[0-9]{4}$ ]]; then
+          problem "signal line '$hid' is not a hypothesis ID (H-YYYY-NNNN); skipped"
+          continue
+        fi
+        echo "-- live signal: $hid"
+        if ! "$QL" hypothesis signal "$hid" < /dev/null; then
+          problem "live signal of $hid failed"
+        fi
+      done < "$SIGNALS"
     fi
   fi
   if [ -s "$ANSWERS" ] && [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT" ]; then

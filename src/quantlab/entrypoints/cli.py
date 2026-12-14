@@ -337,18 +337,40 @@ def data_shiller(
 
 @data_app.command("excess")
 def data_excess(
-    source: str = typer.Option(..., help="price dataset, e.g. yahoo_index_daily"),
-    instrument: str = typer.Option(..., help="a price index in it, e.g. ^IXIC"),
-    dataset_id: str = typer.Option(..., help="the new dataset, e.g. nasdaq_excess_daily"),
+    dataset_id: str = typer.Option(..., help="the dataset to build, e.g. nasdaq_excess_daily"),
+    source: str | None = typer.Option(
+        None,
+        help="price dataset, e.g. yahoo_index_daily (omit to rebuild with the recorded settings)",
+    ),
+    instrument: str | None = typer.Option(None, help="a price index in it, e.g. ^IXIC"),
+    carry_rate: bool = typer.Option(
+        False,
+        "--carry-rate",
+        help="run past the bill file's last date with its last value (an estimate), so the "
+        "series stays as fresh as the price",
+    ),
 ) -> None:
     """Build an index in excess of the bill rate (french_factors_daily RF) from a price
     index already in the store, keeping its price level as feature PRICE. For timing rules
-    that hold cash: cash then earns the bill rate, and the rule can read the real price."""
+    that hold cash: cash then earns the bill rate, and the rule can read the real price.
+    With only --dataset-id, rebuilds an existing one from the latest sources."""
     from quantlab.data.adapters import excess
 
     ctx = _ctx()
+    if (source is None) != (instrument is None):
+        raise typer.BadParameter("give both --source and --instrument, or neither to rebuild")
     try:
-        m = excess.build(ctx.store, source=source, instrument=instrument, dataset_id=dataset_id)
+        if source is None:
+            m = excess.rebuild(ctx.store, dataset_id)
+        else:
+            assert instrument is not None
+            m = excess.build(
+                ctx.store,
+                source=source,
+                instrument=instrument,
+                dataset_id=dataset_id,
+                carry_rate=carry_rate,
+            )
     except (excess.ExcessBuildError, KeyError, FileNotFoundError) as exc:
         raise _fail(str(exc).strip('"')) from None
     console.print(
@@ -625,6 +647,38 @@ def hyp_forecast(hypothesis_id: str) -> None:
     for inst, f in fc.forecasts.items():
         console.print(f"  {inst}: {_live_line(fc.target, f)}", markup=False)
     for note in fc.notes:
+        console.print(f"  {note}", markup=False)
+
+
+@hyp_app.command("signal")
+def hyp_signal(hypothesis_id: str) -> None:
+    """Live signal: the position the frozen rule of an evaluated strategy hypothesis takes
+    after the last observation (in the market or in cash, per instrument). Reads all data,
+    holdout range included, and records that exposure (ADR 0010). Scores nothing; not a
+    counted trial; never an order."""
+    from quantlab.research.live_signal import live_signal
+
+    ctx = _ctx()
+    try:
+        hspec = HypothesisRegistry(ctx.conn, ctx.store).get(hypothesis_id).spec
+        with custom_signals(ctx, hspec.experiment):
+            sig = live_signal(ctx, hypothesis_id, initiator="user")
+    except QuantlabError as exc:
+        raise _fail(str(exc)) from None
+    console.print(
+        f"live signal S{sig.signal_id}: {hypothesis_id} after {sig.last_observation[:10]} "
+        f"({sig.dataset})"
+    )
+    console.print(f"exploration verdict: [bold]{sig.exploration_verdict}[/bold]")
+    if sig.holdout_verdict:
+        console.print(f"holdout verdict: [bold]{sig.holdout_verdict}[/bold]")
+    for inst, pos in sig.positions.items():
+        where = "in the market" if pos["in_market"] else "in cash"
+        score = "n/a" if pos["score"] is None else f"{pos['score']:.4g}"
+        console.print(
+            f"  {inst}: {where} (weight {pos['weight']:.4g}, signal {score})", markup=False
+        )
+    for note in sig.notes:
         console.print(f"  {note}", markup=False)
 
 

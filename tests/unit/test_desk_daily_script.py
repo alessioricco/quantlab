@@ -519,3 +519,25 @@ def test_no_shadow_forecast_from_stale_data_and_named_routines_have_their_own(
     )
     assert code == 0
     assert calls[-1] == "hypothesis forecast H-2026-0012"
+
+
+def test_live_signals_are_recorded_after_the_questions_and_not_sent(tmp_path: Path) -> None:
+    # The forward record of a timing rule (2026-12-14): its position after each refresh,
+    # recorded for later review and never sent as advice.
+    _shadow(tmp_path, "# 200-day exit, Nasdaq\nH-2026-0027\n", name="signals.txt")
+    _conf(tmp_path, f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=1\n")
+    code, calls, log = run(tmp_path, "BTC tomorrow\n")
+    assert code == 0, log
+    assert calls[-1] == "hypothesis signal H-2026-0027"
+    assert "-- live signal: H-2026-0027" in log
+    (msg,) = _sent(tmp_path)
+    assert "H-2026-0027" not in msg
+
+
+def test_a_bad_or_failing_signal_line_is_a_problem(tmp_path: Path) -> None:
+    _shadow(tmp_path, "H-2026-0027 && echo\nH-2026-0999\n", name="signals.txt")
+    code, calls, log = run(tmp_path, "BTC tomorrow\n")
+    assert code == 1
+    assert calls[-1] == "hypothesis signal H-2026-0999"
+    assert "not a hypothesis ID" in log
+    assert "live signal of H-2026-0999 failed" in log

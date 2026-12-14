@@ -132,3 +132,29 @@ def test_build_refuses_an_instrument_with_corporate_actions(store: DataStore) ->
     )
     with pytest.raises(excess.ExcessBuildError, match="price indices only"):
         excess.build(store, source="etf", instrument="^IXIC", dataset_id="x", rf_dataset="bill")
+
+
+def test_carry_rate_extends_past_the_bill_file_with_its_last_value() -> None:
+    bars, _ = excess.build_frames(
+        _bars([100.0, 110.0, 99.0, 99.0]), _rf([0, 1], [0.001, 0.002]), "^IXIC", carry_rate=True
+    )
+    assert bars.height == 4  # the last bill value, 0.002, stands in for the missing days
+    expect = [100.0, 109.8, 109.8 * 0.898, 109.8 * 0.898 * 0.998]
+    assert bars["close"].to_list() == pytest.approx(expect)
+
+
+def test_rebuild_reuses_the_recorded_settings(store: DataStore) -> None:
+    store.write_snapshot(_card("idx"), {"bars": _bars([100.0, 110.0, 99.0])}, adapter="t")
+    store.write_snapshot(_card("bill"), {"macro": _rf([0, 1], [0.001, 0.002])}, adapter="t")
+    first = excess.build(
+        store, source="idx", instrument="^IXIC", dataset_id="ix", rf_dataset="bill", carry_rate=True
+    )
+    assert first.tables["bars"].rows == 3
+    assert "ESTIMATED" in " ".join(store.card("ix").known_issues)
+    # New source data arrive; a rebuild needs only the dataset's name.
+    store.write_snapshot(_card("idx"), {"bars": _bars([100.0, 110.0, 99.0, 99.0])}, adapter="t")
+    again = excess.rebuild(store, "ix")
+    assert again.tables["bars"].rows == 4
+    assert again.source_params["carry_rate"] is True
+    with pytest.raises(excess.ExcessBuildError, match="not built by"):
+        excess.rebuild(store, "idx")
