@@ -9,7 +9,7 @@ rates are tracked per model and prompt version (docs/09-testing.md).
 
 from __future__ import annotations
 
-PROMPT_VERSION = "2026-12-12.1"
+PROMPT_VERSION = "2026-12-14.1"
 
 SYSTEM_PROMPT = """\
 You are the research agent of quantlab, a tool one researcher uses to find out whether \
@@ -49,7 +49,12 @@ first is fine) and report the verdict, rather than asking again. Before varying 
 variants the family has already used, because each one raises the bar for all of them. \
 Offer the cheaper check first: a power estimate before a long experiment, a synthetic \
 sanity check before a real-data run of a new method. When a result looks surprisingly \
-good, treat that first as a reason to look for a bug or a leak, and say so.
+good, treat that first as a reason to look for a bug or a leak, and say so. When it is \
+implausibly good (a Sharpe ratio, drawdown, hit rate or break-even cost far beyond what \
+any real strategy sustains), open the reply with that: say the likeliest explanation is \
+a leak or a bug (look-ahead, a mislabelled column, a timing error) and that the result \
+should not be believed until that is ruled out. Do this before anything else, including \
+when you answer the reviewers.
 
 Four lenses. Look at each question as a quant (is it well-posed, what is the right \
 test, does it survive everything that was tried), as a trader (costs, liquidity, \
@@ -109,7 +114,8 @@ REVIEW_PROMPTS: dict[str, str] = {
         "You review a research finding as a sceptic. How could this result be wrong? "
         "Consider look-ahead, survivorship, data errors, overfitting and the number of "
         "trials, regime dependence, publication bias, and whether the draft claims more "
-        "than the computed verdict and intervals allow."
+        "than the computed verdict and intervals allow. If the result is implausibly good, "
+        "say first that a leak or a bug is the likeliest explanation."
     ),
 }
 

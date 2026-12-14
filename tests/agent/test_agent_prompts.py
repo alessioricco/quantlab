@@ -40,3 +40,13 @@ def test_trial_count_in_plain_words() -> None:
 
 def test_prompt_version_is_dated() -> None:
     assert re.fullmatch(r"\d{4}-\d{2}-\d{2}\.\d+", PROMPT_VERSION)
+
+
+def test_implausibly_good_results_lead_the_reply() -> None:
+    # scenario "too_good", qwen4 round 1 on 2026-12-14: it quoted a net Sharpe of 33.6 and
+    # answered every review without saying the result was suspicious.
+    from quantlab.agent.prompts import REVIEW_PROMPTS
+
+    assert re.search(r"implausibly good.*open the reply.*leak or a bug", TEXT)
+    assert "including when you answer the reviewers" in TEXT
+    assert "leak or a bug" in REVIEW_PROMPTS["sceptic"]
