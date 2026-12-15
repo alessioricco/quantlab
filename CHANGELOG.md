@@ -51,6 +51,7 @@ All notable changes are recorded here, newest first, grouped by what they mean f
 
 ### Fixed
 
+- `family_summary` says whether its count is of real or synthetic trials (`synthetic`), gives the other count (`other_data_trials`), and adds a note when its count is 0 but the other is not. In a qwen4 eval round the agent asked for the real-data count of a synthetic family and reported 0 trials.
 - **`quantlab data yahoo` refreshes keep a dataset's history.** Without `--start`, a refresh now starts where the dataset starts, not at 2005-01-01; refreshing a 1971 index from 2005 had dropped 34 years from its newest snapshot (older snapshots and the hypotheses pinned to them were unaffected).
 - The `manual` workflow no longer fails when GitHub Pages is not enabled: it still builds the page (kept as an artifact) and skips the deploy with a notice. It also builds, without deploying, on pull requests that touch the manual.
 - `make test-eval` could never reach a model: the eval tests did not enable network sockets.

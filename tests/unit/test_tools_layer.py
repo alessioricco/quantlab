@@ -110,6 +110,15 @@ def test_idea_to_verdict_through_tools_with_confirmations_and_out_of_band_holdou
     fam = call("family_summary", family="planted-signal", synthetic=True)
     assert fam["distinct_trials"] == 4
     assert fam["holdout_evaluations"] == 1
+    assert fam["synthetic"] is True
+    # Asked for the real-data count of a synthetic family: the result says which data it
+    # counted and points at the other count, so a 0 is not read as "no trials".
+    real = call("family_summary", family="planted-signal")
+    assert real["synthetic"] is False
+    assert real["distinct_trials"] == 0
+    assert real["other_data_trials"] == 4
+    assert "synthetic=true" in real["note"]
+    assert "note" not in fam
     run = call("run_get", trial_id=ev["evaluation"]["trial_id"])
     assert run["status"] == "finished"
     assert run["code_version"]

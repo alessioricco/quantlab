@@ -2076,7 +2076,7 @@
     "openWorldHint": false,
     "readOnlyHint": true
    },
-   "description": "Trial count, soft cap, holdout use and headline results for a family. Show the count whenever you report a result. Free.",
+   "description": "Trial count, soft cap, holdout use and headline results for a family. Real and synthetic trials are counted apart: set synthetic=true for a family on synthetic data. Show the count whenever you report a result. Free.",
    "inputSchema": {
     "additionalProperties": false,
     "properties": {

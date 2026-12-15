@@ -204,7 +204,7 @@ flowchart LR
 
 **2. Every attempt is a row in the ledger.** Before an experiment runs, a row is written to the trial ledger with status `started`. It is closed as `finished`, `failed` or `cancelled`. Rows cannot be deleted or rewritten; the database refuses. Re-running an identical spec in the same family returns the stored result instead of counting twice.
 
-**3. The trial count is an input to the statistics.** A family's p-values are adjusted (Bonferroni by default) for the number of distinct things tried in it. The family also has a soft cap: at 20 distinct trials, quantlab stops and asks whether this is still research or has become fishing.
+**3. The trial count is an input to the statistics.** A family's p-values are adjusted (Bonferroni by default) for the number of distinct things tried in it. The family also has a soft cap: at 20 distinct trials, quantlab stops and asks whether this is still research or has become fishing. Trials on synthetic data are counted apart from trials on real data, so testing on a synthetic world never uses up a real family's budget. The `family_summary` tool says which of the two counts it gives and also gives the other (`synthetic`, `other_data_trials`), with a note when its own count is 0 but the other is not.
 
 **4. The future is a lockbox.** Each dataset's most recent stretch (20% of its history, at most five years) is locked when it is first ingested. Exploration cannot read it. A hypothesis can use it once, after a promising exploration verdict, with your explicit approval. Agents and MCP clients can only *ask*.
 

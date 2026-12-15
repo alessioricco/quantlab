@@ -335,9 +335,23 @@ def _holdout_request(ctx: ResearchContext, a: HypothesisIn, who: str) -> dict[st
 def _family(ctx: ResearchContext, a: FamilyIn, who: str) -> dict[str, Any]:
     ledger = Ledger(ctx.conn)
     trials = ledger.family_trials(a.family, synthetic=a.synthetic)
+    count = ledger.family_trial_count(a.family, synthetic=a.synthetic)
+    # Real and synthetic trials are counted apart. Say which one this is, and give the
+    # other count, so that 0 trials of one kind is not read as an empty family.
+    other = ledger.family_trial_count(a.family, synthetic=not a.synthetic)
+    extra: dict[str, Any] = {}
+    if count == 0 and other > 0:
+        kind, other_kind = ("synthetic", "real") if a.synthetic else ("real", "synthetic")
+        extra["note"] = (
+            f"0 trials on {kind} data, but {other} on {other_kind} data: "
+            f"ask again with synthetic={'false' if a.synthetic else 'true'} for those."
+        )
     return {
         "family": a.family,
-        "distinct_trials": ledger.family_trial_count(a.family, synthetic=a.synthetic),
+        "synthetic": a.synthetic,
+        "distinct_trials": count,
+        "other_data_trials": other,
+        **extra,
         "soft_cap": ctx.settings.family_soft_cap,
         "holdout_evaluations": ledger.holdout_evaluations(family=a.family),
         "trials": [
@@ -559,7 +573,7 @@ def build_registry() -> ToolRegistry:
     add(
         Tool(
             "family_summary",
-            "Trial count, soft cap, holdout use and headline results for a family. Show the count whenever you report a result. Free.",
+            "Trial count, soft cap, holdout use and headline results for a family. Real and synthetic trials are counted apart: set synthetic=true for a family on synthetic data. Show the count whenever you report a result. Free.",
             FamilyIn,
             _family,
             "read",
