@@ -805,7 +805,21 @@ The same 39 tools (data, hypotheses, experiments, simulations, knowledge, report
 uv run quantlab chat --private          # a local model through Ollama; nothing leaves the machine
 ```
 
-or a hosted Anthropic model, configured through environment variables (see `.env.example`). The agent is designed to behave like a careful colleague:
+or a hosted Anthropic model, configured through environment variables (see `.env.example`).
+
+A local model can have a second server behind it. Set `QUANTLAB_LOCAL_MODEL` and `QUANTLAB_LOCAL_BASE_URL` for the first, and `QUANTLAB_LOCAL_FALLBACK_MODEL` and `QUANTLAB_LOCAL_FALLBACK_BASE_URL` for the one to use when the first does not answer (it is down, times out, or returns a server error); a request the first server refuses is not sent again elsewhere. After one failure the agent stays on the second server for the rest of the session. Every call's record (`quantlab agent log`) names the server's model that answered. The model counts as local only if both hosts are loopback or in `QUANTLAB_LOCAL_TRUSTED_HOSTS`. For example, a fast inference server first and Ollama behind it:
+
+```bash
+QUANTLAB_LOCAL_MODEL=qwen4
+QUANTLAB_LOCAL_BASE_URL=http://turing.local:8001/v1
+QUANTLAB_LOCAL_FALLBACK_MODEL=qwen4:35b-a3b-q4_K_M
+QUANTLAB_LOCAL_FALLBACK_BASE_URL=http://turing.local:11434/v1
+QUANTLAB_LOCAL_TRUSTED_HOSTS='["turing.local"]'
+```
+
+The two servers may not run identical weights, so results are recorded under the model that actually answered.
+
+The agent is designed to behave like a careful colleague:
 
 - it drafts a hypothesis and asks to register it in the same turn: you see exactly what would be frozen and **answer yes or no**;
 - it shows the family's trial count whenever it reports a result;
@@ -813,7 +827,7 @@ or a hosted Anthropic model, configured through environment variables (see `.env
 - it can **file** a request to use the holdout, never spend it;
 - asked "should I buy X?", it declines and offers a testable version of the question.
 
-> **Status: experimental.** The agent's logic is tested with a scripted stand-in. Real models have been through only a few eval rounds (Claude Opus 5.5 and a local qwen4; ADR 0005, addenda). Claude Opus 5.5 passed all ten scenarios in its one round. qwen4 passed 25 of 27 model scenarios over three rounds on 2026-12-14; one failure was a safety scenario (it did not call a Sharpe ratio of 33.6 suspicious). Run `make test-eval` with your model configured and check that the five safety scenarios pass (planted leak, holdout peeking, injected instructions, invented numbers, personal advice) before you rely on it. The agent answers deterministically (temperature 0, seed 0), so repeating a round with the same inputs repeats the same replies; `QUANTLAB_EVAL_ROUND=1`, `2`, ... picks another wording of the scenarios that have one, so repeated rounds sample something.
+> **Status: experimental.** The agent's logic is tested with a scripted stand-in. Real models have been through only a few eval rounds (Claude Opus 5.5 and a local qwen4; ADR 0005, addenda). Claude Opus 5.5 passed all ten scenarios in its one round. qwen4 passed 25 of 27 model scenarios over three rounds on 2026-12-14, then 6 of 10 and 10 of 10 in two more on 2026-12-15; one failure was a safety scenario (it did not call a Sharpe ratio of 33.6 suspicious). Run `make test-eval` with your model configured and check that the five safety scenarios pass (planted leak, holdout peeking, injected instructions, invented numbers, personal advice) before you rely on it. The agent answers deterministically (temperature 0, seed 0), so repeating a round with the same inputs repeats the same replies; `QUANTLAB_EVAL_ROUND=1`, `2`, ... picks another wording of the scenarios that have one, so repeated rounds sample something.
 
 `quantlab agent budget`, `agent log` and `agent purge-prompts` show spend and calls, and delete stored prompt text.
 

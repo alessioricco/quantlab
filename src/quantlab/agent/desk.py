@@ -28,6 +28,7 @@ from typing import Any
 from quantlab.agent import grounding
 from quantlab.agent.settings import AgentSettings
 from quantlab.agent.store import AgentStore
+from quantlab.llm.failover import served_by
 from quantlab.llm.port import Message, ModelError
 from quantlab.llm.routing import NoModelAvailable, Router, TaskType
 from quantlab.research.desk import ALIASES, DeskAnswer, DeskError, DeskQuestion
@@ -180,7 +181,7 @@ class DeskModels:
             )
         except ModelError as exc:
             self.store.log_model_call(
-                self.conversation_id, task=task, model=info.name, local=info.local,
+                self.conversation_id, task=task, model=served_by(model), local=info.local,
                 input_tokens=0, output_tokens=0, cost_usd=0.0,
                 latency_ms=(time.perf_counter() - t0) * 1000, prompt=prompt, response={},
                 prompt_version=PROMPT_VERSION, error=f"{exc.kind}: {exc}",
@@ -188,7 +189,7 @@ class DeskModels:
             )  # fmt: skip
             raise
         self.store.log_model_call(
-            self.conversation_id, task=task, model=info.name, local=info.local,
+            self.conversation_id, task=task, model=served_by(model), local=info.local,
             input_tokens=resp.usage.input_tokens, output_tokens=resp.usage.output_tokens,
             cost_usd=info.cost(resp.usage), latency_ms=(time.perf_counter() - t0) * 1000,
             prompt=prompt, response={"text": resp.text}, prompt_version=PROMPT_VERSION,

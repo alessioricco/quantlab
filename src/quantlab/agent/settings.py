@@ -21,6 +21,7 @@ from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from quantlab.llm.anthropic import AnthropicModel
+from quantlab.llm.failover import FailoverModel
 from quantlab.llm.openai_compat import OpenAICompatModel
 from quantlab.llm.port import ChatModel, ModelInfo
 from quantlab.llm.routing import Router
@@ -77,6 +78,11 @@ class AgentSettings(BaseSettings):
     # leaves the model's default. Measured on qwen4:35b-a3b via Ollama 0.40 (2026-12-10):
     # "low" took warm agent calls from 11-28 s to 3 s by skipping long thinking.
     local_reasoning_effort: str | None = None
+    # A second server for the local model, asked only when the first cannot answer
+    # (down, timed out, server error): for example a fast inference server first and
+    # Ollama behind it. Same context window and reasoning effort. ADR 0014.
+    local_fallback_model: str | None = None
+    local_fallback_base_url: str | None = None
 
     # Loop limits and budgets (docs/06-agent.md "Budgets and limits").
     max_tool_rounds: int = Field(default=20, ge=1)
@@ -184,14 +190,46 @@ def build_models(settings: AgentSettings, env: Mapping[str, str] | None = None) 
             local=local,
             tool_protocol="native" if settings.local_native_tools else "json_fallback",
         )
-        out.models[name] = OpenAICompatModel(
+        model: ChatModel = OpenAICompatModel(
             info,
             base_url=url,
             api_key=env.get(LOCAL_KEY_ENV) or None,
             timeout=settings.request_timeout_s,
             reasoning_effort=settings.local_reasoning_effort,
         )
+        if name == settings.local_model and settings.local_fallback_model:
+            model = FailoverModel([model, _local_fallback(settings, env, out.notes)])
+        out.models[name] = model
     return out
+
+
+def _local_fallback(settings: AgentSettings, env: Mapping[str, str], notes: list[str]) -> ChatModel:
+    """The server asked when the local model's own server cannot answer."""
+    name = str(settings.local_fallback_model)
+    url = settings.local_fallback_base_url or DEFAULT_LOCAL_URL
+    local = is_local_url(url, settings.local_trusted_hosts)
+    if not local:
+        notes.append(
+            f"{name} (fallback): endpoint host is not loopback or in "
+            "QUANTLAB_LOCAL_TRUSTED_HOSTS, so the local model is treated as hosted and "
+            "removed in private mode"
+        )
+    info = ModelInfo(
+        name=name,
+        provider="openai_compat",
+        context_window=settings.local_context_window,
+        supports_tools=settings.local_native_tools,
+        supports_json_schema=settings.local_json_schema,
+        local=local,
+        tool_protocol="native" if settings.local_native_tools else "json_fallback",
+    )
+    return OpenAICompatModel(
+        info,
+        base_url=url,
+        api_key=env.get(LOCAL_KEY_ENV) or None,
+        timeout=settings.request_timeout_s,
+        reasoning_effort=settings.local_reasoning_effort,
+    )
 
 
 def build_router(
@@ -212,6 +250,8 @@ To use a hosted model (Anthropic), set in the environment or in .env:
 To use a local model through an OpenAI-compatible endpoint (Ollama by default):
   QUANTLAB_LOCAL_MODEL=<model name installed in the runtime>
   QUANTLAB_LOCAL_BASE_URL=http://localhost:11434/v1   (this is the default)
+  QUANTLAB_LOCAL_FALLBACK_MODEL / QUANTLAB_LOCAL_FALLBACK_BASE_URL   (optional: a second
+  server, asked only when the first cannot answer)
 
 Using a hosted model sends your conversation, including hypothesis text and result \
 summaries, to that provider. QUANTLAB_PRIVATE=true keeps everything local."""

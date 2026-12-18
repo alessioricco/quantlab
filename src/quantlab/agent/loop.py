@@ -44,6 +44,7 @@ from quantlab.agent.prompts import (
 )
 from quantlab.agent.settings import AgentSettings
 from quantlab.agent.store import AgentStore, BudgetExceeded, Pending
+from quantlab.llm.failover import served_by
 from quantlab.llm.port import Message, ModelError, ModelResponse, ToolCall, ToolSpec
 from quantlab.llm.routing import NoModelAvailable, Router, TaskType
 from quantlab.research.context import ResearchContext
@@ -403,7 +404,7 @@ class Agent:
             self.store.log_model_call(
                 self.conversation_id,
                 task=task,
-                model=info.name,
+                model=served_by(model),
                 local=info.local,
                 input_tokens=0,
                 output_tokens=0,
@@ -419,7 +420,7 @@ class Agent:
         self.store.log_model_call(
             self.conversation_id,
             task=task,
-            model=info.name,
+            model=served_by(model),
             local=info.local,
             input_tokens=resp.usage.input_tokens,
             output_tokens=resp.usage.output_tokens,
