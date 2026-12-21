@@ -63,17 +63,29 @@ def _bars(
     )
 
 
+def _info(
+    *, checks: list[dict] | None = None, listed: str = "enabled", sha: str = "c0ffee" * 10 + "abcd"
+) -> dict:
+    """What fdata.access.series_info returns, reduced to what the adapter reads."""
+    return {
+        "checks": checks or [],
+        "notes": [],
+        "status": {"in_datasets_csv": listed, "last_sync": "2026-12-21T05:30", "behind": 0},
+        "provenance": {"content_sha256": sha, "fdata_version": "0.0.1"},
+    }
+
+
 class FakeWarehouse:
     """Stands in for :class:`fd.Warehouse`: same interface, no files, no fdata."""
 
     def __init__(
         self,
         series: dict[str, pl.DataFrame],
-        descriptors: dict[str, str] | None = None,
+        infos: dict[str, dict] | None = None,
         events: dict[str, pl.DataFrame] | None = None,
     ) -> None:
         self.series = series
-        self.descriptors = descriptors or {}
+        self.infos = infos or {}
         self.events = events or {}
         self.reads: list[str] = []
 
@@ -82,10 +94,10 @@ class FakeWarehouse:
         if ref.label not in self.series:
             raise fd.FdataError(fd.missing_message(ref))
         events = self.events.get(ref.label, pl.DataFrame(schema=fd.EVENTS_SCHEMA))
-        return fd.FdSeries(self.series[ref.label], self.descriptors.get(ref.label), events)
+        return fd.FdSeries(self.series[ref.label], self.infos.get(ref.label, _info()), events)
 
     def provenance(self) -> dict[str, object]:
-        return {"commit": "0123abcd", "dirty": False}
+        return {"commit": "0123abcd", "dirty": False, "version": "0.0.1"}
 
 
 # ----------------------------------------------------------------- naming and refusal
@@ -329,7 +341,7 @@ def test_manifest_records_what_the_snapshot_was_built_from(store: DataStore) -> 
     m = fd.ingest(store, series=refs, warehouse=wh, now=NOW)
     sp = m.source_params
     assert m.adapter == "fdata-v1"
-    assert sp["financialdata"] == {"commit": "0123abcd", "dirty": False}
+    assert sp["financialdata"] == {"commit": "0123abcd", "dirty": False, "version": "0.0.1"}
     assert [s["series"] for s in sp["series"]] == ["binance:BTCUSDT:1d", "binance:ETHUSDT:1d"]
     btc = sp["series"][0]
     assert btc["instrument_id"] == "binance:BTCUSDT"
@@ -337,33 +349,29 @@ def test_manifest_records_what_the_snapshot_was_built_from(store: DataStore) -> 
     assert btc["first_close_time"] == (T0 + DAY).isoformat()
     assert btc["last_close_time"] == (T0 + 10 * DAY).isoformat()
     assert btc["revised_bars"] == 0
+    assert btc["content_sha256"] == "c0ffee" * 10 + "abcd"  # FinancialData's, per series
+    assert btc["in_datasets_csv"] == "enabled"
     assert sp["knowledge_margin_minutes"] == 1
 
 
-def test_descriptor_findings_reach_the_card(store: DataStore) -> None:
-    descriptor = "\n".join(
-        [
-            "# binance BTCUSDT 1d",
-            "",
-            "## Checks",
-            "",
-            "| check | severity | status | count | detail | examples |",
-            "| --- | --- | --- | --- | --- | --- |",
-            "| ohlc | error | ok | 0 |  |  |",
-            "| gaps | warning | found | 2 | 2 missing days | 2024-01-03 |",
-            "| staleness | warning | not_run | 0 | weekly bars |  |",
-            "",
-            "## Notes",
-        ]
+def test_failed_checks_and_a_disabled_series_reach_the_card(store: DataStore) -> None:
+    checks = [
+        {"check": "ohlc", "severity": "error", "status": "ok", "count": 0, "detail": ""},
+        {"check": "gaps", "severity": "warning", "status": "found", "count": 2,
+         "detail": "2 missing days", "examples": ["2024-01-03"]},
+        {"check": "staleness", "severity": "warning", "status": "not_run", "count": 0,
+         "detail": "weekly bars", "examples": []},
+    ]  # fmt: skip
+    wh = FakeWarehouse(
+        {"binance:BTCUSDT:1d": _bars(5)},
+        {"binance:BTCUSDT:1d": _info(checks=checks, listed="disabled")},
     )
-    wh = FakeWarehouse({"binance:BTCUSDT:1d": _bars(5)}, {"binance:BTCUSDT:1d": descriptor})
-    m = fd.ingest(store, series=[fd.SeriesRef.parse("binance:BTCUSDT:1d")], warehouse=wh, now=NOW)
+    fd.ingest(store, series=[fd.SeriesRef.parse("binance:BTCUSDT:1d")], warehouse=wh, now=NOW)
     issues = store.card("fd_binance_1d").known_issues
     assert any("gaps" in i and "found" in i and "2 missing days" in i for i in issues)
     assert any("staleness" in i and "not_run" in i for i in issues)
-    assert not any("ohlc" in i for i in issues)
-    digest = hashlib.sha256(descriptor.encode()).hexdigest()
-    assert m.source_params["series"][0]["descriptor_sha256"] == digest
+    assert not any("'ohlc'" in i for i in issues)
+    assert any("disabled in FinancialData's datasets.csv" in i for i in issues)
 
 
 def test_holdout_is_fixed_on_first_ingest_and_never_moved_by_a_refresh(store: DataStore) -> None:
@@ -568,8 +576,8 @@ def test_real_fdata_reads_a_synthetic_warehouse_and_never_writes_in_it(
     assert fd.SeriesRef.parse("binance:BTCUSDT:1d") in wh.available()
     m = fd.ingest(store, series=[fd.SeriesRef.parse("binance:BTCUSDT:1d")], warehouse=wh)
     assert m.tables["bars"].rows == 400
-    assert m.source_params["series"][0]["descriptor_sha256"]
-    assert set(m.source_params["financialdata"]) == {"commit", "dirty"}
+    assert len(m.source_params["series"][0]["content_sha256"]) == 64
+    assert set(m.source_params["financialdata"]) == {"commit", "dirty", "version"}
     fd.ingest(store, series=[fd.SeriesRef.parse("yahoo:^GSPC:1d")], warehouse=wh)
     assert not store.has_table("fd_yahoo_1d", None, "corporate_actions")
     fd.ingest(
@@ -641,3 +649,18 @@ def test_a_new_dataset_does_not_reopen_a_period_locked_for_the_same_market(
     )
     assert m.source_params["holdout_cap"] is None
     assert store.holdout_start("fd_eth") > locked
+
+
+def test_an_old_financialdata_checkout_is_refused(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A checkout without fdata.access (before FinancialData a7c6b3a) cannot give checks,
+    status or a content hash: refused with what to do, not a crash later."""
+    (tmp_path / "series").mkdir()
+    monkeypatch.setattr(fd, "fdata_installed", lambda: True)
+    monkeypatch.setattr(fd, "_capabilities", lambda: None)
+    with pytest.raises(fd.FdataError, match="too old"):
+        fd.open_warehouse(tmp_path)
+    monkeypatch.setattr(fd, "_capabilities", lambda: {"offers": ["bars", "events"]})
+    with pytest.raises(fd.FdataError, match="series_info"):
+        fd.open_warehouse(tmp_path)

@@ -5,8 +5,11 @@
 FinancialData downloads, stores and checks market data; quantlab only reads it. Rules
 (``../FinancialData/docs/DATA_ACCESS.md``, checked 2026-12-21): never download market data
 here, never write anything under ``$FD_DATA_ROOT``, read through ``fdata.bars.read_bars``,
-read a series' ``descriptor.md`` before trusting it, and report data problems to the owner
-instead of fixing them. This module is the only one in quantlab that imports ``fdata``
+read what a series says about itself before trusting it, and report data problems to the
+owner instead of fixing them. Since FinancialData a7c6b3a (2026-12-21) a series' checks,
+notes, status (enabled in ``datasets.csv``, last sync, bars behind) and provenance (content
+hash, fdata version, git commit) come from ``fdata.access.series_info``, and
+``fdata.access.capabilities`` says what a checkout offers: an older one is refused. This module is the only one in quantlab that imports ``fdata``
 (an import-linter contract enforces it), and it imports it lazily, so quantlab runs where
 FinancialData is not installed (CI).
 
@@ -46,10 +49,8 @@ and counted in the card.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import re
-import subprocess
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -144,11 +145,12 @@ class SeriesRef:
 
 @dataclass(frozen=True)
 class FdSeries:
-    """A series as read: bars in :data:`FD_SCHEMA`, its descriptor text if any, and its
-    splits and dividends in :data:`EVENTS_SCHEMA` (empty for crypto)."""
+    """A series as read: bars in :data:`FD_SCHEMA`, FinancialData's card of it
+    (``fdata.access.series_info``: checks, notes, status, provenance), and its splits and
+    dividends in :data:`EVENTS_SCHEMA` (empty for crypto)."""
 
     bars: pl.DataFrame
-    descriptor: str | None
+    info: dict[str, Any]
     events: pl.DataFrame
 
 
@@ -173,8 +175,21 @@ def fdata_installed() -> bool:
     return True
 
 
+# What this adapter calls in fdata.access (FinancialData a7c6b3a and later).
+NEEDS = ("bars", "events", "series_info", "status", "content_hash")
+
+
+def _capabilities() -> dict[str, Any] | None:
+    """``fdata.access.capabilities()``, or None for a checkout without it."""
+    try:
+        from fdata.access import capabilities  # pyright: ignore[reportMissingImports]
+    except ImportError:
+        return None
+    return dict(capabilities())
+
+
 class Warehouse:
-    """Read-only access to a FinancialData warehouse through the ``fdata`` package."""
+    """Read-only access to a FinancialData warehouse through ``fdata``'s API."""
 
     def __init__(self, root: Path) -> None:
         self.root = Path(root)
@@ -198,25 +213,27 @@ class Warehouse:
         return [SeriesRef(s, sym, tf) for s, sym, tf in iter_series(self.root)]
 
     def read(self, ref: SeriesRef) -> FdSeries:
+        from fdata.access import SeriesNotFound, series_info  # pyright: ignore[reportMissingImports]
         from fdata.bars import read_bars  # pyright: ignore[reportMissingImports]
         from fdata.events import read_events  # pyright: ignore[reportMissingImports]
 
         sdir = self._dir(ref)
-        if not sdir.is_dir():
-            raise FdataError(missing_message(ref))
+        try:
+            info = series_info(ref.source, ref.symbol, ref.tf, root=self.root)
+        except SeriesNotFound:
+            raise FdataError(missing_message(ref)) from None
         bars = _from_pandas(read_bars(sdir), FD_SCHEMA, ("open_time", "close_time"))
         events = _from_pandas(read_events(sdir), EVENTS_SCHEMA, ("ex_time",))
-        desc = sdir / "descriptor.md"
-        return FdSeries(bars, desc.read_text() if desc.is_file() else None, events)
+        return FdSeries(bars, dict(info), events)
 
     def provenance(self) -> dict[str, Any]:
-        import fdata  # pyright: ignore[reportMissingImports]
-
-        where: str | None = getattr(fdata, "__file__", None)
-        if where is None:
-            return {"commit": None, "dirty": None}
-        repo = Path(where).resolve().parents[2]
-        return {"commit": _git(repo, "rev-parse", "HEAD"), "dirty": _dirty(repo)}
+        caps = _capabilities() or {}
+        git = caps.get("git") or {}
+        return {
+            "commit": git.get("commit"),
+            "dirty": git.get("dirty"),
+            "version": caps.get("fdata_version"),
+        }
 
 
 def _from_pandas(df: Any, schema: pl.Schema, times: tuple[str, ...]) -> pl.DataFrame:
@@ -228,53 +245,49 @@ def _from_pandas(df: Any, schema: pl.Schema, times: tuple[str, ...]) -> pl.DataF
     return out.cast(dict(schema))  # pyright: ignore[reportArgumentType]
 
 
-def _git(repo: Path, *args: str) -> str | None:
-    try:
-        out = subprocess.run(
-            ["git", "-C", str(repo), *args], capture_output=True, text=True, timeout=10, check=True
-        )
-    except (OSError, subprocess.SubprocessError):
-        return None
-    return out.stdout.strip()
-
-
-def _dirty(repo: Path) -> bool | None:
-    status = _git(repo, "status", "--porcelain", "--untracked-files=no")
-    return None if status is None else bool(status)
-
-
 def open_warehouse(root: Path) -> WarehouseLike:
-    """The warehouse at ``root`` (the CLI passes ``FD_DATA_ROOT``)."""
+    """The warehouse at ``root`` (the CLI passes ``FD_DATA_ROOT``); refuses a FinancialData
+    checkout that lacks what this adapter reads."""
     if not fdata_installed():
         raise FdataError(
             "FinancialData is not installed: put its checkout at ../FinancialData and run "
             "`uv sync --extra fdata` (plus your other extras)"
         )
+    caps = _capabilities()
+    if caps is None:
+        raise FdataError(
+            "the FinancialData checkout is too old (no fdata.access): pull it (a7c6b3a or "
+            "later) and run `uv sync --extra fdata`"
+        )
+    missing = [n for n in NEEDS if n not in caps.get("offers", [])]
+    if missing:
+        raise FdataError(
+            f"the FinancialData checkout does not offer {', '.join(missing)}: pull it and "
+            "run `uv sync --extra fdata`"
+        )
     return Warehouse(root)
 
 
-# ------------------------------------------------------------------ descriptor
+# ------------------------------------------------------------------ checks and status
 
 
-def descriptor_findings(ref: SeriesRef, text: str | None) -> list[str]:
-    """FinancialData's own checks that did not come out ``ok``, as card lines."""
-    if not text:
-        return [f"{ref.label}: no descriptor.md in the warehouse; its checks were not seen."]
+def info_findings(ref: SeriesRef, info: dict[str, Any]) -> list[str]:
+    """FinancialData's own checks that did not come out ``ok``, and a series that is no
+    longer synced, as card lines."""
     out: list[str] = []
-    in_checks = False
-    for line in text.splitlines():
-        if line.startswith("## "):
-            in_checks = line.strip() == "## Checks"
+    for c in info.get("checks", []):
+        if c.get("status") == "ok":
             continue
-        if not in_checks or not line.startswith("|"):
-            continue
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
-        if len(cells) < 5 or cells[0] in ("check", "---") or cells[2] == "ok":
-            continue
-        check, severity, status, count, detail = cells[:5]
+        detail = c.get("detail") or ""
         out.append(
-            f"FinancialData check '{check}' on {ref.label}: {status} ({severity}, count {count})"
-            + (f": {detail}" if detail else "")
+            f"FinancialData check '{c.get('check')}' on {ref.label}: {c.get('status')} "
+            f"({c.get('severity')}, count {c.get('count')})" + (f": {detail}" if detail else "")
+        )
+    listed = (info.get("status") or {}).get("in_datasets_csv")
+    if listed and listed != "enabled":
+        out.append(
+            f"{ref.label} is {listed} in FinancialData's datasets.csv: it is no longer synced, "
+            "so it gets no new bars."
         )
     return out
 
@@ -551,7 +564,7 @@ def ingest(
         notes += ca_notes
         if ca.height:
             actions.append(ca)
-    findings = [line for r, s in read.items() for line in descriptor_findings(r, s.descriptor)]
+    findings = [line for r, s in read.items() for line in info_findings(r, s.info)]
     cap = holdout_cap(
         store,
         [r.instrument_id for r in refs],
@@ -596,9 +609,8 @@ def _series_params(ref: SeriesRef, s: FdSeries, events: dict[str, int]) -> dict[
         "last_close_time": last.isoformat(),
         "revised_bars": int((b["revision"] > 0).sum()),
         "events": events,
-        "descriptor_sha256": hashlib.sha256(s.descriptor.encode()).hexdigest()
-        if s.descriptor is not None
-        else None,
+        "content_sha256": (s.info.get("provenance") or {}).get("content_sha256"),
+        "in_datasets_csv": (s.info.get("status") or {}).get("in_datasets_csv"),
     }
 
 
@@ -773,7 +785,14 @@ def continue_dataset(
         newest: datetime | None = new["event_time"].max() if new.height else None  # pyright: ignore[reportAssignmentType]
         if newest is None or newest < last:
             ends = newest.isoformat() if newest else "no bars"
-            behind.append(f"{ref.symbol} (ends {ends}, dataset {last.isoformat()})")
+            listed = (s.info.get("status") or {}).get("in_datasets_csv")
+            why = (
+                f"; disabled in FinancialData's datasets.csv: if it is no longer wanted, "
+                f"retire it with --retire {instrument}, or ask the owner to enable it"
+                if listed == "disabled"
+                else ""
+            )
+            behind.append(f"{ref.symbol} (ends {ends}, dataset {last.isoformat()}{why})")
             continue
         missing, changed = _differences(old, new.filter(pl.col("event_time") <= last))
         if missing:

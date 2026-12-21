@@ -53,12 +53,19 @@ class Warehouse:
     ):
         self.series = series
         self.events = events or {}
+        self.listed: dict[str, str] = {}
 
     def read(self, ref: fd.SeriesRef) -> fd.FdSeries:
         if ref.label not in self.series:
             raise fd.FdataError(fd.missing_message(ref))
         ev = self.events.get(ref.label, pl.DataFrame(schema=fd.EVENTS_SCHEMA))
-        return fd.FdSeries(self.series[ref.label], "## Checks\n", ev)
+        info = {
+            "checks": [],
+            "notes": [],
+            "status": {"in_datasets_csv": self.listed.get(ref.label, "enabled")},
+            "provenance": {"content_sha256": "ab" * 32},
+        }
+        return fd.FdSeries(self.series[ref.label], info, ev)
 
     def provenance(self) -> dict[str, object]:
         return {"commit": "feedbeef", "dirty": False}
@@ -385,3 +392,15 @@ def test_a_retirement_is_remembered_even_when_nothing_new_is_written(store: Data
     assert m.source_params["retired"] == {"ETHUSDT": NOW.date().isoformat()}
     assert m.source_params["new_bars"] == 2
     assert any("ETHUSDT retired" in i for i in store.card("binance_spot_1d").known_issues)
+
+
+def test_a_disabled_series_behind_suggests_retiring_it(store: DataStore) -> None:
+    _old_binance(store, 50)
+    wh = Warehouse({"binance:BTCUSDT:1d": _fd(51), "binance:ETHUSDT:1d": _fd(49)})
+    wh.listed["binance:ETHUSDT:1d"] = "disabled"
+    with pytest.raises(fd.FdataError) as exc:
+        fd.continue_dataset(store, "binance_spot_1d", warehouse=wh, now=NOW)
+    msg = str(exc.value)
+    assert "ETHUSDT" in msg
+    assert "disabled in FinancialData's datasets.csv" in msg
+    assert "--retire ETHUSDT" in msg
