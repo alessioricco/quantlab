@@ -215,7 +215,7 @@ def data_fdata(
                 f"{added} new bars, continued from FinancialData in its original form; holdout "
                 f"starts {ctx.store.holdout_start(m.dataset_id).date()} (unchanged)"
             )
-            gone = m.source_params.get("retired") if m.adapter == fdata.CONTINUE_ADAPTER else None
+            gone = fdata.retired_instruments(ctx.store, m.dataset_id)
             if gone:
                 console.print(f"  retired: {', '.join(gone)} (history kept, no new bars)")
             return

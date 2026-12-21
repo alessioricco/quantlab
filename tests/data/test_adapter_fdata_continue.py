@@ -371,3 +371,17 @@ def test_cli_retire_option(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     res = runner.invoke(app, ["data", "fdata", "binance:BTCUSDT:1d", "--retire", "ETHUSDT"])
     assert res.exit_code != 0
     assert "--retire" in res.output
+
+
+def test_a_retirement_is_remembered_even_when_nothing_new_is_written(store: DataStore) -> None:
+    """Found on turing, 2026-12-21: with no new bars the snapshot's content is unchanged, so
+    no snapshot records the choice; the dataset itself must remember it for the routine."""
+    _old_binance(store, 50)
+    wh = Warehouse({"binance:BTCUSDT:1d": _fd(50)})  # up to date; ETHUSDT gone
+    fd.continue_dataset(store, "binance_spot_1d", warehouse=wh, now=NOW, retire=["ETHUSDT"])
+    assert fd.retired_instruments(store, "binance_spot_1d") == {"ETHUSDT": NOW.date().isoformat()}
+    wh.series["binance:BTCUSDT:1d"] = _fd(52)
+    m = fd.continue_dataset(store, "binance_spot_1d", warehouse=wh, now=NOW)  # no option
+    assert m.source_params["retired"] == {"ETHUSDT": NOW.date().isoformat()}
+    assert m.source_params["new_bars"] == 2
+    assert any("ETHUSDT retired" in i for i in store.card("binance_spot_1d").known_issues)

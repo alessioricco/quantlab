@@ -47,6 +47,7 @@ and counted in the card.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import subprocess
 from dataclasses import dataclass
@@ -635,6 +636,25 @@ def continuable(store: DataStore, dataset_id: str) -> bool:
     return dataset_id in store.list_datasets() and _form(store, dataset_id) is not None
 
 
+_RETIRED_FILE = "retired.json"  # beside lockbox.json: a dataset-level record, not a snapshot's
+
+
+def retired_instruments(store: DataStore, dataset_id: str) -> dict[str, str]:
+    """Instruments retired from a continued dataset, with the date: from the dataset's
+    ``retired.json`` and its latest snapshot (a retirement with no new bars writes no
+    snapshot, since a snapshot is identified by its content)."""
+    out: dict[str, str] = {}
+    if dataset_id not in store.list_datasets():
+        return out
+    m = store.manifest(dataset_id)
+    if m.adapter == CONTINUE_ADAPTER:
+        out.update(m.source_params.get("retired", {}))
+    path = store.root / dataset_id / _RETIRED_FILE
+    if path.is_file():
+        out.update(json.loads(path.read_text()))
+    return dict(sorted(out.items()))
+
+
 def _legacy_ref(form: str, instrument: str, tf: str) -> SeriesRef:
     return SeriesRef("binance" if form == "binance" else YAHOO, instrument, tf)
 
@@ -718,11 +738,7 @@ def continue_dataset(
     now = ensure_utc(now or utc_now())
     old_all = store._scan(dataset_id, prev, "bars").collect().select(list(schemas.BARS))
     names = sorted(old_all["instrument_id"].unique().to_list())
-    retired: dict[str, str] = (
-        dict(prev_manifest.source_params.get("retired", {}))
-        if prev_manifest.adapter == CONTINUE_ADAPTER
-        else {}
-    )
+    retired = retired_instruments(store, dataset_id)
     newly: list[str] = []
     for name in retire or []:
         if name not in names:
@@ -798,7 +814,9 @@ def continue_dataset(
     issues = list(card.known_issues)
     if not any("continued from FinancialData" in i for i in issues):
         issues.append(note)
-    for name in newly:
+    for name in sorted(retired):
+        if any(i.startswith(f"{name} retired on ") for i in issues):
+            continue
         last_bar: datetime = old_all.filter(pl.col("instrument_id") == name)["event_time"].max()  # pyright: ignore[reportAssignmentType]
         issues.append(
             f"{name} retired on {retired[name]}: no longer kept in FinancialData (the owner's "
@@ -806,6 +824,11 @@ def continue_dataset(
             f"{last_bar.isoformat()}, so results after then leave it out."
         )
     card = card.model_copy(update={"source": source, "known_issues": issues})
+    if newly:  # recorded before the snapshot: with no new bars no snapshot is written
+        path = store.root / dataset_id / _RETIRED_FILE
+        tmp = path.with_suffix(".tmp")
+        tmp.write_text(json.dumps(dict(sorted(retired.items()))))
+        tmp.replace(path)
     return store.write_snapshot(
         card,
         {"bars": pl.concat(kept)},
