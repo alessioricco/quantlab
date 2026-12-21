@@ -175,6 +175,12 @@ def data_fdata(
         help="leave out bars quantlab's validation rejects (listed in the card) instead of "
         "stopping",
     ),
+    retire: str | None = typer.Option(
+        None,
+        help="when continuing an old dataset: instruments FinancialData no longer keeps, "
+        "comma-separated, e.g. BNBUSDT,TRXUSDT; their history stays, they get no new bars "
+        "(remembered by later refreshes; one way)",
+    ),
 ) -> None:
     """Read bars from FinancialData, the owner's market-data warehouse (FD_DATA_ROOT,
     read-only), and register a snapshot. Without series, refreshes the dataset's own; a
@@ -190,9 +196,18 @@ def data_fdata(
             raise _fail(
                 "FD_DATA_ROOT is not set: put the warehouse path in .env (ask the owner for it)"
             )
-        if not series and dataset_id is not None and fdata.continuable(ctx.store, dataset_id):
+        continuing = (
+            not series and dataset_id is not None and fdata.continuable(ctx.store, dataset_id)
+        )
+        if retire is not None and not continuing:
+            raise _fail("--retire applies only to continuing an old dataset (--dataset-id alone)")
+        if continuing:
+            assert dataset_id is not None
             m = fdata.continue_dataset(
-                ctx.store, dataset_id, warehouse=fdata.open_warehouse(root.expanduser())
+                ctx.store,
+                dataset_id,
+                warehouse=fdata.open_warehouse(root.expanduser()),
+                retire=[n.strip() for n in (retire or "").split(",") if n.strip()],
             )
             added = m.source_params.get("new_bars", 0) if m.adapter == fdata.CONTINUE_ADAPTER else 0
             console.print(
@@ -200,6 +215,9 @@ def data_fdata(
                 f"{added} new bars, continued from FinancialData in its original form; holdout "
                 f"starts {ctx.store.holdout_start(m.dataset_id).date()} (unchanged)"
             )
+            gone = m.source_params.get("retired") if m.adapter == fdata.CONTINUE_ADAPTER else None
+            if gone:
+                console.print(f"  retired: {', '.join(gone)} (history kept, no new bars)")
             return
         if series:
             refs = [fdata.SeriesRef.parse(s) for s in series]

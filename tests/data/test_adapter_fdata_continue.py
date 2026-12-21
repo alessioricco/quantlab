@@ -299,3 +299,75 @@ def test_cli_refresh_of_an_old_dataset_continues_it(
     assert res.exit_code == 0, res.output
     assert "continued from FinancialData" in res.output
     assert "2 new bars" in res.output
+
+
+def test_retired_instruments_keep_their_history_and_get_no_new_bars(store: DataStore) -> None:
+    """The owner stopped keeping some pairs in FinancialData (BNBUSDT and TRXUSDT, on
+    2026-12-21): the dataset keeps their history exactly and continues the rest."""
+    _old_binance(store, 50)
+    before = _bars(store, "binance_spot_1d")
+    wh = Warehouse({"binance:BTCUSDT:1d": _fd(53)})  # ETHUSDT is no longer kept there
+    with pytest.raises(fd.FdataError, match="ETHUSDT"):
+        fd.continue_dataset(store, "binance_spot_1d", warehouse=wh, now=NOW)
+    m = fd.continue_dataset(store, "binance_spot_1d", warehouse=wh, now=NOW, retire=["ETHUSDT"])
+    after = _bars(store, "binance_spot_1d")
+    eth_before = before.filter(pl.col("instrument_id") == "ETHUSDT").sort("event_time")
+    eth_after = after.filter(pl.col("instrument_id") == "ETHUSDT").sort("event_time")
+    assert eth_after.equals(eth_before)  # unchanged, nothing added
+    assert after.filter(pl.col("instrument_id") == "BTCUSDT").height == 53
+    assert m.source_params["retired"] == {"ETHUSDT": NOW.date().isoformat()}
+    assert m.source_params["new_bars"] == 3
+    assert [s["instrument_id"] for s in m.source_params["series"]] == ["binance:BTCUSDT"]
+    card = store.card("binance_spot_1d")
+    assert any("ETHUSDT" in i and "retired" in i for i in card.known_issues)
+    # The routine's refresh, without the option, remembers it.
+    wh.series["binance:BTCUSDT:1d"] = _fd(54)
+    m2 = fd.continue_dataset(store, "binance_spot_1d", warehouse=wh, now=NOW)
+    assert m2.source_params["retired"] == {"ETHUSDT": NOW.date().isoformat()}
+    assert m2.source_params["new_bars"] == 1
+    assert (
+        sum("retired" in i and "ETHUSDT" in i for i in store.card("binance_spot_1d").known_issues)
+        == 1
+    )
+
+
+def test_retiring_is_checked_and_one_way(store: DataStore) -> None:
+    _old_binance(store, 50)
+    wh = Warehouse({"binance:BTCUSDT:1d": _fd(51), "binance:ETHUSDT:1d": _fd(51)})
+    with pytest.raises(fd.FdataError, match="DOGEUSDT"):
+        fd.continue_dataset(store, "binance_spot_1d", warehouse=wh, now=NOW, retire=["DOGEUSDT"])
+    with pytest.raises(fd.FdataError, match="every instrument"):
+        fd.continue_dataset(
+            store, "binance_spot_1d", warehouse=wh, now=NOW, retire=["BTCUSDT", "ETHUSDT"]
+        )
+    fd.continue_dataset(store, "binance_spot_1d", warehouse=wh, now=NOW, retire=["ETHUSDT"])
+    # A retired pair is never continued again, even when the warehouse has it.
+    wh.series["binance:ETHUSDT:1d"] = _fd(60)
+    wh.series["binance:BTCUSDT:1d"] = _fd(52)
+    fd.continue_dataset(store, "binance_spot_1d", warehouse=wh, now=NOW)
+    eth = _bars(store, "binance_spot_1d").filter(pl.col("instrument_id") == "ETHUSDT")
+    assert eth.height == 50
+
+
+def test_cli_retire_option(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from typer.testing import CliRunner
+
+    from quantlab.config import get_settings
+    from quantlab.entrypoints.cli import app
+
+    monkeypatch.setenv("QUANTLAB_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("FD_DATA_ROOT", str(tmp_path / "warehouse"))
+    monkeypatch.chdir(tmp_path)
+    store = DataStore(get_settings().data_dir)
+    _old_binance(store, 30)
+    wh = Warehouse({"binance:BTCUSDT:1d": _fd(31)})
+    monkeypatch.setattr(fd, "open_warehouse", lambda root: wh)
+    runner = CliRunner()
+    res = runner.invoke(
+        app, ["data", "fdata", "--dataset-id", "binance_spot_1d", "--retire", "ETHUSDT"]
+    )
+    assert res.exit_code == 0, res.output
+    assert "retired: ETHUSDT" in res.output
+    res = runner.invoke(app, ["data", "fdata", "binance:BTCUSDT:1d", "--retire", "ETHUSDT"])
+    assert res.exit_code != 0
+    assert "--retire" in res.output

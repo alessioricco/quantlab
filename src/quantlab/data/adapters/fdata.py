@@ -688,9 +688,15 @@ def continue_dataset(
     *,
     warehouse: WarehouseLike,
     now: datetime | None = None,
+    retire: list[str] | None = None,
 ) -> Manifest:
     """Add the warehouse's newer bars to a dataset a retired downloader built, in its own
-    form, after checking that the history it holds is identical in the warehouse."""
+    form, after checking that the history it holds is identical in the warehouse.
+
+    ``retire`` names instruments FinancialData no longer keeps (the owner's choice): their
+    stored history is kept exactly and they get no new bars, from now on (the choice is
+    recorded in the snapshot and remembered by later continuations; it is one way, since
+    bringing one back would leave a gap)."""
     if dataset_id not in store.list_datasets():
         raise FdataError(f"dataset '{dataset_id}' does not exist")
     form_tf = _form(store, dataset_id)
@@ -711,12 +717,32 @@ def continue_dataset(
         )
     now = ensure_utc(now or utc_now())
     old_all = store._scan(dataset_id, prev, "bars").collect().select(list(schemas.BARS))
+    names = sorted(old_all["instrument_id"].unique().to_list())
+    retired: dict[str, str] = (
+        dict(prev_manifest.source_params.get("retired", {}))
+        if prev_manifest.adapter == CONTINUE_ADAPTER
+        else {}
+    )
+    newly: list[str] = []
+    for name in retire or []:
+        if name not in names:
+            raise FdataError(
+                f"'{name}' is not an instrument of '{dataset_id}' (it has {', '.join(names)})"
+            )
+        if name not in retired:
+            retired[name] = now.date().isoformat()
+            newly.append(name)
+    if set(retired) >= set(names):
+        raise FdataError(f"that would retire every instrument of '{dataset_id}'")
     kept: list[pl.DataFrame] = []
     params: list[dict[str, Any]] = []
     problems: list[str] = []
     behind: list[str] = []
     new_bars = 0
-    for instrument in sorted(old_all["instrument_id"].unique().to_list()):
+    for instrument in names:
+        if instrument in retired:  # kept exactly as stored, nothing read or added
+            kept.append(old_all.filter(pl.col("instrument_id") == instrument))
+            continue
         ref = _legacy_ref(form, instrument, tf)
         s = warehouse.read(ref)
         if s.events.height:
@@ -772,6 +798,13 @@ def continue_dataset(
     issues = list(card.known_issues)
     if not any("continued from FinancialData" in i for i in issues):
         issues.append(note)
+    for name in newly:
+        last_bar: datetime = old_all.filter(pl.col("instrument_id") == name)["event_time"].max()  # pyright: ignore[reportAssignmentType]
+        issues.append(
+            f"{name} retired on {retired[name]}: no longer kept in FinancialData (the owner's "
+            f"choice); its history is kept unchanged and it has no bars after "
+            f"{last_bar.isoformat()}, so results after then leave it out."
+        )
     card = card.model_copy(update={"source": source, "known_issues": issues})
     return store.write_snapshot(
         card,
@@ -783,6 +816,7 @@ def continue_dataset(
             "continues": {"snapshot": prev, "adapter": prev_manifest.adapter},
             "financialdata": warehouse.provenance(),
             "new_bars": new_bars,
+            "retired": dict(sorted(retired.items())),
             "series": params,
         },
     )
