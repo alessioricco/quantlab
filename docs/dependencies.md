@@ -16,7 +16,10 @@ Generated 2026-12-09 from installed package metadata (`importlib.metadata`). Lic
 | scikit-learn | 1.9.1 | BSD-3-Clause | gradient boosting; test references |
 | arch | 9.0.0 | NCSA | GARCH estimation; test references |
 | statsmodels | 0.15.0 | BSD-3-Clause | test references |
-| yfinance | 1.8.0 | Apache Software License | Yahoo adapter (optional extra) |
+| fdata (FinancialData) | 0.0.1 | the owner's own project (local checkout, not published) | market data from the warehouse (optional extra `fdata`, ADR 0015) |
+| pandas | 3.1.2 | BSD-3-Clause | through arch and statsmodels; fdata returns its frames |
+| pyarrow | 27.0.0 | Apache-2.0 | through fdata only (optional extra) |
+| exchange-calendars | 4.13.4 | Apache-2.0 | through fdata only (optional extra) |
 | mcp | 2.3.0 | MIT License | MCP server (optional extra) |
 | pytest | 9.2.0 | MIT | development and tests |
 | pytest-cov | 7.1.0 | MIT | development and tests |
@@ -29,6 +32,6 @@ Generated 2026-12-09 from installed package metadata (`importlib.metadata`). Lic
 
 Notes:
 
-- `yfinance` is a client for Yahoo Finance; Yahoo's terms of service govern the data, not the library's licence.
+- `yfinance` was removed on 2026-12-21 with quantlab's own Yahoo downloader; market data now comes from FinancialData, whose sources' terms (several personal use only) govern the data.
 - No copyleft dependency is linked into the core as far as the declared metadata shows; verify before redistributing.
 - Transitive dependencies are pinned in `uv.lock` and were not audited individually.

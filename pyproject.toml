@@ -24,10 +24,12 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-yahoo = ["yfinance>=0.2.50"]
 mcp = ["mcp>=2.3"]
 pdf = ["pypdf>=5.0"]
 shiller = ["xlrd>=2.0"]
+# FinancialData, the owner's market-data warehouse (ADR 0015): a local checkout next to
+# this repo, read-only. Only quantlab.data.adapters.fdata imports it.
+fdata = ["fdata"]
 
 [project.scripts]
 quantlab = "quantlab.entrypoints.cli:app"
@@ -43,6 +45,9 @@ dev = [
     "pyright>=1.1.389",
     "import-linter>=2.1",
 ]
+
+[tool.uv.sources]
+fdata = { path = "../FinancialData", editable = true }
 
 [build-system]
 requires = ["hatchling"]
@@ -121,3 +126,10 @@ name = "Engines do no network or web access"
 type = "forbidden"
 source_modules = ["quantlab.engines", "quantlab.research", "quantlab.domain"]
 forbidden_modules = ["httpx", "requests", "urllib3", "yfinance"]
+
+[[tool.importlinter.contracts]]
+name = "Only the FinancialData adapter reads the warehouse (ADR 0015)"
+type = "forbidden"
+source_modules = ["quantlab"]
+forbidden_modules = ["fdata"]
+ignore_imports = ["quantlab.data.adapters.fdata -> fdata"]

@@ -41,9 +41,10 @@
 #   QUANTLAB_DESK_NOTIFY   the notification settings (default:
 #                          $QUANTLAB_HOME/desk/notify-NAME.conf if it exists, else
 #                          $QUANTLAB_HOME/desk/notify.conf)
-#   QUANTLAB_DESK_REFRESH  data to refresh, space-separated; each entry is a source
-#                          (binance, yahoo) or source:dataset, e.g.
-#                          "binance yahoo yahoo:yahoo_crypto_daily" (default: binance)
+#   QUANTLAB_DESK_REFRESH  data to refresh, space-separated; each entry is source:dataset
+#                          (quantlab data SOURCE --dataset-id DATASET), e.g.
+#                          "fdata:binance_spot_1d fdata:yahoo_index_daily
+#                          excess:nasdaq_excess_daily" (default: fdata:binance_spot_1d)
 # Output is appended to $QUANTLAB_HOME/logs/desk-NAME-YYYYMMDD.log. Exit status: 0 when
 # every step succeeded, 1 otherwise (the log says which), 2 for a bad routine name.
 #
@@ -302,7 +303,7 @@ send_digest() {  # one message summarising every answer of this run
 {
   echo "== $(date -u +%Y-%m-%dT%H:%M:%SZ) desk routine $ROUTINE (home $QUANTLAB_HOME)"
   read_notify
-  for entry in ${QUANTLAB_DESK_REFRESH:-binance}; do
+  for entry in ${QUANTLAB_DESK_REFRESH:-fdata:binance_spot_1d}; do
     source="${entry%%:*}"
     echo "-- refresh: $entry"
     if [ "$source" != "$entry" ]; then

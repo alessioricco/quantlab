@@ -628,8 +628,8 @@ def ask(
     last = parse_utc(fc.last_observation)
     if (now or utc_now()) - last > STALE_AFTER:
         notes.append(
-            f"The data ends on {fc.last_observation[:10]}; update it (for example `quantlab "
-            "data binance` or `quantlab data yahoo`) for a forecast from today."
+            f"The data ends on {fc.last_observation[:10]}; update it (`quantlab data fdata "
+            f"--dataset-id {dataset}`, once FinancialData has synced) for a forecast from today."
         )
     notes += ctx.store.card(dataset).limitations()
     out = DeskAnswer(

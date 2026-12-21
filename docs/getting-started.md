@@ -192,17 +192,14 @@ export QUANTLAB_HOME="$PWD/.quantlab"
 
 ### 4.1 Ingest
 
-Binance spot bars come from the public market-data API; no key is needed.
+Market bars come from FinancialData, the owner's market-data warehouse: quantlab never downloads them itself. Put FinancialData's checkout next to this repo, set `FD_DATA_ROOT` in `.env` (ask the owner for the path) and name each series as `SOURCE:SYMBOL:TF`:
 
 ```bash
-uv run quantlab data binance --symbols BTCUSDT,ETHUSDT,SOLUSDT --start 2017-08-01 --dataset-id my_crypto
+uv run quantlab data fdata binance:BTCUSDT:1d binance:ETHUSDT:1d binance:SOLUSDT:1d --dataset-id my_crypto
+uv run quantlab data fdata yahoo:AAPL:1d yahoo:MSFT:1d --dataset-id my_stocks
 ```
 
-Yahoo Finance daily bars come through the `yfinance` library.
-
-```bash
-uv run quantlab data yahoo --tickers SPY,TLT,GLD --start 2005-01-01 --dataset-id my_etfs
-```
+A series that is not in the warehouse is requested from the owner; see the manual, "FinancialData".
 
 Each prints the holdout start date and the dataset's caveats. Read them:
 

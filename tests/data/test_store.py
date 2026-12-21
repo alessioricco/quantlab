@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -111,6 +112,32 @@ def test_holdout_boundary_is_set_once_and_only_moves_forward(store: DataStore) -
         store.advance_holdout("toy", day(5))
     assert store.advance_holdout("toy", day(15)) == start
     assert store.holdout_start("toy") == day(15)
+
+
+def test_a_holdout_cap_only_ever_makes_a_new_boundary_earlier(store: DataStore) -> None:
+    """A dataset for a market already locked elsewhere starts its holdout no later than
+    that market's earliest boundary (ADR 0015); the cap and its reason are recorded."""
+    bars = {"bars": make_bars({"A": [float(i + 1) for i in range(11)]})}
+    store.write_snapshot(
+        make_card("capped"), bars, adapter="t", holdout_not_after=(day(5), "A locked in other")
+    )
+    assert store.holdout_start("capped") == day(5)  # the rule alone would give day 8
+    doc = json.loads((store.root / "capped" / "lockbox.json").read_text())
+    assert doc["capped_by"] == "A locked in other"
+    # A cap later than the rule's boundary changes nothing.
+    store.write_snapshot(
+        make_card("late"), bars, adapter="t", holdout_not_after=(day(9), "later elsewhere")
+    )
+    assert store.holdout_start("late") == day(8)
+    assert "capped_by" not in json.loads((store.root / "late" / "lockbox.json").read_text())
+
+
+def test_a_cap_never_moves_an_existing_holdout(store: DataStore) -> None:
+    bars = {"bars": make_bars({"A": [float(i + 1) for i in range(11)]})}
+    store.write_snapshot(make_card(), bars, adapter="t")
+    before = (store.root / "toy" / "lockbox.json").read_bytes()
+    store.write_snapshot(make_card(), bars, adapter="t", holdout_not_after=(day(2), "x"))
+    assert (store.root / "toy" / "lockbox.json").read_bytes() == before
 
 
 def test_unknown_dataset_and_snapshot_raise(store: DataStore) -> None:

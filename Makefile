@@ -2,8 +2,12 @@
 
 UV ?= uv
 
+# FinancialData (extra fdata, ADR 0015) is a local checkout next to this repo. Without it
+# the lock cannot be re-resolved, so setup installs from the lock as it stands.
+FDATA_EXTRA := $(if $(wildcard ../FinancialData/pyproject.toml),--extra fdata,--frozen)
+
 setup:
-	$(UV) sync --extra yahoo --extra mcp --extra pdf --extra shiller
+	$(UV) sync --extra mcp --extra pdf --extra shiller $(FDATA_EXTRA)
 	@echo "setup complete"
 
 fmt:

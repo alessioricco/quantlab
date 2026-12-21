@@ -5,7 +5,7 @@
 # user timers on Linux. A routine runs scripts/desk_daily.sh with its own questions
 # file; the whole process is in docs/routines.md.
 #
-#   scripts/routine.sh install NAME [--at HH:MM] [--refresh "binance yahoo"]
+#   scripts/routine.sh install NAME [--at HH:MM] [--refresh "fdata:binance_spot_1d fdata:yahoo_index_daily"]
 #   scripts/routine.sh remove NAME
 #   scripts/routine.sh list
 #   scripts/routine.sh status NAME
@@ -188,7 +188,7 @@ systemd_run() { systemctl --user start --no-block "$(unit "$1").service"; }
 
 # ---------------------------------------------------------------------------- commands
 install() {
-  local name="$1" at="07:00" refresh="binance"
+  local name="$1" at="07:00" refresh="fdata:binance_spot_1d"
   shift
   while [ $# -gt 0 ]; do
     case "$1" in
@@ -199,7 +199,7 @@ install() {
   done
   printf '%s' "$at" | grep -Eq '^([01][0-9]|2[0-3]):[0-5][0-9]$' || die "--at needs HH:MM, e.g. 07:00"
   printf '%s' "$refresh" | grep -Eq '^[a-z0-9_:-]+( [a-z0-9_:-]+)*$' ||
-    die "--refresh takes sources such as 'binance yahoo yahoo:yahoo_crypto_daily'"
+    die "--refresh takes sources such as 'fdata:binance_spot_1d excess:nasdaq_excess_daily'"
   mkdir -p "$QHOME/logs"
   "${BACKEND}_install" "$name" "$at" "$refresh"
   echo "installed routine '$name' ($BACKEND): daily from $at local time, retried hourly until the day is done"

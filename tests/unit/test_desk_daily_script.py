@@ -55,7 +55,7 @@ fi
 def run(
     tmp_path: Path,
     questions: str | None,
-    refresh: str = "binance",
+    refresh: str = "fdata:binance_spot_1d",
     extra_env: dict[str, str] | None = None,
 ) -> tuple[int, list[str], str]:
     home = tmp_path / "home"
@@ -94,7 +94,7 @@ def test_refreshes_then_asks_each_question_without_input(tmp_path: Path) -> None
     )
     assert code == 0, log
     assert calls == [
-        "data binance",
+        "data fdata --dataset-id binance_spot_1d",
         "ask BTC above 100k in 30 days? --no-model",
         "ask SPY volatility next week --no-model",
     ]  # no STDIN lines: nothing can answer a registration prompt
@@ -102,9 +102,16 @@ def test_refreshes_then_asks_each_question_without_input(tmp_path: Path) -> None
 
 
 def test_failures_are_logged_and_reported(tmp_path: Path) -> None:
-    code, calls, log = run(tmp_path, "a broken question in 3 days\n", refresh="binance yahoo")
+    code, calls, log = run(
+        tmp_path,
+        "a broken question in 3 days\n",
+        refresh="fdata:binance_spot_1d fdata:yahoo_index_daily",
+    )
     assert code == 1
-    assert calls[:2] == ["data binance", "data yahoo"]
+    assert calls[:2] == [
+        "data fdata --dataset-id binance_spot_1d",
+        "data fdata --dataset-id yahoo_index_daily",
+    ]
     assert "a new hypothesis needs your yes" in log
     code, calls, log = run(tmp_path / "none", None)
     assert code == 1
@@ -113,13 +120,15 @@ def test_failures_are_logged_and_reported(tmp_path: Path) -> None:
 
 def test_a_refresh_entry_can_name_its_dataset(tmp_path: Path) -> None:
     code, calls, log = run(
-        tmp_path, "q in 1 day\n", refresh="binance yahoo yahoo:yahoo_crypto_daily"
+        tmp_path,
+        "q in 1 day\n",
+        refresh="fdata:binance_spot_1d fdata:yahoo_index_daily excess:nasdaq_excess_daily",
     )
     assert code == 0, log
     assert calls[:3] == [
-        "data binance",
-        "data yahoo",
-        "data yahoo --dataset-id yahoo_crypto_daily",
+        "data fdata --dataset-id binance_spot_1d",
+        "data fdata --dataset-id yahoo_index_daily",
+        "data excess --dataset-id nasdaq_excess_daily",
     ]
 
 
@@ -146,7 +155,7 @@ def test_a_failed_refresh_leaves_the_day_open_for_a_retry(tmp_path: Path) -> Non
     assert not list((tmp_path / "home" / "logs").glob("*.done"))
     code, calls, _ = run(tmp_path, "q in 1 day\n")
     assert code == 0
-    assert calls[-2:] == ["data binance", "ask q in 1 day --no-model"]
+    assert calls[-2:] == ["data fdata --dataset-id binance_spot_1d", "ask q in 1 day --no-model"]
 
 
 def test_a_question_that_needs_a_yes_does_not_cause_hourly_repeats(tmp_path: Path) -> None:
@@ -271,10 +280,16 @@ def test_a_named_routine_has_its_own_questions_log_marker_and_chat(tmp_path: Pat
     code, calls, _ = run(tmp_path, "BTC tomorrow\n")
     assert code == 0
     code, calls, _ = run(
-        tmp_path, None, refresh="yahoo", extra_env={"QUANTLAB_DESK_ROUTINE": "equities"}
+        tmp_path,
+        None,
+        refresh="fdata:yahoo_index_daily",
+        extra_env={"QUANTLAB_DESK_ROUTINE": "equities"},
     )
     assert code == 0
-    assert calls[-2:] == ["data yahoo", "ask SPY volatility in 30 days --no-model"]
+    assert calls[-2:] == [
+        "data fdata --dataset-id yahoo_index_daily",
+        "ask SPY volatility in 30 days --no-model",
+    ]
     logs = tmp_path / "home" / "logs"
     assert len(list(logs.glob("desk-daily-*.done"))) == 1
     assert len(list(logs.glob("desk-equities-*.done"))) == 1
@@ -484,7 +499,7 @@ def test_shadow_forecasts_are_recorded_after_the_questions_and_not_sent(
     code, calls, log = run(tmp_path, "BTC tomorrow\n")
     assert code == 0, log
     assert calls == [
-        "data binance",
+        "data fdata --dataset-id binance_spot_1d",
         "ask BTC tomorrow --no-model",
         "hypothesis forecast H-2026-0007",
     ]
@@ -515,7 +530,10 @@ def test_no_shadow_forecast_from_stale_data_and_named_routines_have_their_own(
     _shadow(tmp_path / "eq", "H-2026-0012\n", name="shadow-equities.txt")
     (tmp_path / "eq" / "home" / "desk" / "questions-equities.txt").write_text("SPY in 30 days\n")
     code, calls, _ = run(
-        tmp_path / "eq", None, refresh="yahoo", extra_env={"QUANTLAB_DESK_ROUTINE": "equities"}
+        tmp_path / "eq",
+        None,
+        refresh="fdata:yahoo_index_daily",
+        extra_env={"QUANTLAB_DESK_ROUTINE": "equities"},
     )
     assert code == 0
     assert calls[-1] == "hypothesis forecast H-2026-0012"

@@ -50,7 +50,13 @@ def test_install_writes_a_launch_agent_and_loads_it(tmp_path: Path) -> None:
     (tmp_path / "home" / "desk").mkdir(parents=True)
     (tmp_path / "home" / "desk" / "questions-equities.txt").write_text("SPY volatility\n")
     code, out, calls = routine(
-        tmp_path, "install", "equities", "--at", "06:30", "--refresh", "yahoo binance"
+        tmp_path,
+        "install",
+        "equities",
+        "--at",
+        "06:30",
+        "--refresh",
+        "fdata:yahoo_index_daily fdata:binance_spot_1d",
     )
     assert code == 0, out
     plist = tmp_path / "agents" / "com.quantlab.desk-equities.plist"
@@ -60,7 +66,7 @@ def test_install_writes_a_launch_agent_and_loads_it(tmp_path: Path) -> None:
     assert spec["EnvironmentVariables"] == {
         "QUANTLAB_HOME": str(tmp_path / "home"),
         "QUANTLAB_DESK_ROUTINE": "equities",
-        "QUANTLAB_DESK_REFRESH": "yahoo binance",
+        "QUANTLAB_DESK_REFRESH": "fdata:yahoo_index_daily fdata:binance_spot_1d",
         "QUANTLAB_DESK_NOT_BEFORE": "06:30",  # hourly starts never do the work early
     }
     assert spec["StartCalendarInterval"] == {"Hour": 6, "Minute": 30}
@@ -79,7 +85,7 @@ def test_the_defaults_reproduce_the_daily_routine(tmp_path: Path) -> None:
     assert code == 0, out
     spec = plistlib.loads((tmp_path / "agents" / "com.quantlab.desk-daily.plist").read_bytes())
     assert spec["StartCalendarInterval"] == {"Hour": 7, "Minute": 0}
-    assert spec["EnvironmentVariables"]["QUANTLAB_DESK_REFRESH"] == "binance"
+    assert spec["EnvironmentVariables"]["QUANTLAB_DESK_REFRESH"] == "fdata:binance_spot_1d"
     assert "no questions file" in out  # warned, still installed
 
 
@@ -96,7 +102,7 @@ def test_reinstalling_replaces_the_loaded_routine(tmp_path: Path) -> None:
 
 def test_remove_list_status_and_run(tmp_path: Path) -> None:
     routine(tmp_path, "install", "daily")
-    routine(tmp_path, "install", "equities", "--refresh", "yahoo")
+    routine(tmp_path, "install", "equities", "--refresh", "fdata:yahoo_index_daily")
     code, out, _ = routine(tmp_path, "list", LOADED="1")
     assert code == 0
     assert "daily" in out
@@ -172,7 +178,13 @@ def systemd(tmp_path: Path, *args: str, **env: str) -> tuple[int, str, list[str]
 
 def test_systemd_install_writes_a_service_and_an_hourly_persistent_timer(tmp_path: Path) -> None:
     code, out, calls = systemd(
-        tmp_path, "install", "daily", "--at", "07:05", "--refresh", "binance yahoo"
+        tmp_path,
+        "install",
+        "daily",
+        "--at",
+        "07:05",
+        "--refresh",
+        "fdata:binance_spot_1d fdata:yahoo_index_daily",
     )
     assert code == 0, out
     service = (tmp_path / "units" / "quantlab-desk-daily.service").read_text()
@@ -181,7 +193,10 @@ def test_systemd_install_writes_a_service_and_an_hourly_persistent_timer(tmp_pat
     assert f'ExecStart="{REPO / "scripts" / "desk_daily.sh"}"' in service
     assert f'Environment="QUANTLAB_HOME={tmp_path / "home"}"' in service
     assert 'Environment="QUANTLAB_DESK_ROUTINE=daily"' in service
-    assert 'Environment="QUANTLAB_DESK_REFRESH=binance yahoo"' in service
+    assert (
+        'Environment="QUANTLAB_DESK_REFRESH=fdata:binance_spot_1d fdata:yahoo_index_daily"'
+        in service
+    )
     assert 'Environment="QUANTLAB_DESK_NOT_BEFORE=07:05"' in service
     # Every hour at :05; the script does nothing before 07:05 or once the day is done.
     # Persistent: a start missed while the machine was off happens at the next boot.

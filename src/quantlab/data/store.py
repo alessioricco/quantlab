@@ -101,8 +101,14 @@ class DataStore:
         *,
         adapter: str,
         source_params: dict[str, Any] | None = None,
+        holdout_not_after: tuple[datetime, str] | None = None,
     ) -> Manifest:
-        """Validate, write to staging, and atomically register a new snapshot."""
+        """Validate, write to staging, and atomically register a new snapshot.
+
+        ``holdout_not_after`` is ``(boundary, reason)``: on the dataset's first snapshot the
+        holdout starts no later than ``boundary`` (the same market is locked from then in
+        another dataset; ``quantlab.data.markets``). It can only make the boundary earlier,
+        and it never touches an existing ``lockbox.json``."""
         cleaned, report = validate_tables(tables)
         if not report.ok:
             raise DataValidationError("; ".join(report.errors))
@@ -154,7 +160,7 @@ class DataStore:
         else:
             manifest = self.manifest(card.dataset_id, snapshot_id)
         self._write_atomic(ddir / "CURRENT", snapshot_id)
-        self._init_holdout(card.dataset_id, cleaned)
+        self._init_holdout(card.dataset_id, cleaned, holdout_not_after)
         self.last_report: ValidationReport = report
         return manifest
 
@@ -185,7 +191,12 @@ class DataStore:
 
     # ---- holdout boundary ------------------------------------------------------------
 
-    def _init_holdout(self, dataset: str, tables: dict[str, pl.DataFrame]) -> None:
+    def _init_holdout(
+        self,
+        dataset: str,
+        tables: dict[str, pl.DataFrame],
+        not_after: tuple[datetime, str] | None = None,
+    ) -> None:
         path = self.root / dataset / "lockbox.json"
         if path.exists():
             return
@@ -198,17 +209,16 @@ class DataStore:
             first, last, fraction=self._fraction, max_years=self._max_years
         )
         rule = f"most recent {self._fraction:.0%} of history or {self._max_years:g} years, whichever is shorter"
-        self._write_atomic(
-            path,
-            json.dumps(
-                {
-                    "holdout_start": start.isoformat(),
-                    "rule": rule,
-                    "set_at": utc_now().isoformat(),
-                    "history": [],
-                }
-            ),
-        )
+        doc: dict[str, Any] = {
+            "holdout_start": start.isoformat(),
+            "rule": rule,
+            "set_at": utc_now().isoformat(),
+            "history": [],
+        }
+        if not_after is not None and ensure_utc(not_after[0]) < start:
+            doc["holdout_start"] = ensure_utc(not_after[0]).isoformat()
+            doc["capped_by"] = not_after[1]
+        self._write_atomic(path, json.dumps(doc))
 
     def holdout_start(self, dataset: str) -> datetime:
         """Start of the protected holdout range for a dataset (inclusive)."""

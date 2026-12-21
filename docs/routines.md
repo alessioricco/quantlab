@@ -58,7 +58,7 @@ After the questions, each listed hypothesis gets a live forecast from its candid
 H-2026-0027
 ```
 
-After the shadow forecasts, each gets a live signal (`quantlab hypothesis signal H-...`): the position its frozen rule takes after the last observation. It is recorded, never sent, spends no trial and is never an order. Refresh the data the rule reads first: for a dataset built by `quantlab data excess`, add its source and then the dataset to the refresh list, for example `QUANTLAB_DESK_REFRESH="binance yahoo:yahoo_index_daily excess:nasdaq_excess_daily"`.
+After the shadow forecasts, each gets a live signal (`quantlab hypothesis signal H-...`): the position its frozen rule takes after the last observation. It is recorded, never sent, spends no trial and is never an order. Refresh the data the rule reads first: for a dataset built by `quantlab data excess`, add its source and then the dataset to the refresh list, for example `QUANTLAB_DESK_REFRESH="fdata:binance_spot_1d fdata:yahoo_index_daily excess:nasdaq_excess_daily"`.
 
 ### 3. Optional: send the answers to Telegram
 
@@ -100,18 +100,18 @@ After the shadow forecasts, each gets a live signal (`quantlab hypothesis signal
 ### 4. Try it by hand
 
 ```
-QUANTLAB_DESK_ROUTINE=equities QUANTLAB_DESK_REFRESH=yahoo scripts/desk_daily.sh; echo "exit $?"
+QUANTLAB_DESK_ROUTINE=equities QUANTLAB_DESK_REFRESH=fdata:fd_yahoo_1d scripts/desk_daily.sh; echo "exit $?"
 less .quantlab/logs/desk-equities-$(date -u +%Y%m%d).log
 ```
 
 - **Exit 0** means every step worked.
-- **The data to refresh** is a space-separated list of sources: `binance`, `yahoo`, or `source:dataset` such as `yahoo:yahoo_crypto_daily`.
+- **The data to refresh** is a space-separated list of `source:dataset` entries, each run as `quantlab data SOURCE --dataset-id DATASET`: `fdata:binance_spot_1d` (the default) refreshes a dataset from FinancialData, `excess:nasdaq_excess_daily` rebuilds a derived one. Refresh FinancialData itself first (its own sync); quantlab never downloads market data.
 - **Runs that do nothing:** the routine works once per UTC day, so a second run that day does nothing. Set `QUANTLAB_DESK_FORCE=1` to force it. A forced run makes another live forecast from the same data, and the track record counts it once.
 
 ### 5. Schedule it
 
 ```
-scripts/routine.sh install equities --at 06:30 --refresh "yahoo"
+scripts/routine.sh install equities --at 06:30 --refresh "fdata:fd_yahoo_1d"
 ```
 
 The routine now starts daily at 06:30 local time, at login and every hour. It does the work once per UTC day:
@@ -211,6 +211,8 @@ scripts/ql ask "where will BTC be in a week"          # the yes/no prompt works 
   ```
   `ssh dgx '~/Zettabyte/quantlab/scripts/mcp_service.sh token'` prints the token.
 - **Holdout approvals stay command-line only, by design:** use `scripts/ql holdout pending` and `scripts/ql holdout approve`.
+
+**Market data from FinancialData on the server.** FinancialData runs on the server too, with its warehouse beside the projects (`~/Zettabyte/FinanceWarehouse` on turing) and its own scheduled sync; quantlab's `.env` there sets `FD_DATA_ROOT` to it, and the FinancialData checkout sits beside quantlab's (`../FinancialData`) for the `fdata` extra. quantlab only reads it.
 
 **6. Updating the server.** Never commit on the server. It only pulls what you pushed from your development machine:
 ```

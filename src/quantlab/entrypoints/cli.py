@@ -5,7 +5,6 @@
 from __future__ import annotations
 
 import json
-from datetime import timedelta
 from pathlib import Path
 from typing import Any
 
@@ -22,7 +21,6 @@ from quantlab.data.synthetic import worlds
 from quantlab.domain.errors import QuantlabError
 from quantlab.domain.hypothesis import HypothesisSpec
 from quantlab.domain.specs import BacktestSpec, TrialTicket
-from quantlab.domain.timeutil import parse_utc
 from quantlab.jobs import queue
 from quantlab.logging_setup import configure_logging
 from quantlab.research.context import ResearchContext
@@ -161,105 +159,70 @@ def data_synth(
     console.print(f"ground truth: {built.truth}")
 
 
-@data_app.command("binance")
-def data_binance(
-    symbols: str | None = typer.Option(
-        None, help="comma-separated, e.g. BTCUSDT,ETHUSDT (default: the dataset's current ones)"
-    ),
-    start: str = typer.Option("2017-08-01"),
-    interval: str = typer.Option("1d"),
-    dataset_id: str = typer.Option("binance_spot_1d"),
-) -> None:
-    """Download Binance spot bars (public market-data API, no key) and register a snapshot.
-    Without --symbols, refreshes the symbols the dataset already has."""
-    from quantlab.data.adapters import binance
-
-    ctx = _ctx()
-    if symbols is None:
-        names = ctx.store.instruments(dataset_id) if dataset_id in ctx.store.list_datasets() else []
-        if not names:
-            raise _fail(f"dataset '{dataset_id}' does not exist yet; give --symbols")
-        wanted = names
-    else:
-        wanted = [s.strip().upper() for s in symbols.split(",") if s.strip()]
-    m = binance.ingest(
-        ctx.store,
-        symbols=wanted,
-        start=parse_utc(start),
-        interval=interval,
-        dataset_id=dataset_id,
-        cache_dir=ctx.settings.home / "raw" / "binance",
-    )
-    console.print(
-        f"dataset {m.dataset_id} snapshot {m.snapshot_id}: {m.tables['bars'].rows} bars; "
-        f"holdout starts {ctx.store.holdout_start(m.dataset_id).date()}"
-    )
-    for line in ctx.store.card(m.dataset_id).limitations():
-        console.print(f"  caveat: {line}")
-
-
-@data_app.command("yahoo")
-def data_yahoo(
-    tickers: str | None = typer.Option(
-        None, help="comma-separated, e.g. SPY,TLT,GLD (default: the dataset's current ones)"
-    ),
-    start: str | None = typer.Option(
+@data_app.command("fdata")
+def data_fdata(
+    series: list[str] | None = typer.Argument(
         None,
-        help="first day to download (default: 2005-01-01 for a new dataset; a refresh starts "
-        "where the dataset starts, so it never drops history)",
+        help="FinancialData series SOURCE:SYMBOL:TF, e.g. binance:BTCUSDT:1d yahoo:^GSPC:1d "
+        "(default: the dataset's recorded series)",
     ),
     dataset_id: str | None = typer.Option(
-        None, help="default: yahoo_daily, or yahoo_crypto_daily with --crypto"
+        None, help="default: fd_<source>_<tf>, e.g. fd_binance_1d"
     ),
-    crypto: bool = typer.Option(
+    exclude_inconsistent: bool = typer.Option(
         False,
-        "--crypto",
-        help="crypto pairs such as BTC-USD: 24/7 UTC-day bars, the unfinished day dropped "
-        "(an existing crypto dataset is refreshed this way without the flag)",
+        "--exclude-inconsistent",
+        help="leave out bars quantlab's validation rejects (listed in the card) instead of "
+        "stopping",
     ),
 ) -> None:
-    """Download Yahoo Finance daily bars via yfinance and register a snapshot. Without
-    --tickers, refreshes the tickers the dataset already has."""
-    from quantlab.data.adapters import yahoo
+    """Read bars from FinancialData, the owner's market-data warehouse (FD_DATA_ROOT,
+    read-only), and register a snapshot. Without series, refreshes the dataset's own; a
+    dataset the retired Binance or Yahoo downloader built is continued in its own form."""
+    from quantlab.data.adapters import fdata
 
     ctx = _ctx()
-    dataset_id = dataset_id or ("yahoo_crypto_daily" if crypto else "yahoo_daily")
-    exists = dataset_id in ctx.store.list_datasets()
-    if exists:
-        is_crypto = ctx.store.card(dataset_id).asset_class == "crypto"
-        if tickers is not None and crypto != is_crypto:
-            kind = "crypto" if is_crypto else "equity"
+    try:
+        if not series and dataset_id is None:
+            raise _fail("give the series (SOURCE:SYMBOL:TF), or --dataset-id to refresh one")
+        root = ctx.settings.fd_data_root
+        if root is None:
             raise _fail(
-                f"dataset '{dataset_id}' holds {kind} bars; "
-                + ("add --crypto" if is_crypto else "drop --crypto or use another dataset")
+                "FD_DATA_ROOT is not set: put the warehouse path in .env (ask the owner for it)"
             )
-        crypto = is_crypto
-    if tickers is None:
-        names = ctx.store.instruments(dataset_id) if exists else []
-        if not names:
-            raise _fail(f"dataset '{dataset_id}' does not exist yet; give --tickers")
-        wanted = names
-    else:
-        wanted = [t.strip().upper() for t in tickers.split(",") if t.strip()]
-    if start is not None:
-        first = parse_utc(start)
-    elif exists:
-        # A day before the first stored bar's stamp: a crypto day's bar is stamped at its
-        # end (00:00 the next day), so starting on the stamp's date would drop it.
-        stored = parse_utc(ctx.store.card(dataset_id).coverage["first"])
-        first = stored.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=1)
-    else:
-        first = parse_utc("2005-01-01")
-    m = yahoo.ingest(
-        ctx.store,
-        tickers=wanted,
-        start=first,
-        dataset_id=dataset_id,
-        crypto=crypto,
-    )
+        if not series and dataset_id is not None and fdata.continuable(ctx.store, dataset_id):
+            m = fdata.continue_dataset(
+                ctx.store, dataset_id, warehouse=fdata.open_warehouse(root.expanduser())
+            )
+            added = m.source_params.get("new_bars", 0) if m.adapter == fdata.CONTINUE_ADAPTER else 0
+            console.print(
+                f"dataset {m.dataset_id} snapshot {m.snapshot_id}: {m.tables['bars'].rows} bars, "
+                f"{added} new bars, continued from FinancialData in its original form; holdout "
+                f"starts {ctx.store.holdout_start(m.dataset_id).date()} (unchanged)"
+            )
+            return
+        if series:
+            refs = [fdata.SeriesRef.parse(s) for s in series]
+        else:
+            assert dataset_id is not None
+            refs = fdata.recorded_series(ctx.store, dataset_id)
+            if not refs:
+                raise _fail(
+                    f"dataset '{dataset_id}' was not built from FinancialData; give the series"
+                )
+        m = fdata.ingest(
+            ctx.store,
+            series=refs,
+            warehouse=fdata.open_warehouse(root.expanduser()),
+            dataset_id=dataset_id,
+            exclude_inconsistent=exclude_inconsistent,
+        )
+    except fdata.FdataError as exc:
+        raise _fail(str(exc)) from None
     console.print(
-        f"dataset {m.dataset_id} snapshot {m.snapshot_id}: {m.tables['bars'].rows} bars; "
-        f"holdout starts {ctx.store.holdout_start(m.dataset_id).date()}"
+        f"dataset {m.dataset_id} snapshot {m.snapshot_id}: {m.tables['bars'].rows} bars from "
+        f"{len(refs)} FinancialData series; holdout starts "
+        f"{ctx.store.holdout_start(m.dataset_id).date()}"
     )
     for line in ctx.store.card(m.dataset_id).limitations():
         console.print(f"  caveat: {line}")

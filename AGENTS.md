@@ -60,6 +60,21 @@ make worker       # start the background job worker
 
 `make check` is the definition of "it works" for ordinary changes. A change to anything under `stats/`, `backtest/`, `forecast/`, or the point-in-time data API also requires `make test-stats`. Report what the commands actually printed.
 
+## Market data
+
+Market data comes only from the FinancialData warehouse (`$FD_DATA_ROOT`,
+see ../FinancialData/docs/DATA_ACCESS.md). Never download market data in
+this project; if a series is missing, ask the owner to add it to
+FinancialData. The warehouse is read-only: never write, move or delete
+anything there. Read it with `fdata.bars.read_bars` (path dependency on
+../FinancialData), check the series' descriptor.md first, and report data
+problems to the owner instead of fixing them here.
+
+In quantlab only `quantlab.data.adapters.fdata` imports `fdata` (ADR 0015).
+quantlab's own Binance and Yahoo downloaders were removed on 2026-12-21; their
+datasets are continued from FinancialData in their original form. Do not add a
+downloader.
+
 ## Rules that are easy to break by accident
 
 - **All market data access in research code goes through the point-in-time API.** Nothing in an experiment reads Parquet files or DataFrames directly. This is how look-ahead is prevented structurally rather than by care.

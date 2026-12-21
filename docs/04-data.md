@@ -82,6 +82,19 @@ Choose adapters with the user (see open questions). Guidance:
 - **Before writing any adapter, read the source's current terms of use and API documentation.** Record the licence and any redistribution or automated-access restrictions in the data card. Do not scrape sites whose terms forbid it. Respect rate limits; cache raw responses.
 - **Vendor keys** come from the environment. Raw vendor responses are cached under the data directory and are not committed or redistributed.
 
+### FinancialData (ADR 0015)
+
+Market bars come from FinancialData, the owner's warehouse (`$FD_DATA_ROOT`, read-only; rules in `../FinancialData/docs/DATA_ACCESS.md`). Never download market data in quantlab; a missing series is requested from the owner, who adds it to FinancialData's `datasets.csv`. `quantlab.data.adapters.fdata` (the only module that may import `fdata`) reads a series with `fdata.bars.read_bars` and maps it into the `bars` schema:
+
+| quantlab | from FinancialData |
+|---|---|
+| `instrument_id` | `<source>:<symbol>`, e.g. `binance:BTCUSDT`, `yahoo:^GSPC` |
+| `event_time` | `close_time` (the bar's end; for daily exchange bars, one day after the session open) |
+| `knowledge_time` | `close_time` + 1 minute (binance, bybit, coinbase, kraken) or + 15 minutes (yahoo); assumed |
+| OHLCV | as traded, unchanged; bars quantlab's validation rejects stop the ingest unless excluded and listed |
+
+The manifest records each series, its bar count, first and last `close_time`, its `descriptor.md` hash and FinancialData's git commit; FinancialData's checks that are not `ok` go into the card. Splits and dividends (`fdata.events.read_events`) become `corporate_actions`: `value` is a split's ratio (new shares per old) or a dividend's amount as paid then; `ex_date` is the `close_time` of the first bar that opens at or after FinancialData's `ex_time` (the ex-date session's open, which is also the previous bar's `close_time`, so passing it through would land the action one bar early); `knowledge_time` is `ex_time`. **Holdouts follow the market, not the dataset.** A new fdata dataset's holdout starts no later than the earliest boundary of any real dataset carrying the same market (`quantlab.data.markets`: a crypto pair is its base asset, both assets for a crypto-quoted pair such as ETHBTC; anything else its symbol, so a derived `excess` dataset of `^IXIC` counts as `^IXIC`). `DataStore.write_snapshot(..., holdout_not_after=(boundary, reason))` applies it on the first snapshot only, never later than the rule's own boundary, and records `capped_by` in `lockbox.json`. Close substitutes that are different instruments (the S&P 500 and the French market factor) do not match. quantlab's own Binance and Yahoo downloaders were removed on 2026-12-21 after the parity report found their bars identical to FinancialData's. **Their datasets are continued, not replaced** (`fdata.continue_dataset`, `quantlab data fdata --dataset-id DATASET`): hypotheses are frozen on a dataset by name, so `binance_spot_1d` and `yahoo_index_daily` get new snapshots from the warehouse in their original form (instrument names; Binance: bar end + 1 minute; Yahoo: session date 21:00 UTC + 15 minutes). Each continuation keeps the stored rows exactly, adds only later bars, and writes nothing if any held bar differs or is missing in the warehouse, or the warehouse is behind; the holdout is untouched. Datasets with corporate actions are not continued (the retired Yahoo rule dated actions a day before the ex-date; FinancialData dates them from it).
+
 ## Synthetic generators
 
 In `data/synthetic/`, each producing datasets in the standard schemas with a seed and a ground-truth record:

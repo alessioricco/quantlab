@@ -64,22 +64,20 @@ uv run quantlab hypothesis report H-2026-0001 --out report.md
 
 ## Real data
 
-```bash
-uv run quantlab data binance --symbols BTCUSDT,ETHUSDT,SOLUSDT --start 2017-08-01
-```
+Market bars come from FinancialData, the owner's market-data warehouse (read-only, `FD_DATA_ROOT` in `.env`); quantlab never downloads them itself:
 
 ```bash
-uv run quantlab data yahoo --tickers SPY,TLT,GLD --start 2005-01-01
+uv run quantlab data fdata binance:BTCUSDT:1d binance:ETHUSDT:1d
 ```
 
-Both sources are free and both are biased: the instrument list is chosen today, so anything that died is missing, and publication times are assumed. The data card (`quantlab data card <dataset>`) says so, and every report repeats it. Two worked examples on these sources are in [`examples/`](examples) with their reports in [`reports/`](reports); both came out *inconclusive*, and the power estimate said they would before a single trial was spent.
+The free sources behind it are biased: the instrument list is chosen today, so anything that died is missing, and publication times are assumed. The data card (`quantlab data card <dataset>`) says so, and every report repeats it. Two worked examples on these sources are in [`examples/`](examples) with their reports in [`reports/`](reports); both came out *inconclusive*, and the power estimate said they would before a single trial was spent.
 
 ## What the commands do
 
 | Command | Purpose |
 |---|---|
 | `quantlab status` | Jobs, trial counts by family, holdout boundaries |
-| `quantlab data synth / binance / yahoo / list / card` | Create, ingest and describe datasets |
+| `quantlab data synth / fdata / french / shiller / excess / list / card` | Create, ingest and describe datasets |
 | `quantlab hypothesis validate / draft / register` | Write an idea down and freeze it |
 | `quantlab hypothesis power` | Smallest effect the registered test could detect, before spending a trial |
 | `quantlab hypothesis variant <id> spec.yaml` | Try a variant; each distinct one is counted, and the 21st stops to ask |

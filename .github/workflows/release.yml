@@ -26,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
-      - run: uv sync --frozen --extra yahoo --extra mcp --extra pdf
+      - run: uv sync --frozen --extra mcp --extra pdf
       - run: make check
 
   stats:
@@ -35,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
-      - run: uv sync --frozen --extra yahoo --extra mcp --extra pdf
+      - run: uv sync --frozen --extra mcp --extra pdf
       - run: make test-stats
 
   sandbox:
@@ -44,7 +44,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v10.4.2
-      - run: uv sync --frozen --extra yahoo --extra mcp --extra pdf
+      - run: uv sync --frozen --extra mcp --extra pdf
       - run: uv run python -m quantlab.sandbox.runner build
       - run: uv run pytest tests/sandbox
         env:
