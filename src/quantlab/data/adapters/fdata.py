@@ -166,7 +166,7 @@ def missing_message(ref: SeriesRef) -> str:
 
 def fdata_installed() -> bool:
     try:
-        import fdata  # noqa: F401  # pyright: ignore[reportUnusedImport]
+        import fdata  # noqa: F401  # pyright: ignore[reportUnusedImport, reportMissingImports]
     except ImportError:
         return False
     return True
@@ -184,7 +184,7 @@ class Warehouse:
             )
 
     def _dir(self, ref: SeriesRef) -> Path:
-        from fdata.store import StoreError, series_dir
+        from fdata.store import StoreError, series_dir  # pyright: ignore[reportMissingImports]
 
         try:
             return series_dir(self.root, ref.source, ref.symbol, ref.tf)
@@ -192,13 +192,13 @@ class Warehouse:
             raise FdataError(f"{ref.label}: {exc}") from None
 
     def available(self) -> list[SeriesRef]:
-        from fdata.build import iter_series
+        from fdata.build import iter_series  # pyright: ignore[reportMissingImports]
 
         return [SeriesRef(s, sym, tf) for s, sym, tf in iter_series(self.root)]
 
     def read(self, ref: SeriesRef) -> FdSeries:
-        from fdata.bars import read_bars
-        from fdata.events import read_events
+        from fdata.bars import read_bars  # pyright: ignore[reportMissingImports]
+        from fdata.events import read_events  # pyright: ignore[reportMissingImports]
 
         sdir = self._dir(ref)
         if not sdir.is_dir():
@@ -209,9 +209,12 @@ class Warehouse:
         return FdSeries(bars, desc.read_text() if desc.is_file() else None, events)
 
     def provenance(self) -> dict[str, Any]:
-        import fdata
+        import fdata  # pyright: ignore[reportMissingImports]
 
-        repo = Path(fdata.__file__).resolve().parents[2]
+        where: str | None = getattr(fdata, "__file__", None)
+        if where is None:
+            return {"commit": None, "dirty": None}
+        repo = Path(where).resolve().parents[2]
         return {"commit": _git(repo, "rev-parse", "HEAD"), "dirty": _dirty(repo)}
 
 
