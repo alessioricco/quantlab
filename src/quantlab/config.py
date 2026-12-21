@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     holdout_max_years: float = Field(default=5.0, gt=0)
     target_power: float = Field(default=0.80, gt=0, lt=1)
 
+    # FinancialData's warehouse (ADR 0015): read-only, named without the QUANTLAB_ prefix
+    # because every project that reads the warehouse uses the same variable.
+    fd_data_root: Path | None = Field(default=None, validation_alias="FD_DATA_ROOT")
+
     @property
     def meta_path(self) -> Path:
         return self.home / "meta.sqlite"
