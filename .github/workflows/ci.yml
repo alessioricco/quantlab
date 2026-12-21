@@ -4,6 +4,11 @@ on:
   pull_request:
   workflow_dispatch:
 
+# FinancialData (extra fdata) is a path dependency on ../FinancialData, which CI does not
+# have: install and run from the lock as it stands, never re-resolving it (ADR 0015).
+env:
+  UV_FROZEN: "1"
+
 jobs:
   check:
     runs-on: ubuntu-latest
