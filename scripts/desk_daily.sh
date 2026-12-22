@@ -311,7 +311,9 @@ send_digest() {  # one message summarising every answer of this run
     else
       set --
     fi
-    if ! "$QL" data "$source" "$@" < /dev/null; then
+    # In the repository: the CLI reads .env (the warehouse path, FD_DATA_ROOT) from the
+    # working directory, and systemd and launchd start this script in the home folder.
+    if ! (cd "$REPO" && "$QL" data "$source" "$@" < /dev/null); then
       problem "refresh of $entry failed"
       refreshed=0
     fi

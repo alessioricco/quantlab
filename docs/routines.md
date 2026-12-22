@@ -105,7 +105,7 @@ less .quantlab/logs/desk-equities-$(date -u +%Y%m%d).log
 ```
 
 - **Exit 0** means every step worked.
-- **The data to refresh** is a space-separated list of `source:dataset` entries, each run as `quantlab data SOURCE --dataset-id DATASET`: `fdata:binance_spot_1d` (the default) refreshes a dataset from FinancialData, `excess:nasdaq_excess_daily` rebuilds a derived one. Refresh FinancialData itself first (its own sync); quantlab never downloads market data.
+- **The data to refresh** is a space-separated list of `source:dataset` entries, each run as `quantlab data SOURCE --dataset-id DATASET`: `fdata:binance_spot_1d` (the default) refreshes a dataset from FinancialData, `excess:nasdaq_excess_daily` rebuilds a derived one. Refresh FinancialData itself first (its own sync); quantlab never downloads market data. Each refresh runs in the repository folder, so the repository's `.env` (with `FD_DATA_ROOT`) applies even though the scheduler starts the routine elsewhere.
 - **Runs that do nothing:** the routine works once per UTC day, so a second run that day does nothing. Set `QUANTLAB_DESK_FORCE=1` to force it. A forced run makes another live forecast from the same data, and the track record counts it once.
 
 ### 5. Schedule it

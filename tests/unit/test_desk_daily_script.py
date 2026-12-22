@@ -13,6 +13,7 @@ SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "desk_daily.sh"
 
 FAKE = """#!/bin/bash
 echo "$*" >> "$CALLS"
+echo "$PWD" >> "$CALLS.pwd"
 if IFS= read -r line; then echo "STDIN:$line" >> "$CALLS"; fi
 case "$*" in *broken*|*H-2026-0999*) exit 1 ;; esac
 if [ "$1" = ask ]; then  # like quantlab ask: one report folder per answer
@@ -82,7 +83,9 @@ def run(
         "CALLS": str(calls),
         **(extra_env or {}),
     }
-    res = subprocess.run([str(SCRIPT)], env=env, input="y\n", text=True, timeout=60, check=False)
+    res = subprocess.run(  # started outside the repository, as systemd and launchd do
+        [str(SCRIPT)], env=env, input="y\n", text=True, timeout=60, check=False, cwd=tmp_path
+    )
     log = "".join(p.read_text() for p in sorted((home / "logs").glob("desk-daily-*.log")))
     lines = calls.read_text().splitlines() if calls.exists() else []
     return res.returncode, lines, log
@@ -99,6 +102,17 @@ def test_refreshes_then_asks_each_question_without_input(tmp_path: Path) -> None
         "ask SPY volatility next week --no-model",
     ]  # no STDIN lines: nothing can answer a registration prompt
     assert "== done (status 0)" in log
+
+
+def test_refreshes_run_in_the_repository_so_its_env_is_read(tmp_path: Path) -> None:
+    # The CLI reads .env from the working directory, and systemd starts the routine in the
+    # home folder: without this the warehouse path (FD_DATA_ROOT) in .env is never seen.
+    code, _, log = run(
+        tmp_path, "BTC next week?", refresh="fdata:binance_spot_1d fdata:yahoo_index_daily"
+    )
+    assert code == 0, log
+    pwds = (tmp_path / "calls.txt.pwd").read_text().splitlines()
+    assert pwds[:2] == [str(SCRIPT.parents[1])] * 2
 
 
 def test_failures_are_logged_and_reported(tmp_path: Path) -> None:
