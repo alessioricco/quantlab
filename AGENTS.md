@@ -42,6 +42,23 @@ This file is the entry point. The design lives in `docs/`.
 - **External facts drift.** Model Context Protocol details, model provider APIs, local runtime APIs, and data vendor terms in these docs were checked in December 2026. Re-check the official documentation before implementing each integration, and update the doc in the same commit if it has moved.
 - **Ask the user** before choosing a paid data vendor, sending their data to a hosted model, downloading multi-gigabyte model files, or anything in `docs/11-open-questions.md` that affects results. Otherwise choose the simpler option, note it, and continue.
 
+## Where (owner, 2026-12-24)
+
+Everything runs on turing (`ssh dgx`), and development happens there too: the owner
+edits through VS Code Remote-SSH and Claude Code runs on turing in the same folder.
+Every project lives under `~/Zettabyte` (backed up nightly).
+
+| Folder on turing | What it is |
+|---|---|
+| `~/Zettabyte/quantlab-dev` | development: edit, test and commit here; `my-research/` lives here; no `.env` and no store of its own (tests use temporary ones; the CLI here would start an empty `~/.quantlab`, so use production for real work) |
+| `~/Zettabyte/quantlab` | production: the desk routine, the MCP server and the one store (`.quantlab/`) run from here; only `git pull`, never an edit or a commit |
+
+Research on the real store goes through production: its MCP server, or on turing
+`cd ~/Zettabyte/quantlab && .venv/bin/quantlab ...` (from another machine, `scripts/ql`).
+Deploy = push, then pull in production (and `uv sync` with its extras when the lock
+changed, then restart `quantlab-mcp`), only when the owner asks. The Mac checkout
+(`~/Documents/GitHub/quantlab`) is retired for work.
+
 ## Commands
 
 Created in milestone M0:
