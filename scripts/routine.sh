@@ -71,6 +71,8 @@ launchd_install() { # name at refresh
   <array>
     <string>$(xml "$REPO/scripts/desk_daily.sh")</string>
   </array>
+  <key>WorkingDirectory</key>
+  <string>$(xml "$REPO")</string>
   <key>EnvironmentVariables</key>
   <dict>
     <key>QUANTLAB_HOME</key>
@@ -148,6 +150,8 @@ Environment="QUANTLAB_HOME=$QHOME"
 Environment="QUANTLAB_DESK_ROUTINE=$name"
 Environment="QUANTLAB_DESK_REFRESH=$refresh"
 Environment="QUANTLAB_DESK_NOT_BEFORE=$at"
+# In the repository: quantlab reads .env (models, FD_DATA_ROOT) from the working folder.
+WorkingDirectory=$REPO
 ExecStart="$REPO/scripts/desk_daily.sh"
 EOF
   cat > "$UNITS/$u.timer" << EOF

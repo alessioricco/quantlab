@@ -53,6 +53,7 @@ All notable changes are recorded here, newest first, grouped by what they mean f
 
 ### Fixed
 
+- The routine and MCP services start in the repository folder (`WorkingDirectory`, launchd too), so they read its `.env`: the MCP server on a server had been running without the local-model settings and `FD_DATA_ROOT` written there. Reinstall them (`scripts/routine.sh install ...`, `scripts/mcp_service.sh install`) to apply.
 - An empty `FD_DATA_ROOT=` in `.env` (a machine without the warehouse) now counts as not set; it used to point `data fdata` at the current folder.
 - The scheduled desk routine's FinancialData refreshes now run in the repository folder, so they read `FD_DATA_ROOT` from its `.env`; started by systemd in the home folder they failed with "FD_DATA_ROOT is not set" (first seen on 2026-12-22).
 - `family_summary` says whether its count is of real or synthetic trials (`synthetic`), gives the other count (`other_data_trials`), and adds a note when its count is 0 but the other is not. In a qwen4 eval round the agent asked for the real-data count of a synthetic family and reported 0 trials.

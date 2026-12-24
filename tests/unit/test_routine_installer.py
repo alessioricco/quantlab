@@ -61,6 +61,7 @@ def test_install_writes_a_launch_agent_and_loads_it(tmp_path: Path) -> None:
     assert code == 0, out
     plist = tmp_path / "agents" / "com.quantlab.desk-equities.plist"
     spec = plistlib.loads(plist.read_bytes())
+    assert spec["WorkingDirectory"] == str(REPO)  # so the repository's .env is read
     assert spec["Label"] == "com.quantlab.desk-equities"
     assert spec["ProgramArguments"] == [str(REPO / "scripts" / "desk_daily.sh")]
     assert spec["EnvironmentVariables"] == {
@@ -198,6 +199,7 @@ def test_systemd_install_writes_a_service_and_an_hourly_persistent_timer(tmp_pat
         in service
     )
     assert 'Environment="QUANTLAB_DESK_NOT_BEFORE=07:05"' in service
+    assert f"WorkingDirectory={REPO}\n" in service  # so the repository's .env is read
     # Every hour at :05; the script does nothing before 07:05 or once the day is done.
     # Persistent: a start missed while the machine was off happens at the next boot.
     assert "OnCalendar=*-*-* *:05:00" in timer

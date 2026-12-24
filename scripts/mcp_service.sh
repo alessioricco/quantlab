@@ -63,6 +63,8 @@ Description=quantlab MCP server (127.0.0.1:$port)
 [Service]
 EnvironmentFile=$env_file
 Environment="QUANTLAB_HOME=$QHOME"
+# In the repository: quantlab reads .env (models, FD_DATA_ROOT) from the working folder.
+WorkingDirectory=$REPO
 ExecStart="$REPO/.venv/bin/quantlab" mcp --http --port $port
 Restart=on-failure
 

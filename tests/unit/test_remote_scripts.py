@@ -67,6 +67,8 @@ def test_mcp_service_installs_on_loopback_with_a_private_token(tmp_path: Path) -
     assert f"EnvironmentFile={env_file}\n" in unit
     assert f'Environment="QUANTLAB_HOME={tmp_path / "home"}"' in unit
     assert f'ExecStart="{REPO / ".venv" / "bin" / "quantlab"}" mcp --http --port 8799' in unit
+    # Started in the repository, so the server reads its .env (models, FD_DATA_ROOT).
+    assert f"WorkingDirectory={REPO}\n" in unit
     assert "--host" not in unit  # the default, 127.0.0.1: reached through an SSH tunnel
     assert "Restart=on-failure" in unit
     assert calls == [
