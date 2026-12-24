@@ -53,6 +53,7 @@ All notable changes are recorded here, newest first, grouped by what they mean f
 
 ### Fixed
 
+- An empty `FD_DATA_ROOT=` in `.env` (a machine without the warehouse) now counts as not set; it used to point `data fdata` at the current folder.
 - The scheduled desk routine's FinancialData refreshes now run in the repository folder, so they read `FD_DATA_ROOT` from its `.env`; started by systemd in the home folder they failed with "FD_DATA_ROOT is not set" (first seen on 2026-12-22).
 - `family_summary` says whether its count is of real or synthetic trials (`synthetic`), gives the other count (`other_data_trials`), and adds a note when its count is 0 but the other is not. In a qwen4 eval round the agent asked for the real-data count of a synthetic family and reported 0 trials.
 - **`quantlab data yahoo` refreshes keep a dataset's history.** Without `--start`, a refresh now starts where the dataset starts, not at 2005-01-01; refreshing a 1971 index from 2005 had dropped 34 years from its newest snapshot (older snapshots and the hypotheses pinned to them were unaffected).

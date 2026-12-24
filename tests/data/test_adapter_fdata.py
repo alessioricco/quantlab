@@ -457,6 +457,26 @@ def _quantlab_bars() -> pl.DataFrame:
 # --------------------------------------------------------------------------- CLI
 
 
+@pytest.mark.parametrize("value", ["", "   "])
+def test_an_empty_warehouse_setting_means_not_set(
+    value: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A machine that does not read the warehouse (development on the Mac, with the data
+    # on the server) leaves FD_DATA_ROOT= empty; that must not become the current folder.
+    from typer.testing import CliRunner
+
+    from quantlab.config import Settings
+    from quantlab.entrypoints.cli import app
+
+    monkeypatch.setenv("QUANTLAB_HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("FD_DATA_ROOT", value)
+    monkeypatch.chdir(tmp_path)
+    assert Settings().fd_data_root is None
+    res = CliRunner().invoke(app, ["data", "fdata", "binance:BTCUSDT:1d"])
+    assert res.exit_code != 0
+    assert "FD_DATA_ROOT is not set" in res.output
+
+
 def test_cli_ingests_refreshes_and_explains_a_missing_root(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

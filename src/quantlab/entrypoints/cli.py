@@ -194,7 +194,8 @@ def data_fdata(
         root = ctx.settings.fd_data_root
         if root is None:
             raise _fail(
-                "FD_DATA_ROOT is not set: put the warehouse path in .env (ask the owner for it)"
+                "FD_DATA_ROOT is not set: put the warehouse path in .env (ask the owner for it);"
+                " where it is left empty on purpose, run this on the server that holds it"
             )
         continuing = (
             not series and dataset_id is not None and fdata.continuable(ctx.store, dataset_id)

@@ -6,7 +6,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -30,6 +30,15 @@ class Settings(BaseSettings):
     # FinancialData's warehouse (ADR 0015): read-only, named without the QUANTLAB_ prefix
     # because every project that reads the warehouse uses the same variable.
     fd_data_root: Path | None = Field(default=None, validation_alias="FD_DATA_ROOT")
+
+    @field_validator("fd_data_root", mode="before")
+    @classmethod
+    def _empty_root_is_unset(cls, value: object) -> object:
+        # FD_DATA_ROOT= (empty) marks a machine that does not read the warehouse; it must
+        # not become Path("."), the current folder.
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     @property
     def meta_path(self) -> Path:
