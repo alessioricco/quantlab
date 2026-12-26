@@ -74,8 +74,14 @@
 #                                      the API key; must be readable only by you
 # The digest is sent formatted (Telegram HTML, from the summary's Markdown); if Telegram
 # refuses the formatting, the same text goes out as plain text.
+# After the summary, code adds how past forecasts did: per question, the newest forecast
+# whose outcome is known beside what happened (digest format only).
 # Keep it private (chmod 600). The token is passed to curl on stdin, never on its
 # command line, and never written to the log.
+#
+# Storage: when FD_DATA_ROOT is set (.env), each run's report folders and message are also
+# copied to $FD_DATA_ROOT/spaces/quantlab/desk/NAME/ (scripts/desk_archive.py), the one
+# place in the FinancialData warehouse quantlab may write.
 set -u
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 export QUANTLAB_HOME="${QUANTLAB_HOME:-$REPO/.quantlab}"
@@ -262,12 +268,13 @@ tg_send() {  # $1: a file holding the message (plain text)
 
 answer_folders() { ls -1 "$DESK" 2>/dev/null; }
 ANSWERS="$(mktemp "${TMPDIR:-/tmp}/desk-answers.XXXXXX")"
-trap 'rm -f "$PROBLEMS" "$ANSWERS"' EXIT
+MESSAGE="$(mktemp "${TMPDIR:-/tmp}/desk-message.XXXXXX")"  # the digest, to be stored
+trap 'rm -f "$PROBLEMS" "$ANSWERS" "$MESSAGE"' EXIT
 
 send_answer() {  # $1: a report folder; one message with that answer
   local text
   text="$(mktemp "${TMPDIR:-/tmp}/desk-text.XXXXXX")"
-  { printf '%s%s\n\n' "$TAG" "$2"; sed 's/\*\*//g' "$1/answer.md"; } > "$text"
+  { printf '%squantlab: %s\n\n' "$TAG" "$2"; sed 's/\*\*//g' "$1/answer.md"; } > "$text"
   tg_send "$text" < /dev/null
   rm -f "$text"
 }
@@ -280,10 +287,11 @@ send_digest() {  # one message summarising every answer of this run
   err="$(mktemp "${TMPDIR:-/tmp}/desk-digest-err.XXXXXX")"
   html="$(mktemp "${TMPDIR:-/tmp}/desk-digest-html.XXXXXX")"
   # The key reaches the helper in its environment only: not argv, not the log.
-  if ANTHROPIC_API_KEY="$CLAUDE_KEY" "$PY" "$REPO/scripts/desk_digest.py" \
+  if (cd "$REPO" && ANTHROPIC_API_KEY="$CLAUDE_KEY" exec "$PY" scripts/desk_digest.py --look-back \
     --model "$DIGEST_MODEL" --url "$DIGEST_URL" ${claude[@]+"${claude[@]}"} --html-out "$html" \
-    "${folders[@]}" > "$out" 2> "$err" < /dev/null; then
+    "${folders[@]}") > "$out" 2> "$err" < /dev/null; then
     cat "$err"
+    cat "$out" > "$MESSAGE"
     { printf '%s' "$TAG"; cat "$html"; } > "$html.tagged"
     if tg_post "$html.tagged" HTML; then
       echo "-- telegram: sent"
@@ -298,6 +306,19 @@ send_digest() {  # one message summarising every answer of this run
   fi
   rm -f "$out" "$out.tagged" "$err" "$html" "$html.tagged"
   CLAUDE_KEY=""
+}
+
+store_run() {  # copy this run's reports and message to quantlab's space in the warehouse
+  local out folders=() message=()
+  while IFS= read -r line; do folders+=("${line%%$'\t'*}"); done < "$ANSWERS"
+  [ -s "$MESSAGE" ] && message=(--message "$MESSAGE")
+  # In the repository, so FD_DATA_ROOT is read from .env.
+  if out="$(cd "$REPO" && "$PY" scripts/desk_archive.py --routine "$ROUTINE" \
+    ${message[@]+"${message[@]}"} "${folders[@]}" 2>&1 < /dev/null)"; then
+    echo "-- $out"
+  else
+    problem "reports not stored: $(printf '%s' "$out" | tail -1)"
+  fi
 }
 
 {
@@ -338,9 +359,8 @@ send_digest() {  # one message summarising every answer of this run
         if ! printf '%s\n' "$before" | grep -qxF "$folder" && [ -f "$DESK/$folder/answer.md" ]; then
           if [ "$TG_FORMAT" = each ]; then
             send_answer "$DESK/$folder" "$question"
-          else
-            printf '%s\t%s\n' "$DESK/$folder" "$question" >> "$ANSWERS"
           fi
+          printf '%s\t%s\n' "$DESK/$folder" "$question" >> "$ANSWERS"
         fi
       done
     done < "$QUESTIONS"
@@ -371,8 +391,11 @@ send_digest() {  # one message summarising every answer of this run
       done < "$SIGNALS"
     fi
   fi
-  if [ -s "$ANSWERS" ] && [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT" ]; then
-    send_digest
+  if [ -s "$ANSWERS" ]; then
+    if [ "$TG_FORMAT" = digest ] && [ -n "$TG_TOKEN" ] && [ -n "$TG_CHAT" ]; then
+      send_digest
+    fi
+    store_run
   fi
   if [ "$refreshed" = 1 ] && [ -f "$QUESTIONS" ]; then
     date -u +%Y-%m-%dT%H:%M:%SZ > "$DONE"

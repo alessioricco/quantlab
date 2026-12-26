@@ -450,6 +450,8 @@ def track_record(
                     }
                 if matured:
                     assert row is not None
+                    done = from_us(int(panel.times[row + exp.horizon]))
+                    item["outcome_on"] = done.date().isoformat()
                     prev = last_member.get(inst)
                     independent = prev is None or row - prev >= exp.horizon
                     if independent:

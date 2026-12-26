@@ -94,8 +94,24 @@ After the shadow forecasts, each gets a live signal (`quantlab hypothesis signal
     zsh -ic 'printf "%s\n" "$ANTHROPIC_API_KEY"' | ssh SERVER 'umask 077; cat > ~/Zettabyte/quantlab/.quantlab/desk/anthropic.key'
     ```
   - **When Claude is used:** only when the local model can't be reached. A local summary that fails the figure check goes to code, not to Claude. Claude's summary gets the same check.
+- **How past forecasts did:** after the summary, one line per question compares the newest forecast whose outcome is known with what happened: last day, last week, last month, by the question's horizon.
+  - Range questions show the 80% range, the close, whether it was inside, and how many ranges held so far. Only forecasts whose outcomes do not overlap are counted, and about 80% should hold. With fewer than 30 of them the count says little about calibration.
+  - Volatility questions show the forecast and the realised volatility.
+  - Until a first outcome is known, the line says when it is due. Code writes these lines; no model sees them. `TELEGRAM_FORMAT=each` leaves them out.
 - **The trust details** (verdicts, intervals, data caveats) are in the report folders, which the message names.
 - **Nothing is sent without the file.**
+
+### Where the reports are stored
+
+The report folders stay in `$QUANTLAB_HOME/desk/`. When `FD_DATA_ROOT` is set (`.env`), each run is also copied to quantlab's own space in the FinancialData warehouse, where every project can read it:
+
+```
+$FD_DATA_ROOT/spaces/quantlab/desk/NAME/2026-12-27T070130Z/
+    message.md      the message sent, with how past forecasts did
+    answers/...     each answer's report folder
+```
+
+Each run gets a new folder, never changed. This works without Telegram too (then there is no `message.md`). If storing fails, the message is still sent and the problem is reported.
 
 ### 4. Try it by hand
 

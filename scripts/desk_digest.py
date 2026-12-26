@@ -3,7 +3,7 @@
 """One Telegram message summarising a routine's answers (used by scripts/desk_daily.sh).
 
     .venv/bin/python scripts/desk_digest.py [--model NAME [--url URL]]
-        [--claude-model claude-opus-5-5] [--html-out FILE] FOLDER...
+        [--claude-model claude-opus-5-5] [--look-back] [--html-out FILE] FOLDER...
 
 Each FOLDER is a desk report folder (its answer.json). The message, in Markdown, is a
 header and a footer written by code (asset, date, where the report files are) around an
@@ -18,6 +18,10 @@ A model's summary is used only if it passes quantlab's grounding check: every fi
 appears in that day's answers, verdict words match the computed verdicts, and
 forecasting wording ("will reach", "should reach") is refused. A local summary that
 fails the check goes to code, not to Claude.
+
+With ``--look-back``, a section after the summary sets each question's newest forecast
+whose outcome is known (last day, last week, last month) beside what happened. Code
+writes it from the recorded live forecasts; no model sees or words it.
 
 Markdown goes to stdout; ``--html-out`` also writes it rendered for Telegram's HTML
 parse mode. One line saying who wrote the summary goes to stderr. The trust details
@@ -39,6 +43,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from quantlab.agent import grounding
+from quantlab.research.lookback import LookBack
 
 Writer = Callable[[str, str], str]  # (system prompt, user prompt) -> Markdown text
 Post = Callable[[str, dict[str, Any]], str]
@@ -190,8 +195,8 @@ def _header(answers: Sequence[dict[str, Any]]) -> str:
                 break
         if name and name not in assets:
             assets.append(name)
-    who = "/".join(assets) if assets else "quantlab"
-    return f"**{who} desk, {datetime.now(UTC).date().isoformat()}**"
+    who = f"{'/'.join(assets)} desk" if assets else "desk"
+    return f"**quantlab: {who}, {datetime.now(UTC).date().isoformat()}**"
 
 
 def _footer(answers: Sequence[dict[str, Any]]) -> str:
@@ -202,6 +207,64 @@ def _footer(answers: Sequence[dict[str, Any]]) -> str:
         + (f" (live forecasts {lives})" if lives else "")
         + ". Research estimates from past data, not investment advice."
     )
+
+
+# --------------------------------------------------------------------------- look back
+
+_PERIODS = {1: "Last day", 7: "Last week", 30: "Last month"}
+
+
+def look_back_line(days: int, back: LookBack) -> str:
+    """One question's newest known outcome beside its forecast, in fixed words."""
+    label = _PERIODS.get(days, f"Last {days} days")
+    if back.kind == "volatility":
+        label += ", volatility"
+    f = back.latest
+    if f is None:
+        due = f"; the first is due about {back.first_due}" if back.first_due else ""
+        return f"- **{label}**: no outcome yet{due}."
+    head = f"- **{label}** ({f.made_from} to {f.outcome_on}): forecast "
+    if f.forecast_volatility is not None and f.realised_volatility is not None:
+        was, said = f"{f.realised_volatility:.1%}", f"{f.forecast_volatility:.1%}"
+        side = "higher" if f.realised_volatility > f.forecast_volatility else "lower"
+        return head + f"{said} a year; it was {was}, {'the same' if was == said else side}."
+    assert f.low is not None
+    assert f.high is not None
+    assert f.outcome_price is not None
+    if f.inside:
+        where = "inside"
+    else:
+        where = "below the range" if f.outcome_price < f.low else "above the range"
+    return head + (
+        f"range {_price(f.low)} to {_price(f.high)}; closed at {_price(f.outcome_price)}, "
+        f"{where}. So far {back.n_inside} of {back.n} inside (80% expected)."
+    )
+
+
+def _price(x: float) -> str:
+    return f"{x:,.0f}" if abs(x) >= 1000 else f"{x:,.4g}"
+
+
+def look_back_lines(answers: Sequence[dict[str, Any]]) -> tuple[list[str], list[str]]:
+    """``(lines, problems)``. A look-back that cannot be read is said in the message and
+    never stops it."""
+    from quantlab.config import get_settings
+    from quantlab.research.context import ResearchContext
+    from quantlab.research.lookback import look_back
+
+    lines: list[str] = []
+    problems: list[str] = []
+    ctx: ResearchContext | None = None
+    for a in answers:
+        try:
+            ctx = ctx or ResearchContext.open(get_settings())
+            back = look_back(ctx, a["hypothesis_id"], a["instrument"], a["model_used"])
+            lines.append(look_back_line(int(a["question"]["horizon_days"]), back))
+        except Exception as exc:
+            problems.append(f"{a.get('hypothesis_id')}: {type(exc).__name__}: {exc}")
+    if problems:
+        lines.append(f"- {len(problems)} of {len(answers)} could not be read; see the log.")
+    return lines, problems
 
 
 # --------------------------------------------------------------------------- compose
@@ -226,7 +289,11 @@ def _try(
 
 
 def compose(
-    folders: Sequence[Path], *, local: Writer | None, claude: Writer | None
+    folders: Sequence[Path],
+    *,
+    local: Writer | None,
+    claude: Writer | None,
+    look_back: Sequence[str] = (),
 ) -> tuple[str, str]:
     """``(Markdown message, who wrote the summary)``."""
     answers = load(folders)
@@ -257,10 +324,13 @@ def compose(
                 else:
                     how = f"code ({why}; Claude failed: {cdown})"
     body = summary or code_summary(answers)
-    msg = f"{_header(answers)}\n\n{body}\n\n{_footer(answers)}"
+    tail = _footer(answers)
+    if look_back:
+        tail = "**How past forecasts did**\n" + "\n".join(look_back) + f"\n\n{tail}"
+    msg = f"{_header(answers)}\n\n{body}\n\n{tail}"
     if len(msg) > LIMIT:
-        cut = LIMIT - len(_footer(answers)) - len(_header(answers)) - 20
-        msg = f"{_header(answers)}\n\n{body[:cut].rstrip()}\n(cut)\n\n{_footer(answers)}"
+        cut = LIMIT - len(tail) - len(_header(answers)) - 20
+        msg = f"{_header(answers)}\n\n{body[:cut].rstrip()}\n(cut)\n\n{tail}"
     return msg, how
 
 
@@ -299,6 +369,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--claude-model", default="", help="Claude fallback, e.g. claude-opus-5-5 (needs ANTHROPIC_API_KEY)"
     )
+    parser.add_argument(
+        "--look-back", action="store_true", help="add how past forecasts did (reads the record)"
+    )
     parser.add_argument("--html-out", type=Path, help="also write the message as Telegram HTML")
     parser.add_argument("folders", nargs="*", type=Path)
     args = parser.parse_args(argv)
@@ -318,7 +391,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         else:
             print("digest: Claude fallback off: no ANTHROPIC_API_KEY", file=sys.stderr)
     try:
-        msg, how = compose(args.folders, local=local, claude=claude)
+        lines: list[str] = []
+        if args.look_back:
+            lines, problems = look_back_lines(load(args.folders))
+            for p in problems:
+                print(f"look-back: {p}", file=sys.stderr)
+        msg, how = compose(args.folders, local=local, claude=claude, look_back=lines)
     except (OSError, ValueError, KeyError) as exc:
         print(f"desk_digest.py: {exc}", file=sys.stderr)
         return 1

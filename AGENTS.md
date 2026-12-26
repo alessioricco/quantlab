@@ -83,7 +83,10 @@ Market data comes only from the FinancialData warehouse (`$FD_DATA_ROOT`,
 see ../FinancialData/docs/DATA_ACCESS.md). Never download market data in
 this project; if a series is missing, ask the owner to add it to
 FinancialData. The warehouse is read-only: never write, move or delete
-anything there. Read it with `fdata.bars.read_bars` (path dependency on
+anything there, except in this project's own space,
+`$FD_DATA_ROOT/spaces/quantlab/`, for outputs meant for every actor (never
+copies of market data). The daily routine stores its reports there
+(`scripts/desk_archive.py`). Read it with `fdata.bars.read_bars` (path dependency on
 ../FinancialData), check the series' descriptor.md first, and report data
 problems to the owner instead of fixing them here.
 

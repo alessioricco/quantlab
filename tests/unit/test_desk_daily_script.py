@@ -81,6 +81,7 @@ def run(
         "QUANTLAB_BIN": str(fake),
         "QUANTLAB_DESK_REFRESH": refresh,
         "CALLS": str(calls),
+        "FD_DATA_ROOT": "",  # never the real warehouse, whatever the machine's settings
         **(extra_env or {}),
     }
     res = subprocess.run(  # started outside the repository, as systemd and launchd do
@@ -212,6 +213,7 @@ def test_each_answer_is_sent_to_telegram_and_the_token_stays_secret(tmp_path: Pa
     assert len(sent) == 2
     first, second = sent
     assert "chat_id=-100123" in first
+    assert "text=quantlab: BTC tomorrow" in first  # says where it comes from
     assert "Answer to: BTC tomorrow" in first
     assert "The middle 80% runs" in first
     assert "Answer to: BTC in a week" in second
@@ -411,7 +413,7 @@ def test_the_digest_is_sent_formatted_and_plain_if_telegram_refuses_the_format(
     assert code == 0, log
     (msg,) = _sent(tmp_path)
     assert "parse_mode=HTML" in msg
-    assert "<b>BTC desk" in msg
+    assert "<b>quantlab: BTC desk" in msg
     # If Telegram rejects the formatting, the same text goes out unformatted.
     _conf(tmp_path / "plain", f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=42\n")
     code, _, log = run(tmp_path / "plain", "BTC tomorrow\n", extra_env={"TG_REJECT_HTML": "1"})
@@ -464,7 +466,9 @@ def test_the_claude_fallback_gets_the_key_only_when_enabled_and_private(tmp_path
     )
     code, _, log = run(tmp_path, "BTC tomorrow\n", extra_env={**env, "QUANTLAB_DESK_FORCE": "1"})
     assert code == 0, log
-    last = (tmp_path / "py.txt").read_text().split("ARGS:")[-1]
+    last, storing = (tmp_path / "py.txt").read_text().split("ARGS:")[-2:]
+    assert "desk_archive.py" in storing
+    assert "KEY:set" not in storing  # only the digest gets the key
     assert "--claude-model claude-opus-5-5" in last
     assert "KEY:set" in last
     assert KEY not in last
@@ -573,3 +577,56 @@ def test_a_bad_or_failing_signal_line_is_a_problem(tmp_path: Path) -> None:
     assert calls[-1] == "hypothesis signal H-2026-0999"
     assert "not a hypothesis ID" in log
     assert "live signal of H-2026-0999 failed" in log
+
+
+def _stored(root: Path, routine: str = "daily") -> list[Path]:
+    return sorted((root / "spaces" / "quantlab" / "desk" / routine).glob("*"))
+
+
+def test_each_run_is_stored_in_quantlabs_own_warehouse_space(tmp_path: Path) -> None:
+    root = tmp_path / "warehouse"
+    (root / "spaces" / "cimento").mkdir(parents=True)
+    _conf(tmp_path, f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=42\n")
+    env = {"FD_DATA_ROOT": str(root)}
+    code, _, log = run(tmp_path, "BTC tomorrow\nBTC in a week\n", extra_env=env)
+    assert code == 0, log
+    (stored,) = _stored(root)
+    message = (stored / "message.md").read_text()
+    assert message.startswith("**quantlab: BTC desk")
+    assert "How past forecasts did" in message
+    assert len(list(stored.glob("answers/*/answer.md"))) == 2
+    assert len(list(stored.glob("answers/*/answer.json"))) == 2
+    assert "quantlab is the only writer" in (root / "spaces/quantlab/README.md").read_text()
+    # Nothing else in the warehouse was touched, and no secret was copied.
+    assert sorted(p.name for p in root.iterdir()) == ["spaces"]
+    assert list((root / "spaces" / "cimento").iterdir()) == []
+    assert all(TOKEN not in p.read_text() for p in root.rglob("*") if p.is_file())
+
+
+def test_reports_are_stored_without_telegram_too(tmp_path: Path) -> None:
+    root = tmp_path / "warehouse"
+    (root / "spaces").mkdir(parents=True)
+    code, _, log = run(tmp_path, "BTC tomorrow\n", extra_env={"FD_DATA_ROOT": str(root)})
+    assert code == 0, log
+    (stored,) = _stored(root)
+    assert not (stored / "message.md").exists()
+    assert len(list(stored.glob("answers/*/answer.md"))) == 1
+
+
+def test_a_store_that_fails_is_a_problem_but_the_message_is_sent(tmp_path: Path) -> None:
+    # A folder without spaces/ is not the warehouse (a mirror, a wrong path): not written.
+    root = tmp_path / "mirror"
+    root.mkdir()
+    _conf(tmp_path, f"TELEGRAM_BOT_TOKEN={TOKEN}\nTELEGRAM_CHAT_ID=42\n")
+    code, _, log = run(tmp_path, "BTC tomorrow\n", extra_env={"FD_DATA_ROOT": str(root)})
+    assert code == 1
+    assert "reports not stored" in log
+    assert "marked done" in log
+    assert list(root.iterdir()) == []
+    assert "quantlab: BTC desk" in _sent(tmp_path)[0]
+
+
+def test_without_a_warehouse_nothing_is_stored_and_the_log_says_so(tmp_path: Path) -> None:
+    code, _, log = run(tmp_path, "BTC tomorrow\n")
+    assert code == 0, log
+    assert "not stored: FD_DATA_ROOT is not set" in log

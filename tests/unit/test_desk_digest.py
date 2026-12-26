@@ -105,7 +105,7 @@ def test_a_grounded_local_summary_is_used_in_markdown(folders: list[Path]) -> No
     msg, how = _compose(folders, local=local)
     assert how == "local model (figures checked)"
     assert GOOD in msg
-    assert msg.startswith("**BTC desk, ")  # header and footer are written by code
+    assert msg.startswith("**quantlab: BTC desk, ")  # header and footer are written by code
     assert "not investment advice" in msg
     assert "live forecasts L7, L8" in msg
     ((system, user),) = local.calls
@@ -189,11 +189,68 @@ def test_the_cli_prints_markdown_writes_html_and_reports_how(
     code = digest.main(["--html-out", str(html), *[str(f) for f in folders]])
     out = capsys.readouterr()
     assert code == 0
-    assert out.out.startswith("**BTC desk")
-    assert html.read_text().startswith("<b>BTC desk")
+    assert out.out.startswith("**quantlab: BTC desk")
+    assert html.read_text().startswith("<b>quantlab: BTC desk")
     assert "digest: code (no model configured)" in out.err
     assert digest.main([]) == 2
     # The Claude fallback needs a key; without one it is reported, not silently skipped.
     code = digest.main(["--claude-model", "claude-opus-5-5", *[str(f) for f in folders]])
     assert code == 0
     assert "no ANTHROPIC_API_KEY" in capsys.readouterr().err
+
+
+def _past(**kw: Any) -> Any:
+    from quantlab.research.lookback import LookBack, PastForecast
+
+    top = {k: kw.pop(k) for k in ("n", "n_inside", "first_due") if k in kw}
+    kind = kw.pop("kind", "quantile")
+    latest = PastForecast(live_id=5, made_from="2026-12-25", outcome_on="2026-12-26", **kw)
+    return LookBack(kind=kind, latest=latest if kw else None, **top)
+
+
+def test_the_look_back_compares_each_horizon_with_what_happened() -> None:
+    ranged = _past(low=48000.4, high=52000.0, outcome_price=49907.1, inside=True, n=13, n_inside=10)
+    assert digest.look_back_line(1, ranged) == (
+        "- **Last day** (2026-12-25 to 2026-12-26): forecast range 48,000 to 52,000; "
+        "closed at 49,907, inside. So far 10 of 13 inside (80% expected)."
+    )
+    missed = _past(low=48000.0, high=49000.0, outcome_price=49907.1, inside=False, n=1, n_inside=0)
+    assert "closed at 49,907, above the range." in digest.look_back_line(7, missed)
+    assert digest.look_back_line(7, missed).startswith("- **Last week** (")
+    low = _past(low=50000.0, high=51000.0, outcome_price=49907.1, inside=False, n=1, n_inside=0)
+    assert "below the range" in digest.look_back_line(7, low)
+    vol = _past(kind="volatility", forecast_volatility=0.741, realised_volatility=0.688, n=1)
+    assert digest.look_back_line(7, vol) == (
+        "- **Last week, volatility** (2026-12-25 to 2026-12-26): forecast 74.1% a year; "
+        "it was 68.8%, lower."
+    )
+    none = _past(first_due="2027-01-11", n=0, n_inside=0)
+    assert digest.look_back_line(30, none) == (
+        "- **Last month**: no outcome yet; the first is due about 2027-01-11."
+    )
+
+
+def test_the_look_back_is_kept_when_a_long_summary_is_cut(folders: list[Path]) -> None:
+    line = "- **Last month**: no outcome yet; the first is due about 2027-01-11."
+    msg, _ = digest.compose(folders, local=None, claude=None, look_back=[line])
+    assert msg.index("**How past forecasts did**") < msg.index(line) < msg.index("How far to trust")
+    data = json.loads((folders[0] / "answer.json").read_text())
+    data["answer"] = "\n".join(["- a long line of figures"] * 400)
+    (folders[0] / "answer.json").write_text(json.dumps(data))
+    msg, _ = digest.compose(folders, local=None, claude=None, look_back=[line])
+    assert len(msg) <= 4000
+    assert line in msg
+    assert "(cut)" in msg
+
+
+def test_a_failed_look_back_is_said_and_does_not_stop_the_message(
+    folders: list[Path],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("QUANTLAB_HOME", str(tmp_path / "empty"))  # no such hypotheses
+    assert digest.main(["--look-back", *[str(f) for f in folders]]) == 0
+    out = capsys.readouterr()
+    assert "could not be read" in out.out
+    assert "look-back:" in out.err

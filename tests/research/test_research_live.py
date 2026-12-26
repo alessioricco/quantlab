@@ -29,6 +29,7 @@ from quantlab.research import live, lockbox
 from quantlab.research.evaluate import evaluate, evaluate_holdout
 from quantlab.research.hypotheses import HypothesisRegistry
 from quantlab.research.ledger import Ledger
+from quantlab.research.lookback import look_back
 
 
 def _evaluated(ctx: Any, ds: str, **kw: Any) -> str:
@@ -307,6 +308,21 @@ def test_track_record_scores_matured_forecasts_once_each(tmp_path: Path) -> None
     s = m["summary"]
     assert (s["n"], s["n_independent"]) == (3, 2)
     assert set(s["intervals"]) >= {"0.8", "0.9"}
+    # The digest's look-back: the newest matured forecast, in prices, and the tally.
+    back = look_back(ctx, a1.hypothesis_id, "A0000", model)
+    assert back.latest is not None
+    assert back.latest.live_id == matured[-1]["live_id"]
+    assert back.latest.outcome_price == pytest.approx(close[1940 - 1 + 21], rel=1e-9)
+    assert back.latest.made_from == times[1939].date().isoformat()
+    assert back.latest.outcome_on == times[1939 + 21].date().isoformat()
+    assert back.latest.low is not None
+    assert back.latest.high is not None
+    assert back.latest.low < close[1939] < back.latest.high
+    assert back.latest.inside == (back.latest.low <= back.latest.outcome_price <= back.latest.high)
+    assert (back.n, back.n_inside) == (
+        2,
+        sum(f["inside"]["0.8"] for f in matured if f["independent"]),
+    )
     assert any(e["event"] == "live_scored" for e in lockbox.events(ctx))
     # Nothing was counted as a trial by scoring.
     family = HypothesisRegistry(ctx.conn, ctx.store).get(a1.hypothesis_id).family
@@ -337,6 +353,20 @@ def test_track_record_scores_matured_forecasts_once_each(tmp_path: Path) -> None
     sid = HypothesisRegistry(ctx.conn, ctx.store).draft(hypothesis(ctx, planted(ctx)))
     with pytest.raises(SpecError, match="strategy hypothesis"):
         live.track_record(ctx, sid)
+
+
+def test_look_back_before_any_outcome_says_when_the_first_is_due(tmp_path: Path) -> None:
+    from quantlab.data.synthetic import worlds
+    from quantlab.research import desk
+
+    ctx = make_ctx(tmp_path)
+    worlds.garch_world(seed=3, n_days=2000, n_assets=1, dataset_id="syn_live").write(ctx.store)
+    a = desk.ask(ctx, desk.DeskQuestion("q", "A0000", 30), confirm=lambda p: True)
+    assert a.model_used is not None
+    back = look_back(ctx, a.hypothesis_id, "A0000", a.model_used)
+    assert back.latest is None
+    assert back.first_due is not None
+    assert back.n == 0
 
 
 def test_volatility_track_record_scores_matured_forecasts_against_the_data(
@@ -401,6 +431,11 @@ def test_volatility_track_record_scores_matured_forecasts_against_the_data(
     assert s["variance_ratio"] > 0
     assert set(s["intervals"]) == {"0.683", "0.9"}
     assert "coverage_independent" in s["intervals"]["0.9"]
+    back = look_back(ctx, a1.hypothesis_id, "A0000", model)
+    assert back.latest is not None
+    assert back.latest.realised_volatility == matured[-1]["realised_volatility"]
+    assert back.latest.forecast_volatility == matured[-1]["forecast_volatility"]
+    assert back.latest.outcome_on == times[1939 + 21].date().isoformat()
 
     # The command line reads the same record.
     from typer.testing import CliRunner
